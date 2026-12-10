@@ -264,7 +264,7 @@ describe("AdsControlCenter — เชื่อมหลายช่องทา�
     expect(screen.queryByRole("button", { name: "Attribution" })).toBeNull();
     expect(document.querySelector(".acc-source-config").textContent).toContain("คลิก 30 วัน + เห็น 1 วัน");
     fireEvent.click(screen.getByRole("button", { name: "ผลลัพธ์ที่ใช้วัด" }));
-    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Lead (pixel)", "กด LINE", "กดโทร"]);
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Lead (pixel)", "กด LINE", "กดโทร", "Conversions"]);
   });
 
   it("ChatGPT Ads: ตัดการเชื่อม = บอกว่าลบ key ที่เก็บไว้ · เรียก disconnectOAuth(id, false)", async () => {

@@ -321,6 +321,7 @@ describe("planConnections · openai (ChatGPT Ads)", () => {
     status: "connected", authorization_id: "auth-o", config: { leadEvent: "contact_line_clicked", attribution: "30d_click_1d_view", backfillDays: 30 } };
 
   it("ผูกใหม่", () => expect(plan()).toEqual({ upserts: [row], promotions: [], disable: [], errors: [] }));
+  it("leadEvent conversions บันทึกได้", () => expect(plan({ source: { leadEvent: "conversions" } }).upserts[0].config.leadEvent).toBe("conversions"));
   it("leadEvent แปลก = ค่าเริ่มต้น", () => expect(plan({ source: { leadEvent: "lead" } }).upserts[0].config.leadEvent).toBe("lead_created"));
   it("รหัสตรงแถวไฟล์แบรนด์เดียวกัน = เลื่อนขั้นแถวเดิม ดึงย้อนถึงวันแรกของไฟล์", () => {
     const out = plan({ existing: [fileRow()], fileSince: { "c-file": "2026-10-06" } });

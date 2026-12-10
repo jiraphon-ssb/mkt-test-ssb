@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  OPENAI_ADS_BASE, OPENAI_INSIGHT_FIELDS, accountRequest, eventsRequest, fetchOpenAi, insightsRequest, isRetryableOpenAiError, openAiErrorCode,
+  OPENAI_ADS_BASE, OPENAI_CONVERSION_EVENTS, OPENAI_INSIGHT_FIELDS, accountRequest, eventsRequest, fetchOpenAi, insightsRequest, isRetryableOpenAiError, openAiErrorCode,
 } from "../supabase/functions/_shared/openaiAdsReports.js";
 
 const range = { since: "2026-12-01", until: "2026-12-07", timezone: "Asia/Bangkok" };
@@ -44,6 +44,14 @@ describe("openaiAdsReports", () => {
     expect([total.time_granularity, total.group_by_entity, "entity_ids" in total]).toEqual(["none", false, false]);
     expect(() => eventsRequest({ ...range, eventName: "order_created" })).toThrow();
     expect(() => eventsRequest({ ...range, eventName: "lead_created", adIds: [] })).toThrow();
+  });
+
+  /* 10 ธ.ค. 69 อาร์ตเคาะ: ผลลัพธ์ = Conversions แบบ Ads Manager (เช็กแล้ว ต.ค. 0 · พ.ย. 5 · 3–9 ธ.ค. 10 = LINE 9 + Lead 1 · page view ไม่นับ) */
+  it("eventsRequest: conversions = ขอ 3 เหตุการณ์ในคำขอเดียว (ไม่รวม page_viewed)", () => {
+    expect(OPENAI_CONVERSION_EVENTS).toEqual(["lead_created", "contact_line_clicked", "contact_phone_clicked"]);
+    const r = eventsRequest({ ...range, eventName: "conversions", adIds: ["ad_1"] });
+    expect(r.body.event_names).toEqual(["lead_created", "contact_line_clicked", "contact_phone_clicked"]);
+    expect(r.body.event_names).not.toContain("page_viewed");
   });
 
   it.each([[401, "/ad_account", "OPENAI_KEY_INVALID"], [403, "/ad_account", "OPENAI_NOT_PERMITTED"], [413, "/conversions/insights", "OPENAI_REPORT_TOO_LARGE"],

@@ -20,14 +20,14 @@ describe("สัญญา provider openai", () => {
     const openai = ADS_PROVIDERS.find((p) => p.id === "openai");
     expect(openai).toEqual({
       id: "openai", name: "ChatGPT Ads", color: "#10A37F", phase: 2, accountPrefix: "", accountLabel: "Advertiser ID",
-      metrics: ["spend", "impressions", "clicks", "leads"], leadEvents: ["lead_created", "contact_line_clicked", "contact_phone_clicked"],
+      metrics: ["spend", "impressions", "clicks", "leads"], leadEvents: ["lead_created", "contact_line_clicked", "contact_phone_clicked", "conversions"],
       connect: "api_key", doc: "https://developers.openai.com/ads",
     });
     expect(openai.leadEvents).toEqual(OPENAI_LEAD_EVENTS);
     expect(OPENAI_RESULT_EVENTS.map(([key]) => key)).toEqual(OPENAI_LEAD_EVENTS);
   });
   it("ป้ายผลลัพธ์", () => {
-    expect(["lead_created", "contact_line_clicked", "contact_phone_clicked", "x"].map(openAiResultLabel)).toEqual(["Lead (pixel)", "กด LINE", "กดโทร", "ผลลัพธ์ pixel"]);
+    expect(["lead_created", "contact_line_clicked", "contact_phone_clicked", "conversions", "x"].map(openAiResultLabel)).toEqual(["Lead (pixel)", "กด LINE", "กดโทร", "Conversions", "ผลลัพธ์ pixel"]);
     expect(resultLabelFor("openai", "contact_line_clicked")).toBe("กด LINE");
     expect(resultLabelFor("meta", "lead")).toBe(metaResultLabel("lead"));
     expect(resultLabelFor("google", "x")).toBe("ผลลัพธ์");

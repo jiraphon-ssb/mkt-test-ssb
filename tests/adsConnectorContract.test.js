@@ -17,7 +17,7 @@ describe("ads connector contract", () => {
     expect(openai.name).toBe("ChatGPT Ads");
     expect(openai.connect).toBe("api_key");
     expect(openai.metrics).toEqual(["spend", "impressions", "clicks", "leads"]);
-    expect(openai.leadEvents).toHaveLength(3);
+    expect(openai.leadEvents).toHaveLength(4);
   });
 
   it("requires Meta account prefix and locale", () => {

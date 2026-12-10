@@ -5,7 +5,12 @@ import { todayInTimeZone } from "./metaInsights.js";
 
 export const OPENAI_ADS_BASE = "https://api.ads.openai.com/v1";
 export const OPENAI_ALLOWED = Object.freeze(["GET /ad_account", "GET /ad_account/insights", "POST /conversions/insights"]);
-export const OPENAI_LEAD_EVENTS = ["lead_created", "contact_line_clicked", "contact_phone_clicked"];
+/* conversions = ยอดแบบคอลัมน์ Conversions ของ Ads Manager (อาร์ตเคาะ 10 ธ.ค. 69) — รวม 3 เหตุการณ์ข้างล่าง ไม่รวม page_viewed
+   เช็กกับ Ads Manager แล้ว: ต.ค. 0 · พ.ย. 5 · 3–9 ธ.ค. 10 (= LINE 9 + Lead 1) */
+export const OPENAI_CONVERSION_EVENTS = Object.freeze(["lead_created", "contact_line_clicked", "contact_phone_clicked"]);
+export const OPENAI_LEAD_EVENTS = [...OPENAI_CONVERSION_EVENTS, "conversions"];
+/** ชื่อเหตุการณ์ pixel จริงที่ต้องขอ/นับ สำหรับค่า leadEvent หนึ่งค่า */
+export const openAiEventNames = (eventName) => (eventName === "conversions" ? [...OPENAI_CONVERSION_EVENTS] : [eventName]);
 export const DEFAULT_OPENAI_LEAD_EVENT = "lead_created";
 export const OPENAI_ATTRIBUTION = "30d_click_1d_view";
 // ด่าน probe 10 ธ.ค.: API ปฏิเสธ start_time ใน fields (400) แต่ส่ง start_time/end_time กลับมาในทุกแถวเอง
@@ -59,7 +64,7 @@ export function eventsRequest({ since, until, timezone, eventName, adIds = null,
     time_granularity: daily ? "daily" : "none",
     time_ranges: [timeRange({ since, until, timezone })],
     include: ["attributed_events"],
-    event_names: [eventName],
+    event_names: openAiEventNames(eventName),
     attribution_time_basis: ATTRIBUTION_TIME_BASIS,
     attribution_window_days: ATTRIBUTION_WINDOW_DAYS,
     view_through_attribution_window_days: VIEW_THROUGH_WINDOW_DAYS,
@@ -143,11 +148,12 @@ export function normalizeOpenAiRow(row, { timezone = "Asia/Bangkok" } = {}) {
 
 export function eventCounts(payload, eventName) {
   const counts = new Map();
+  const names = new Set(openAiEventNames(eventName));
   const rows = Array.isArray(payload?.data) ? payload.data : [];
   for (const outer of rows) {
     const key = `${outer?.entity_id}|${outer?.date}`;
     for (const event of Array.isArray(outer?.attributed_events) ? outer.attributed_events : []) {
-      if (event?.event_name !== eventName) continue;
+      if (!names.has(event?.event_name)) continue;
       const n = event.attributed_event_count;
       if (typeof n !== "number" || !Number.isFinite(n)) throw reportError("OPENAI_RESPONSE_INVALID");
       counts.set(key, (counts.get(key) ?? 0) + n);

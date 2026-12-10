@@ -117,6 +117,10 @@ describe("collectOpenAiFacts", () => {
     const b = make({ insights: () => json(page([r("2026-12-01", "ad_1", 1e6)])) });
     await run(b.fetch, { config: { leadEvent: "purchase" } });
     expect(JSON.parse(b.eventCalls[0].body).event_names).toEqual(["lead_created"]);
+    const c = make({ insights: () => json(page([r("2026-12-01", "ad_1", 1e6)])) });
+    const resC = await run(c.fetch, { config: { leadEvent: "conversions" } });
+    expect(JSON.parse(c.eventCalls[0].body).event_names).toEqual(["lead_created", "contact_line_clicked", "contact_phone_clicked"]);
+    expect(resC.summary.leadEvent).toBe("conversions");
   });
 
   it("รหัสและค่าคงที่", () => {

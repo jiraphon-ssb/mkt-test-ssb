@@ -13,6 +13,7 @@ export const OPENAI_RESULT_EVENTS = [
   ["lead_created", "Lead (pixel)"],
   ["contact_line_clicked", "กด LINE"],
   ["contact_phone_clicked", "กดโทร"],
+  ["conversions", "Conversions"],   // = Lead + กด LINE + กดโทร แบบคอลัมน์ Conversions ของ Ads Manager
 ];
 export const openAiResultLabel = (event) => OPENAI_RESULT_EVENTS.find(([key]) => key === event)?.[1] ?? "ผลลัพธ์ pixel";
 

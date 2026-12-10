@@ -52,6 +52,15 @@ describe("openaiAdsReports: normalize", () => {
     expect(facts.map((f) => f.leads)).toEqual([0, 0, 0]);
     expect(eventCounts({}, "lead_created").size).toBe(0);
   });
+  it("นับ conversions = LINE + Lead + โทร รวมกัน · page_viewed ไม่นับ", () => {
+    const counts = eventCounts({ data: [
+      { entity_id: "ad_1", date: "2026-12-07", attributed_events: [
+        { event_name: "contact_line_clicked", attributed_event_count: 9 }, { event_name: "lead_created", attributed_event_count: 1 },
+        { event_name: "contact_phone_clicked", attributed_event_count: 2 }, { event_name: "page_viewed", attributed_event_count: 500 },
+      ] },
+    ] }, "conversions");
+    expect(counts.get("ad_1|2026-12-07")).toBe(12);
+  });
   it("จำนวนเหตุการณ์ไม่ใช่ตัวเลข = โยน OPENAI_RESPONSE_INVALID", () => {
     expect(() => eventCounts({ data: [{ entity_id: "ad_1", date: "2026-12-07", attributed_events: [{ event_name: "lead_created", attributed_event_count: "x" }] }] }, "lead_created"))
       .toThrowError(expect.objectContaining({ code: "OPENAI_RESPONSE_INVALID" }));
