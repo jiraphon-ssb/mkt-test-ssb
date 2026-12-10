@@ -123,7 +123,9 @@
 - เขียน `ad_daily_facts` ระดับ **`ad`** (campaign · ad group · ad ครบ) ไม่ใช่ `account` แบบไฟล์อีกแล้ว
 - **บัญชีหนึ่งป้อนทางเดียว**: บัญชีที่เลื่อนจากไฟล์เป็น API — รอบดึงจะลบแถวไฟล์ (`level = 'account'`, `import_batch_id is not null`) เฉพาะวันที่ API ส่งแถวมา แล้วบันทึกจำนวนแถวและยอดที่ถูกแทนไว้ใน `ad_sync_runs.summary.superseded` · วันที่ไฟล์มีแต่ API ไม่มี แถวไฟล์อยู่ต่อ · ตัวนำเข้าไฟล์รับเฉพาะบัญชีที่ `config.source = 'file'`
 - `leads` ของ `openai` = จำนวนเหตุการณ์ pixel ที่เลือกต่อบัญชี (`config.leadEvent`) ดู **ChatGPT result** ใน `CONTEXT.md` · attribution ล็อก `30d_click_1d_view`
-- TEAMDEE ใช้ `contact_line_clicked` (กด LINE) ตั้งแต่ 10 ธ.ค. 2569 · ดึงย้อนหลังใหม่แล้ว
+- TEAMDEE ใช้ `conversions` ตั้งแต่ 10 ธ.ค. 2569 17:27 (v0.20.0) · ดึงย้อนหลัง 90 วันใหม่แล้ว · เดิมบ่ายวันเดียวกันใช้ `contact_line_clicked`
+- `conversions` = `lead_created` + `contact_line_clicked` + `contact_phone_clicked` ขอใน `/conversions/insights` คำขอเดียว · ตรงคอลัมน์ Conversions ของ Ads Manager (page view ไม่นับ)
+- เทียบ Ads Manager หลังดึงใหม่: ต.ค. 0 = 0 · พ.ย. 5 = 5 · 3–9 ธ.ค. 10 = 10 (LINE 9 + Lead 1) · ค่าแอด 3–9 ธ.ค. ฿1,210.41 = ฿1,210.41
 - เปลี่ยน `leadEvent` แล้ว ประวัติการดึงที่ใช้เหตุการณ์อื่น (`ad_sync_runs.summary.leadEvent`) ไม่นับว่าครอบคลุม → กด "ดึงค่าแอด" ในหน้า Sync ระบบดึงช่วงนั้นใหม่เอง (v0.19.2)
 - key หมดอายุหรือถูกเพิกถอน → authorization เป็น `expired` · วาง key ใหม่แล้วบัญชีกลับมาดึงต่อเอง
 

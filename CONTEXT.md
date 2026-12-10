@@ -6,7 +6,7 @@
 
 ## ChatGPT result
 
-จำนวนเหตุการณ์ pixel ที่เลือกไว้ต่อบัญชี ChatGPT Ads (`lead_created` · `contact_line_clicked` · `contact_phone_clicked`) ตาม attribution คลิก 30 วัน + เห็น 1 วัน ที่ OpenAI รายงาน เก็บในคอลัมน์ `leads` ของ provider `openai` ไม่ใช่ Lead ที่เซลล์คัด และห้ามรวมกับ Meta result เป็นตัวเดียวโดยไม่บอกเหตุการณ์ที่ใช้ · TEAMDEE ใช้ `contact_line_clicked` (กด LINE) ตามที่เคาะ 10 ธ.ค. 2569
+จำนวนเหตุการณ์ pixel ที่เลือกไว้ต่อบัญชี ChatGPT Ads (`lead_created` · `contact_line_clicked` · `contact_phone_clicked` · หรือ `conversions` = 3 ตัวนี้รวมกัน) ตาม attribution คลิก 30 วัน + เห็น 1 วัน ที่ OpenAI รายงาน เก็บในคอลัมน์ `leads` ของ provider `openai` ไม่ใช่ Lead ที่เซลล์คัด และห้ามรวมกับ Meta result เป็นตัวเดียวโดยไม่บอกเหตุการณ์ที่ใช้ · TEAMDEE ใช้ `conversions` (Lead + กด LINE + กดโทร = คอลัมน์ Conversions ของ Ads Manager · ไม่นับ page view) ตามที่เคาะ 10 ธ.ค. 2569 เย็น — เดิมช่วงบ่ายใช้ `contact_line_clicked`
 
 ## Meta purchase
 
