@@ -65,6 +65,13 @@ describe("reconciliationRows", () => {
     expect(row.checks.every((check) => check.status === "passed")).toBe(true);
     expect(row.ready).toBe(true);
   });
+
+  it("ส่งเวลาตรวจล่าสุดออกมาด้วย (หน้าตรวจยอดบอกว่าผลนี้ของเมื่อไหร่)", () => {
+    const config = { mappings: { meta: { b1: mapping({ connectionId: "c1", oauthStatus: "connected", reconciliation: { checkedAt: "2026-12-10T00:40:00Z", windows: {} } }), b2: mapping({ accountId: "act_2" }) } } };
+    const [a, b] = reconciliationRows(config, [{ id: "b1", name: "A" }, { id: "b2", name: "B" }]);
+    expect(a.checkedAt).toBe("2026-12-10T00:40:00Z");
+    expect(b.checkedAt).toBeNull();
+  });
 });
 
 describe("sync status", () => {

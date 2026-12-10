@@ -3,21 +3,26 @@
    กติกา 18 ก.ย. 69: ค่าที่แก้ที่นี่ชนะค่าที่ดึงมาเสมอ ทีละช่อง ทีละเดือน (ตรรกะอยู่ใน goalOverrides.js)
    เก็บคนละตารางกับเป้าที่ดึงมา ท่อ sync จึงเขียนทับไม่ได้ */
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
-import { CircleAlert, CopyPlus, LoaderCircle, RotateCcw, Save } from "lucide-react";
+import { createPortal } from "react-dom";
+import { Check, CircleAlert, CopyPlus, LoaderCircle, Save } from "lucide-react";
 import { apiClient } from "../../../foundation/data/apiClient.js";
 import { fmtMoney, fmtNum, fmtPct } from "../dash/charts/theme.js";
 import { Dropdown } from "../ui/Dropdown.jsx";
 import { BrandMark } from "./BrandMark.jsx";
 import { adsErrorText } from "./adsSyncMessages.js";
-import { GOAL_EDIT_FIELDS, GOAL_FIELD_GROUPS, changedFromSource, goalRowFor, mergeGoals, missingGoalFields, parseGoalInput } from "./goalOverrides.js";
+import { GOAL_EDIT_FIELDS, GOAL_FIELD_GROUPS, goalRowFor, mergeGoals, missingGoalFields, parseGoalInput } from "./goalOverrides.js";
 import { SALES_BRAND_IDS } from "./syncSources.js";
 
 const THAI_MONTHS = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
 const monthStart = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-01`;
 const shiftMonth = (month, by) => { const [y, m] = month.split("-").map(Number); return monthStart(new Date(y, m - 1 + by, 1)); };
 const monthLabel = (month) => { const [y, m] = month.split("-").map(Number); return `${THAI_MONTHS[m - 1]} ${y + 543}`; };
-const SOURCE_TEXT = { sale_goal: "ระบบขาย", sale_target: "ระบบขาย (เป้าแบบเก่า)", tmk_month: "ระบบ TMK", manual: "ตั้งค่าเอง" };
+const SOURCE_TEXT = { sale_goal: "ระบบขาย", sale_target: "ระบบขาย (เป้าแบบเก่า)", tmk_month: "ระบบ TMK", manual: "แก้เองทั้งหมด" };
+/* ชื่อสั้นของต้นทาง ใช้ในช่องที่แคบ ("ระบบขาย ฿210,000" ใต้ช่อง) */
+const SOURCE_SHORT = { sale_goal: "ระบบขาย", sale_target: "ระบบขาย", tmk_month: "ระบบ TMK" };
+const UNIT_TEXT = { money: "บาท", ratio: "เท่า", pct: "%" };
+const EXAMPLE = { money: "เช่น 250,000", count: "เช่น 1,500", ratio: "เช่น 6.5", pct: "เช่น 12%" };
+const FIELD_BY_KEY = Object.fromEntries(GOAL_EDIT_FIELDS.map((field) => [field.key, field]));
 
 /** ค่าที่โชว์ในช่องกรอก — มีคอมมาให้อ่านง่าย (parseGoalInput ตัดคอมมาให้อยู่แล้ว)
     %Ads เก็บเป็นสัดส่วน แต่คนอ่าน/พิมพ์เป็นเปอร์เซ็นต์ · ระหว่างพิมพ์ใช้ข้อความที่พิมพ์ตรงๆ ไม่จัดรูปแบบทับ */
@@ -37,7 +42,9 @@ const displayOf = (value, unit) => {
   return fmtNum(value, 0);
 };
 
-export function GoalSettingsPanel({ brands = [], isLead = false, toast }) {
+/** actionsSlot = ช่องปุ่มบนหัวหน้าตั้งค่า (มุมขวาบน) — ปุ่มบันทึกของแท็บนี้ไปอยู่ที่เดียวกับแท็บอื่น
+    ไม่ส่งมา (ใช้เดี่ยวๆ / ในเทส) = วางปุ่มในแถบเครื่องมือของตัวเอง */
+export function GoalSettingsPanel({ brands = [], isLead = false, toast, actionsSlot = null }) {
   const [month, setMonth] = useState(() => monthStart(new Date()));
   const [state, setState] = useState({ status: "loading", goals: [], overrides: [], error: null });
   const [draft, setDraft] = useState({});        // { brandId: { field: ข้อความที่พิมพ์ } }
@@ -168,108 +175,101 @@ export function GoalSettingsPanel({ brands = [], isLead = false, toast }) {
     });
   }, []);
 
-  /* สรุปหัวหน้า: ได้อะไรมาแล้ว · ยังขาดอะไร (ขาด = ไม่มีทั้งค่าจากระบบขายและที่ตั้งเอง) */
-  const summary = useMemo(() => {
-    const from = new Map();
-    const gaps = new Map();
-    const none = [];
-    for (const brand of sourceBrands) {
-      const row = rowOf(brand.id);
-      const base = row?.goal_source ? SOURCE_TEXT[row.goal_source] ?? row.goal_source : null;
-      if (base) from.set(base, [...(from.get(base) ?? []), brand.name]);
-      const missing = missingGoalFields(row);
-      // แบรนด์ที่ยังไม่ตั้งอะไรเลย บอกเป็นชื่อแบรนด์ทีเดียว ไม่ไล่ทีละ 11 ช่อง (บรรทัดจะยาวจนไม่มีใครอ่าน)
-      if (missing.length === GOAL_EDIT_FIELDS.length) { none.push(brand.name); continue; }
-      for (const field of missing) gaps.set(field.label, [...(gaps.get(field.label) ?? []), brand.name]);
-    }
-    return { from: [...from.entries()], gaps: [...gaps.entries()], none };
-  }, [sourceBrands, rowOf]);
+  /* ต่อแบรนด์: มาจากไหน · แก้เองกี่ช่อง · ว่างกี่ช่อง — อยู่บนหัวคอลัมน์ของแบรนด์นั้น
+     (เดิมเป็นย่อหน้าสีเหลือง 3 บรรทัดไล่ชื่อช่อง "เป้ายอดลูกค้าใหม่ (JUNTAKARN) · …" ทั้งที่ช่องว่างเห็นในตารางอยู่แล้ว) */
+  const columns = useMemo(() => sourceBrands.map((brand) => {
+    const row = rowOf(brand.id);
+    const manual = Object.values(row?.sources ?? {}).filter((from) => from === "manual").length;
+    return { brand, row, missing: missingGoalFields(row).length, manual, source: row?.goal_source ? SOURCE_TEXT[row.goal_source] ?? row.goal_source : null };
+  }), [sourceBrands, rowOf]);
+  const emptyCount = columns.reduce((sum, col) => sum + col.missing, 0);
+  const editedCount = Object.values(draft).reduce((sum, brand) => sum + Object.keys(brand ?? {}).length, 0);
+  const updatedText = (value) => new Intl.DateTimeFormat("th-TH", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+
+  const actions = <>
+        {canEdit
+          ? <button type="button" className="acc-save" onClick={save} disabled={!dirty || saving || anyInvalid} aria-busy={saving}
+              title={anyInvalid ? "มีช่องที่กรอกไม่ถูก" : !dirty ? "ยังไม่มีอะไรเปลี่ยน" : undefined}>
+              {saving ? <LoaderCircle size={15} className="spin" aria-hidden="true" /> : dirty || !savedAt ? <Save size={15} aria-hidden="true" /> : <Check size={15} aria-hidden="true" />}
+              {saving ? "กำลังบันทึก…" : dirty ? `บันทึกเป้าเดือนนี้ · ${editedCount} ช่อง` : savedAt ? "บันทึกแล้ว" : "บันทึก"}
+            </button>
+          : <span className="gs-readonly">{isLead ? "ดูอย่างเดียวชั่วคราว — ยังบันทึกค่าที่แก้ไม่ได้" : "ดูอย่างเดียว — เฉพาะหัวหน้าทีมแก้เป้าได้"}</span>}
+  </>;
 
   if (state.status === "error") {
-    return <section className="acc-sheet gs" aria-label="ตั้งค่าเป้า">
+    return <section className="gs" aria-label="ตั้งค่าเป้า">
       <p className="gs-error" role="alert"><CircleAlert size={15} aria-hidden="true" /> โหลดเป้าไม่สำเร็จ — {adsErrorText(state.error, "ลองใหม่อีกครั้ง")}
         <button type="button" onClick={() => load(month)}>ลองใหม่</button></p>
     </section>;
   }
 
-  return <section className="acc-sheet gs" aria-label="ตั้งค่าเป้า">
-    <header className="gs-head">
-      <div className="gs-head-left">
-        <Dropdown label="เดือน" ariaLabel="เดือนของเป้า" options={monthOptions} value={month} onChange={setMonth} active />
-        {canEdit && <button type="button" className="gs-ghost" onClick={copyPrev}><CopyPlus size={14} aria-hidden="true" /> คัดลอกจากเดือนก่อน</button>}
-      </div>
-      {canEdit
-        ? <button type="button" className="acc-save" onClick={save} disabled={!dirty || saving || anyInvalid} aria-busy={saving}
-            title={anyInvalid ? "มีช่องที่กรอกไม่ถูก" : !dirty ? "ยังไม่มีอะไรเปลี่ยน" : undefined}>
-            {saving ? <LoaderCircle size={16} className="spin" aria-hidden="true" /> : <Save size={16} aria-hidden="true" />}
-            {saving ? "กำลังบันทึก…" : dirty ? "บันทึกเป้าเดือนนี้" : savedAt ? "บันทึกแล้ว" : "บันทึก"}
-          </button>
-        : <span className="gs-readonly">{isLead ? "ดูอย่างเดียวชั่วคราว — ยังบันทึกค่าที่แก้ไม่ได้" : "ดูอย่างเดียว — เฉพาะหัวหน้าทีมแก้เป้าได้"}</span>}
+  return <section className="gs" aria-label="ตั้งค่าเป้า">
+    {actionsSlot && createPortal(actions, actionsSlot)}
+    <header className="gs-bar">
+      <Dropdown label="เดือน" ariaLabel="เดือนของเป้า" options={monthOptions} value={month} onChange={setMonth} active />
+      {canEdit && <button type="button" className="gs-ghost" onClick={copyPrev}><CopyPlus size={14} aria-hidden="true" /> คัดลอกจากเดือนก่อน</button>}
+      {!actionsSlot && <span className="gs-bar-end">{actions}</span>}
     </header>
 
-    {state.overrideError && <p className="gs-changed" role="alert">
-      ยังแก้เป้าเองไม่ได้ — {adsErrorText(state.overrideError, "อ่านค่าที่แก้เองไม่สำเร็จ")} · ตอนนี้แสดงเฉพาะเป้าที่ดึงมาจากระบบขาย
+    {state.overrideError && <p className="gs-alert" role="alert">
+      <CircleAlert size={15} aria-hidden="true" /> ยังแก้เป้าเองไม่ได้ — {adsErrorText(state.overrideError, "อ่านค่าที่แก้เองไม่สำเร็จ")} · ตอนนี้แสดงเฉพาะเป้าที่ดึงมา
     </p>}
     {state.status === "loading"
       ? <p className="gs-loading" role="status"><LoaderCircle size={14} className="spin" aria-hidden="true" /> กำลังโหลดเป้าเดือน {monthLabel(month)}…</p>
       : <>
-        <p className="gs-summary" role="status">
-          {summary.from.length
-            ? summary.from.map(([source, names]) => <span key={source}><b>{source}</b> — {names.join(" · ")}</span>)
-            : <span>เดือนนี้ยังไม่มีเป้าจากที่ไหนเลย</span>}
-          {summary.none.length > 0 && <span className="gs-gap">ยังไม่ตั้งเป้าเลย: {summary.none.join(" · ")}</span>}
-          {summary.gaps.length > 0 && <span className="gs-gap">ยังขาดบางช่อง: {summary.gaps.map(([label, names]) => `${label} (${names.length === sourceBrands.length - summary.none.length ? "ทุกแบรนด์ที่ตั้งแล้ว" : names.join(" · ")})`).join(" · ")}</span>}
-        </p>
-
-        <div className="gs-brands">
-          {sourceBrands.map((brand) => {
-            const row = rowOf(brand.id);
-            const manual = Object.entries(row?.sources ?? {}).filter(([, from]) => from === "manual").map(([key]) => key);
-            const changed = changedFromSource(row);
-            return <article key={brand.id} className="gs-brand">
-              <header>
-                <span className="gs-brand-name"><BrandMark brand={brand} size={20} /> <b>{brand.name}</b></span>
-                <span className="gs-brand-src">
-                  <span className="sy-chip ok">{row?.goal_source ? SOURCE_TEXT[row.goal_source] ?? row.goal_source : "ยังไม่ตั้งเป้า"}</span>
-                  {manual.length > 0 && row?.goal_source !== "manual" && <span className="sy-chip ok">ตั้งค่าเอง {manual.length} ช่อง</span>}
-                  {row?.updated_at && <small>แก้ล่าสุด {new Intl.DateTimeFormat("th-TH", { dateStyle: "medium", timeStyle: "short" }).format(new Date(row.updated_at))}</small>}
+        {/* ตารางเดียว: แถว = เป้า · คอลัมน์ = แบรนด์ — เทียบแบรนด์กันได้ในแถวเดียว ช่องว่างเห็นเป็นรูในตาราง
+            (เดิมการ์ดแบรนด์ละใบ 4 ใบไล่ลงยาว 1,800px อ่านเทียบกันไม่ได้) */}
+        <div className="gs-scroll" tabIndex={0} aria-label="ตารางเป้า เลื่อนซ้ายขวาได้">
+          <table className="gs-table">
+            <caption><span>เป้าเดือน {monthLabel(month)}{emptyCount ? <span className="gs-cap-gap"> · ว่าง {emptyCount} ช่อง</span> : " · ครบทุกช่อง"}</span></caption>
+            <colgroup><col className="gs-col-label" />{columns.map(({ brand }) => <col key={brand.id} />)}</colgroup>
+            <thead><tr>
+              <td />
+              {columns.map(({ brand, row, missing, manual, source }) => <th key={brand.id} scope="col" title={row?.updated_at ? `แก้ล่าสุด ${updatedText(row.updated_at)}` : undefined}>
+                <span className="gs-col-brand"><span aria-hidden="true"><BrandMark brand={brand} size={22} /></span>{brand.name}</span>
+                <span className="gs-col-meta">
+                  {source ? <span>{source}</span> : <span className="gs-warn">ยังไม่ตั้งเป้า</span>}
+                  {manual > 0 && row?.goal_source !== "manual" && <span>แก้เอง {manual} ช่อง</span>}
+                  {source && missing > 0 && <span className="gs-warn">ว่าง {missing} ช่อง</span>}
                 </span>
-              </header>
-              {changed.length > 0 && <p className="gs-changed" role="note">
-                ต้นทางเปลี่ยนหลังจากตั้งค่าไว้: {changed.map((item) => `${item.label} (ระบบขายให้มา ${displayOf(item.source, GOAL_EDIT_FIELDS.find((f) => f.key === item.key)?.unit)})`).join(" · ")} — ค่าที่ตั้งเองยังถูกใช้อยู่
-              </p>}
-              {GOAL_FIELD_GROUPS.map((group) => <div key={group.key} className="gs-group">
-                <p className="gs-group-label">{group.label}</p>
-                <div className="gs-grid">
-                  {group.fields.map((key) => {
-                    const field = GOAL_EDIT_FIELDS.find((item) => item.key === key);
-                    const source = row?.sources?.[field.key] ?? null;
-                    const synced = row?.synced?.[field.key] ?? null;
+              </th>)}
+            </tr></thead>
+            {GOAL_FIELD_GROUPS.map((group) => <tbody key={group.key}>
+              <tr className="gs-group"><th scope="colgroup" colSpan={columns.length + 1}><span>{group.label}</span></th></tr>
+              {group.fields.map((key) => {
+                const field = FIELD_BY_KEY[key];
+                return <tr key={key}>
+                  <th scope="row" title={field.hint}>{field.label}{UNIT_TEXT[field.unit] && <small> {UNIT_TEXT[field.unit]}</small>}</th>
+                  {columns.map(({ brand, row }) => {
+                    const manual = row?.sources?.[key] === "manual";
+                    const synced = row?.synced?.[key] ?? null;
                     const bad = fieldError(brand.id, field);
-                    /* ใต้ช่องเขียนเฉพาะตอนที่ "ไม่ปกติ" — พิมพ์ผิด หรือ ตั้งค่าเองทับค่าที่ดึงมา
-                       ของเดิมเขียน "จากระบบขาย"/"ยังไม่ตั้ง" ใต้ทุกช่อง = ตัวหนังสือซ้ำ 44 บรรทัดต่อหน้า */
-                    const note = bad ? "bad" : source === "manual" ? "manual" : null;
-                    return <label key={field.key} className={`gs-field${bad ? " bad" : ""}`} title={field.hint}>
-                      <span className="gs-label">{field.label}</span>
-                      <input type="text" inputMode="decimal" autoComplete="off" disabled={!canEdit} aria-label={field.label}
+                    const edited = draft[brand.id]?.[key] !== undefined;
+                    const from = SOURCE_SHORT[row?.goal_source] ?? "ระบบขาย";
+                    /* ใต้ช่องเขียนเฉพาะตอนไม่ปกติ: พิมพ์ผิด · หรือแก้เองทับค่าที่ดึงมา (บอกค่าต้นทาง + ปุ่มกลับไปใช้) */
+                    const note = bad ? "bad" : manual && synced != null && !edited ? "manual" : null;
+                    const noteId = note ? `gs-${brand.id}-${key}` : undefined;
+                    return <td key={brand.id} className={`${manual ? "is-manual" : ""}${edited ? " is-edited" : ""}${bad ? " is-bad" : ""}`.trim() || undefined}>
+                      <input type="text" inputMode="decimal" autoComplete="off" disabled={!canEdit}
+                        aria-label={`${field.label} · ${brand.name}`} aria-invalid={bad || undefined} aria-describedby={noteId}
                         value={valueText(brand.id, field)} placeholder="—"
-                        onChange={(event) => setValue(brand.id, field.key, event.target.value)} />
-                      {note && <span className="gs-under">
+                        onChange={(event) => setValue(brand.id, key, event.target.value)} />
+                      {note && <span className="gs-under" id={noteId}>
                         {note === "bad"
-                          ? <b className="gs-bad">กรอกเป็นตัวเลข เช่น 1,300,000 หรือ 12%</b>
-                          : <>ตั้งค่าเอง{synced != null && <> · เดิม {displayOf(synced, field.unit)}</>}
-                            {canEdit && synced != null && <button type="button" className="gs-restore" onClick={() => setValue(brand.id, field.key, textOf(synced, field.unit))}><RotateCcw size={11} aria-hidden="true" /> คืนค่า</button>}</>}
+                          ? <span className="gs-bad">ใส่เป็นตัวเลข {EXAMPLE[field.unit]}</span>
+                          : <><span>{from} {displayOf(synced, field.unit)}</span>
+                            {canEdit && <button type="button" onClick={() => setValue(brand.id, key, textOf(synced, field.unit))}>ใช้ค่า{from}</button>}</>}
                       </span>}
-                    </label>;
+                    </td>;
                   })}
-                </div>
-              </div>)}
-            </article>;
-          })}
+                </tr>;
+              })}
+            </tbody>)}
+          </table>
         </div>
 
-        {waitingBrands.length > 0 && <p className="gs-note">{waitingBrands.map((brand) => brand.name).join(" · ")}: ยังไม่มีแหล่งยอดขาย จึงยังไม่มีเป้าให้ตั้ง</p>}
-        <p className="gs-note">เป้าที่ตั้งที่นี่ชนะค่าที่ดึงมาจากระบบขายเสมอ เฉพาะช่องที่กรอกและเฉพาะเดือนนี้ · ล้างช่องให้ว่าง = กลับไปใช้ค่าจากระบบขาย · ดูว่าเดือนนี้ครบหรือยังได้ที่ <Link to="/mkt/ads/sync?tab=sales">สถานะ Sync</Link></p>
+        <p className="gs-foot">ล้างช่องให้ว่าง = กลับไปใช้ค่าที่ดึงมา
+          {waitingBrands.length > 0 && <> · {waitingBrands.map((brand) => brand.name).join(" · ")}: ยังไม่มีแหล่งยอดขาย จึงยังไม่มีเป้าให้ตั้ง</>}</p>
       </>}
   </section>;
 }

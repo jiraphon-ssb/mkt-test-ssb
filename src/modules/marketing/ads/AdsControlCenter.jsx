@@ -1,14 +1,15 @@
-import { fmtMoney, fmtNum, fmtPct } from "../dash/charts/theme.js";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { fmtMoney, fmtNum } from "../dash/charts/theme.js";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { sourceChips } from "./adsSourceStrip.js";
 import { DAILY_RUN_LABEL } from "../../../../supabase/functions/_shared/dailySchedule.js";
 import { isoDay } from "../adsScope.js";
-import { ArrowLeft, CircleAlert, Database, ExternalLink, Link2, LoaderCircle, LogOut, Save, Scale, ShieldAlert, Target } from "lucide-react";
+import { ArrowLeft, Check, CircleAlert, ExternalLink, Link2, LoaderCircle, Save, Scale } from "lucide-react";
 import { apiClient } from "../../../foundation/data/apiClient.js";
 import { useAuth } from "../../../foundation/auth/AuthContext.jsx";
 import { BrandMark } from "./BrandMark.jsx";
 import { Dropdown } from "../ui/Dropdown.jsx";
+import { ConfirmDialog } from "../detail/Sheet.jsx";
 import { ADS_PROVIDERS, DEFAULT_SOURCE_CONFIG, metaResultLabel, validateAdsConnection } from "./adsConnectorContract.js";
 import { DAILY_MISSING_HOURS, DAILY_STALE_HOURS, adsDataHealth, reconciliationRows } from "./adsDataHealth.js";
 import { oauthResultMessage, stripOAuthParams } from "./adsOAuthResult.js";
@@ -17,6 +18,7 @@ import { adsErrorText } from "./adsSyncMessages.js";
 import { CreativeRulesEditor } from "../creatives/CreativeRulesEditor.jsx";
 import { GoalSettingsPanel } from "./GoalSettingsPanel.jsx";
 import { incompleteRules, normalizeCreativeRules, ruleTitle } from "../creatives/creativeRules.js";
+import "./adsSettings.css";
 
 /* ช่องทางที่เปิดใช้จริงแล้ว — Google เปิด 8 ต.ค. 69 หลังต่อ Google Ads API ได้ */
 const READY_SOURCES = new Set(["meta", "google"]);
@@ -36,14 +38,32 @@ const DEFAULT_RULES = {
 };
 
 const numberValue = (value) => Math.max(0, Number(value) || 0);
+/* ค่าที่ใช้จริง = ค่าหลังยกขั้นต่ำ (adsDataHealth ก็ยกแบบนี้) — ค่าเก่าที่บันทึกไว้ต่ำกว่าขั้นต่ำ (ก่อนมีขั้นต่ำ)
+   ต้องเทียบในรูปนี้ ไม่งั้นพิมพ์ค่าเดิมที่เห็นบนจอกลับ หน้ายังว่าแก้ค้าง (บั๊กที่อาร์ตเจอ 10 ธ.ค. 69) */
+const withFloors = (rules) => ({
+  ...rules,
+  staleHours: Math.max(DAILY_STALE_HOURS, Number(rules.staleHours) || 0),
+  missingDataHours: Math.max(DAILY_MISSING_HOURS, Number(rules.missingDataHours) || 0),
+});
 
-function SourceCard({ source, active, onSelect }) {
-  return <button type="button" className={`acc-source ${active ? "active" : ""}`} onClick={onSelect}>
-    <span className="acc-source-mark" style={{ background: source.color }}><Database size={17} /></span>
-    <span><strong>{source.name}</strong><small>{SOURCE_DETAILS[source.id]}</small></span>
-    <span className={`acc-state ${READY_SOURCES.has(source.id) ? "ready" : ""}`}>{READY_SOURCES.has(source.id) ? "เชื่อมได้แล้ว" : "ลำดับถัดไป"}</span>
+/* รายการช่องทาง (รอบ 2) — ตัวอักษรในกล่องสี (M G T S C) ไม่บอกอะไร ถอดออก · บรรทัดสองบอกสถานะของช่องทางนั้นแทน */
+function SourceCard({ source, active, line, onSelect }) {
+  return <button type="button" className="acc-source" aria-pressed={active} onClick={onSelect}>
+    <strong>{source.name}</strong><small>{line}</small>
   </button>;
 }
+
+/* แบ่งกลุ่มแทนป้ายบนทุกการ์ด — ป้ายซ้ำ 5 ใบบอกสิ่งที่หัวกลุ่มบอกได้ครั้งเดียว */
+function SourceGroup({ id, title, items, sourceId, setSourceId, lineFor }) {
+  return <div className="acc-source-group" role="group" aria-labelledby={id}>
+    <h3 id={id}>{title}</h3>
+    {items.map((item) => <SourceCard key={item.id} source={item} active={item.id === sourceId} line={lineFor(item)} onSelect={() => setSourceId(item.id)} />)}
+  </div>;
+}
+
+/* สถานะบัญชีจาก Meta (AdAccount.account_status) — เฉพาะที่ทำให้ตัวเลขใช้ไม่ได้ */
+const META_ACCOUNT_STATUS = { 2: "Meta ปิดการใช้งานบัญชีนี้", 3: "บัญชีนี้ค้างชำระใน Meta", 100: "บัญชีนี้กำลังจะถูกปิดใน Meta", 101: "บัญชีนี้ปิดแล้วใน Meta" };
+const localeText = (currency, timezone) => [currency, timezone].filter(Boolean).join(" · ");
 
 /* ช่องทางที่เชื่อมด้วย OAuth ได้จริงแล้ว — ChatGPT ads ไม่มี API ให้ดึง จึงไม่อยู่ในชุดนี้ (ใช้การนำเข้าไฟล์แทน) */
 const OAUTH_PROVIDERS = new Set(["meta", "google"]);
@@ -88,6 +108,7 @@ function Connections({ brands, config, setConfig, toast, isLead }) {
       window.location.assign(await apiClient.ads.startOAuth(sourceId, returnTo));
     } catch (error) { toast?.(adsErrorText(error, `เริ่มเชื่อม ${source.name} ไม่สำเร็จ`), "bad"); }
   };
+  const [askDisconnect, setAskDisconnect] = useState(false);
   const disconnectMeta = async () => {
     const authorization = oauth.authorizations[0];
     if (!authorization) return;
@@ -98,75 +119,174 @@ function Connections({ brands, config, setConfig, toast, isLead }) {
     } catch (error) { toast?.(adsErrorText(error, "ยกเลิกการเชื่อมต่อไม่สำเร็จ"), "bad"); }
   };
   const providerConnected = oauth.authorizations.some((item) => item.status === "connected");
-  /* team_lead ผูกบัญชีที่สมาชิกคนไหนเชื่อมไว้ก็ได้ · สมาชิกเห็นเฉพาะบัญชีจาก Meta ของตัวเอง */
-  const mappable = isLead ? oauth.teamAccounts : oauth.accounts;
+  const oauthSource = OAUTH_PROVIDERS.has(sourceId);
+  /* team_lead ผูกบัญชีที่สมาชิกคนไหนเชื่อมไว้ก็ได้ · สมาชิกเห็นเฉพาะบัญชีจาก Meta ของตัวเอง
+     บัญชีเดียวกันมาจากหลายคนได้ (ต่างคนต่างเชื่อม) — รายการเลือกต้องไม่ซ้ำ */
+  const mappable = [...new Map((isLead ? oauth.teamAccounts : oauth.accounts).map((account) => [account.external_account_id, account])).values()];
   const accountById = new Map(mappable.map((account) => [account.external_account_id, account]));
+  const canPick = isLead && oauthSource && mappable.length > 0;
+  const lineFor = (item) => {
+    if (!READY_SOURCES.has(item.id)) return "ยังไม่เปิดเชื่อม";
+    const n = Object.values(config.mappings?.[item.id] ?? {}).filter((row) => row?.enabled && row.accountId).length;
+    return n ? `ดึงข้อมูล ${n} แบรนด์` : "ยังไม่ผูกแบรนด์";
+  };
+  /* ใครใช้บัญชีไหน — บัญชีเดียวผูกสองแบรนด์ = ค่าแอดนับซ้ำสองที่ */
+  const usedBy = new Map();
+  for (const brand of brands) {
+    const id = mappings[brand.id]?.accountId;
+    if (id) usedBy.set(id, [...(usedBy.get(id) ?? []), brand.name]);
+  }
+  const rows = brands.map((brand) => {
+    const row = mappings[brand.id] ?? {};
+    const account = accountById.get(row.accountId);
+    const currency = row.currency ?? sourceConfig.currency, timezone = row.timezone ?? sourceConfig.timezone;
+    const fromMeta = account && (account.currency || account.timezone) ? { currency: account.currency ?? currency, timezone: account.timezone ?? timezone } : null;
+    const mismatch = Boolean(fromMeta && (fromMeta.currency !== currency || fromMeta.timezone !== timezone));
+    const issues = [];
+    const others = (usedBy.get(row.accountId) ?? []).filter((name) => name !== brand.name);
+    if (others.length) issues.push({ tone: "warn", text: `บัญชีนี้ผูกกับ ${others.join(", ")} ด้วย — ค่าแอดจะถูกนับซ้ำ` });
+    if (oauthSource && !oauth.loading && mappable.length && row.accountId && !account) issues.push({ tone: "warn", text: "ไม่พบบัญชีนี้ในที่เชื่อมไว้ — เลือกใหม่จากรายการ" });
+    if (sourceId === "meta" && META_ACCOUNT_STATUS[account?.account_status]) issues.push({ tone: "bad", text: META_ACCOUNT_STATUS[account.account_status] });
+    if (mismatch) issues.push({ tone: "warn", text: `ตั้งไว้ ${localeText(currency, timezone)} · Meta ใช้ ${localeText(fromMeta.currency, fromMeta.timezone)}`, fix: fromMeta });
+    if (row.enabled) {
+      const check = validateAdsConnection(sourceId, { ...row, timezone, currency });
+      if (!check.ok) issues.push({ tone: "bad", text: `ยังดึงไม่ได้: ${check.errors.join(" · ")}` });
+    }
+    if (row.connectionError) issues.push({ tone: "bad", text: adsErrorText(row.connectionError), alert: true });
+    return { brand, row, account, currency, timezone, fromMeta, mismatch, issues };
+  });
+  const enabledCount = rows.filter((r) => r.row.enabled && r.row.accountId).length;
+  const issueCount = rows.filter((r) => r.issues.length).length;
+  const pickAccount = (brand, row, accountId) => {
+    const found = accountById.get(accountId);
+    updateMapping(brand.id, {
+      accountId, authorizationId: found?.authorization_id ?? row.authorizationId, oauthStatus: found ? "connected" : row.oauthStatus,
+      accountName: found?.account_name ?? row.accountName,
+      /* เงิน/เวลาตามบัญชีใน Meta — เดิมให้เลือกเองทุกแถว เลือก THB ทั้งที่บัญชีจ่าย USD ได้ */
+      ...(found?.currency ? { currency: found.currency } : {}), ...(found?.timezone ? { timezone: found.timezone } : {}),
+    });
+  };
+  const resultLabel = (event) => (source.id === "meta" ? metaResultLabel(event) : event);
+  const attributionLabel = { platform_default: "ตามแพลตฟอร์ม", "7d_click_1d_view": "7d click / 1d view", "1d_click": "1d click" };
+
+  const connection = oauthSource ? <div className={`acc-oauth ${providerConnected ? "connected" : ""}`}>
+    <span className="acc-oauth-copy">
+      <strong>{oauth.loading ? <><LoaderCircle className="spin" size={14} aria-hidden="true" /> กำลังตรวจสถานะ…</> : providerConnected ? `เชื่อม ${source.name} แล้ว` : `ยังไม่ได้เชื่อม ${source.name}`}</strong>
+      <small>{oauth.error ? oauth.error : providerConnected ? `เข้าถึง ${oauth.accounts.length} บัญชี${isLead && oauth.teamAccounts.length ? ` · ทั้งทีม ${oauth.teamAccounts.length}` : ""} · อ่านรายงานอย่างเดียว` : isLead && oauth.teamAccounts.length ? `สมาชิกเชื่อมไว้แล้ว ${oauth.teamAccounts.length} บัญชี · เชื่อมของคุณเพิ่มได้` : "อ่านรายงานอย่างเดียว · แก้โฆษณาหรืองบไม่ได้"}</small>
+    </span>
+    {!oauth.loading && (providerConnected
+      ? <button type="button" className="acc-oauth-disconnect" onClick={() => setAskDisconnect(true)}>ตัดการเชื่อม</button>
+      : <button type="button" className="acc-oauth-connect" onClick={connectProvider}><Link2 size={14} aria-hidden="true" /> เชื่อมบัญชี</button>)}
+  </div> : <p className="acc-oauth acc-oauth--off">ยังไม่เปิดเชื่อมต่อแพลตฟอร์มนี้ · บันทึกการจับคู่เตรียมไว้ได้</p>;
 
   return <div className="acc-connection-layout">
-    <section className="acc-source-list" aria-label="แหล่งข้อมูลโฆษณา">
-      {ADS_PROVIDERS.map((item) => <SourceCard key={item.id} source={item} active={item.id === sourceId} onSelect={() => setSourceId(item.id)} />)}
-    </section>
-    <section className="acc-sheet">
-      <header className="acc-sheet-head"><div><span className="acc-kicker">บัญชีและแบรนด์</span><h2>{source.name}</h2><p>ใส่บัญชีและจับคู่กับแบรนด์ให้ถูกต้อง</p></div><a href={source.doc} target="_blank" rel="noreferrer">เอกสาร API <ExternalLink size={14} /></a></header>
-      {OAUTH_PROVIDERS.has(sourceId) ? <div className={`acc-oauth ${providerConnected ? "connected" : ""}`}>
-        <span className="acc-oauth-icon">{oauth.loading ? <LoaderCircle className="spin" size={18} /> : <Link2 size={18} />}</span>
-        <span className="acc-oauth-copy"><strong>{oauth.loading ? "กำลังตรวจสถานะ…" : providerConnected ? `เชื่อม ${source.name} แล้ว` : `เชื่อม ${source.name} แบบอ่านอย่างเดียว`}</strong><small>{oauth.error ? oauth.error : providerConnected ? `เข้าถึง ${oauth.accounts.length} บัญชี · อ่านรายงานอย่างเดียว${isLead && oauth.teamAccounts.length ? ` · บัญชีจากทั้งทีม ${oauth.teamAccounts.length}` : ""}` : isLead && oauth.teamAccounts.length ? `สมาชิกเชื่อมไว้แล้ว ${oauth.teamAccounts.length} บัญชี · เชื่อมของคุณเพิ่มได้` : `สมาชิกทีมทุกคนเชื่อม ${source.name} ของตัวเองได้ · ระบบอ่านรายงานได้อย่างเดียว แก้โฆษณาหรืองบไม่ได้`}</small></span>
-        {!oauth.loading && (providerConnected
-          ? <button type="button" className="acc-oauth-disconnect" onClick={disconnectMeta}><LogOut size={14} /> ยกเลิก</button>
-          : <button type="button" className="acc-oauth-connect" onClick={connectProvider}><Link2 size={14} /> เชื่อมบัญชี</button>)}
-      </div> : <div className="acc-callout"><CircleAlert size={17} /><span>ยังไม่เปิดเชื่อมต่อแพลตฟอร์มนี้ · บันทึก mapping เตรียมไว้ได้</span></div>}
+    <nav className="acc-source-list" aria-label="แหล่งข้อมูลโฆษณา">
+      <SourceGroup id="acc-src-ready" title="เชื่อมได้แล้ว" items={ADS_PROVIDERS.filter((item) => READY_SOURCES.has(item.id))} sourceId={sourceId} setSourceId={setSourceId} lineFor={lineFor} />
+      <SourceGroup id="acc-src-next" title="ลำดับถัดไป" items={ADS_PROVIDERS.filter((item) => !READY_SOURCES.has(item.id))} sourceId={sourceId} setSourceId={setSourceId} lineFor={lineFor} />
+    </nav>
+    <section className="acc-conn-panel" aria-labelledby="acc-conn-title">
+      <header className="acc-conn-head">
+        <div><h2 id="acc-conn-title">{source.name}</h2><p>{READY_SOURCES.has(sourceId) ? `ดึง${SOURCE_DETAILS[sourceId]} วันละครั้ง ${DAILY_RUN_LABEL} น.` : SOURCE_DETAILS[sourceId]}</p></div>
+        {connection}
+      </header>
       {sourceId === "meta" && !oauth.loading && needsPostScopeReconnect(oauth.authorizations) && <div className="acc-callout acc-callout--action" role="status"><CircleAlert size={17} /><span><b>เชื่อม Meta ใหม่อีกครั้งเพื่อแสดงภาพโฆษณาจริง</b> · โฆษณาแบบบูสต์โพสต์เพจต้องใช้สิทธิ์อ่านเพจ (อ่านอย่างเดียว) ตอนนี้การ์ดจึงเป็นรูปโปรไฟล์เพจ · ตอนเชื่อม ให้กดยืนยันสิทธิ์เพจทุกเพจที่ยิงแอด และยืนยัน Business ที่เป็นเจ้าของเพจด้วย (เพจใต้ Business Manager ไม่โผล่ถ้าไม่ยืนยัน)</span><button type="button" className="acc-oauth-connect" onClick={connectProvider}><Link2 size={14} /> เชื่อมใหม่</button></div>}
-      <details className="acc-source-options"><summary>ตัวเลือกการดึงข้อมูล</summary><div className="acc-source-config">
-        <div className="acc-source-fixed"><span>ดึงอัตโนมัติ</span><b>วันละครั้ง · {DAILY_RUN_LABEL}</b><small>เวลาไทย · กดดึงเองได้ที่หน้า Sync</small></div>
+      {!isLead && <p className="acc-note">หัวหน้าทีมเป็นคนผูกบัญชีกับแบรนด์ · คุณเชื่อม {source.name} ของตัวเองด้านบนได้ แล้วแจ้งหัวหน้าทีมว่าเชื่อมบัญชีไหนไว้</p>}
+
+      <table className="acc-map">
+        <caption>{enabledCount ? `ดึงข้อมูล ${enabledCount} จาก ${brands.length} แบรนด์` : "ยังไม่ได้เลือกบัญชีไหนให้ดึงข้อมูล"}{issueCount ? <span className="acc-map-issues"> · {issueCount} แบรนด์ต้องแก้</span> : null}</caption>
+        <thead><tr><th scope="col">แบรนด์</th><th scope="col">บัญชีโฆษณา</th><th scope="col">เงิน · เวลา</th><th scope="col">ดึงข้อมูล</th></tr></thead>
+        <tbody>{rows.map(({ brand, row, account, currency, timezone, fromMeta, mismatch, issues }) => <tr key={brand.id} aria-label={brand.name} className={`acc-mapping-row${row.enabled ? "" : " is-off"}${issues.length ? " has-issue" : ""}`}>
+          <th scope="row"><span className="acc-brand-cell"><BrandMark brand={brand} size={28} /><span>{brand.name}</span></span></th>
+          <td className="acc-account-cell">
+            {canPick
+              ? <Dropdown className="dd--block acc-pick-dd" ariaLabel={`บัญชีโฆษณา ${brand.name}`} placeholder="เลือกบัญชี" value={row.accountId ?? ""}
+                  onChange={(value) => pickAccount(brand, row, value)}
+                  options={[
+                    ["", <span key="none" className="acc-pick acc-pick--none">ไม่ผูกบัญชี</span>],
+                    ...(row.accountId && !account ? [[row.accountId, <span key="lost" className="acc-pick"><b>{row.accountId}</b><small>ไม่พบในบัญชีที่เชื่อม</small></span>]] : []),
+                    ...mappable.map((a) => {
+                      const taken = (usedBy.get(a.external_account_id) ?? []).filter((name) => name !== brand.name);
+                      return [a.external_account_id, <span key={a.external_account_id} className="acc-pick"><b>{a.account_name || a.external_account_id}</b><small>{a.external_account_id}</small>{(a.connected_by || taken.length > 0) && <em className="acc-pick-meta">{[a.connected_by && `เชื่อมโดย ${a.connected_by}`, taken.length && `ใช้กับ ${taken.join(", ")}`].filter(Boolean).join(" · ")}</em>}</span>];
+                    }),
+                  ]} />
+              : isLead
+                ? <input className="acc-id-input" aria-label={`รหัสบัญชี ${brand.name}`} value={row.accountId ?? ""} placeholder={`${source.accountPrefix}000000000`} onChange={(event) => pickAccount(brand, row, event.target.value)} />
+                : <span className="acc-pick">{row.accountId ? <><b>{account?.account_name || row.accountName || row.accountId}</b><small>{row.accountId}</small></> : <small>ยังไม่ผูกบัญชี</small>}</span>}
+            {issues.length > 0 && <ul className="acc-issues">{issues.map((issue) => <li key={issue.text} className={issue.tone} role={issue.alert ? "alert" : undefined}>
+              {issue.text}{issue.fix && isLead && <button type="button" onClick={() => updateMapping(brand.id, issue.fix)}>ใช้ค่าจาก Meta</button>}</li>)}</ul>}
+          </td>
+          <td className="acc-locale">
+            {fromMeta && !mismatch
+              ? <span title={`ตามบัญชีใน ${source.name}`}>{localeText(fromMeta.currency, fromMeta.timezone)}</span>
+              : !account && isLead
+                ? <span className="acc-locale-pick"><Dropdown className="dd--block" ariaLabel={`Currency ${brand.name}`} options={[["THB", "THB"], ["USD", "USD"]]} value={currency} onChange={(value) => updateMapping(brand.id, { currency: value })} /><Dropdown className="dd--block" ariaLabel={`Timezone ${brand.name}`} options={[["Asia/Bangkok", "Asia/Bangkok"], ["UTC", "UTC"]]} value={timezone} onChange={(value) => updateMapping(brand.id, { timezone: value })} /></span>
+                : <span>{localeText(currency, timezone)}</span>}
+          </td>
+          <td className="acc-fetch"><label className="acc-switch"><input type="checkbox" disabled={!isLead} checked={Boolean(row.enabled)} onChange={(event) => updateMapping(brand.id, { enabled: event.target.checked })} /><span className="ads-sr-only">ดึงข้อมูล {brand.name}</span></label></td>
+        </tr>)}</tbody>
+      </table>
+
+      <details className="acc-source-options"><summary><span>ตั้งค่าการดึง</span><small>ย้อนหลัง {sourceConfig.backfillDays} วัน · Attribution {attributionLabel[sourceConfig.attribution] ?? sourceConfig.attribution} · วัดผลจาก{resultLabel(sourceConfig.leadEvent ?? source.leadEvents[0])}</small></summary><div className="acc-source-config">
         <label><span>ย้อนหลัง</span><Dropdown className="dd--block" ariaLabel="ย้อนหลัง" options={[["30", "30 วัน"], ["90", "90 วัน"], ["180", "180 วัน"]]} value={String(sourceConfig.backfillDays)} onChange={(value) => updateSource({ backfillDays: Number(value) })} /></label>
-        <label><span>Attribution</span><Dropdown className="dd--block" ariaLabel="Attribution" options={[["platform_default", "ตามแพลตฟอร์ม"], ["7d_click_1d_view", "7d click / 1d view"], ["1d_click", "1d click"]]} value={sourceConfig.attribution} onChange={(value) => updateSource({ attribution: value })} /></label>
-        <label><span>ผลลัพธ์ที่ใช้วัด</span><Dropdown className="dd--block" ariaLabel="ผลลัพธ์ที่ใช้วัด" options={source.leadEvents.map((event) => [event, source.id === "meta" ? metaResultLabel(event) : event])} value={sourceConfig.leadEvent ?? source.leadEvents[0]} onChange={(value) => updateSource({ leadEvent: value })} /></label>
+        <label><span>Attribution</span><Dropdown className="dd--block" ariaLabel="Attribution" options={Object.entries(attributionLabel)} value={sourceConfig.attribution} onChange={(value) => updateSource({ attribution: value })} /></label>
+        <label><span>ผลลัพธ์ที่ใช้วัด</span><Dropdown className="dd--block" ariaLabel="ผลลัพธ์ที่ใช้วัด" options={source.leadEvents.map((event) => [event, resultLabel(event)])} value={sourceConfig.leadEvent ?? source.leadEvents[0]} onChange={(value) => updateSource({ leadEvent: value })} /></label>
+        <p className="acc-source-foot">ดึงอัตโนมัติวันละครั้ง {DAILY_RUN_LABEL} น. (เวลาไทย) · กดดึงเองได้ที่หน้า Sync · <a href={source.doc} target="_blank" rel="noreferrer">เอกสาร API ของ {source.name} <ExternalLink size={12} aria-hidden="true" /></a></p>
       </div></details>
-      {!isLead && <div className="acc-callout"><CircleAlert size={17} /><span>หัวหน้าทีมเป็นคนผูกบัญชีกับแบรนด์ · คุณเชื่อม Meta ของตัวเองด้านบนได้ แล้วแจ้งหัวหน้าทีมว่าเชื่อมบัญชีไหนไว้</span></div>}
-      <div className="acc-mapping-head"><span>แบรนด์</span><span>{source.accountLabel}</span><span>Timezone / เงิน</span><span>สถานะ</span></div>
-      {brands.map((brand) => {
-        const row = mappings[brand.id] ?? {};
-        return <div className="acc-mapping-row" key={brand.id}>
-          <div className="acc-brand-cell"><BrandMark brand={brand} size={30} /><strong>{brand.name}</strong></div>
-          <label><span>{source.accountLabel}</span><input disabled={!isLead} list={OAUTH_PROVIDERS.has(sourceId) ? `${sourceId}-oauth-accounts` : undefined} value={row.accountId ?? ""} onChange={(event) => { const accountId = event.target.value; const account = accountById.get(accountId); updateMapping(brand.id, { accountId, authorizationId: account?.authorization_id ?? row.authorizationId, oauthStatus: account ? "connected" : row.oauthStatus, accountName: account?.account_name ?? row.accountName }); }} placeholder={OAUTH_PROVIDERS.has(sourceId) && mappable.length ? `เลือกจาก ${mappable.length} บัญชีที่เชื่อมแล้ว` : `${source.accountPrefix}000000000`} /></label>
-          <div className="acc-locale"><label><span>Timezone</span><Dropdown className="dd--block" ariaLabel={`Timezone ${brand.name}`} options={[["Asia/Bangkok", "Asia/Bangkok"], ["UTC", "UTC"]]} value={row.timezone ?? sourceConfig.timezone} onChange={(value) => updateMapping(brand.id, { timezone: value })} /></label><label><span>Currency</span><Dropdown className="dd--block" ariaLabel={`Currency ${brand.name}`} options={[["THB", "THB"], ["USD", "USD"]]} value={row.currency ?? sourceConfig.currency} onChange={(value) => updateMapping(brand.id, { currency: value })} /></label></div>
-          <div className="acc-connection-state"><span className={`acc-state ${accountById.has(row.accountId) ? "ready" : ""}`}>{accountById.has(row.accountId) ? `เชื่อม ${source.name} แล้ว` : "ยังไม่เชื่อมบัญชีนี้"}</span>{row.enabled && <small className={validateAdsConnection(sourceId, { ...row, timezone: row.timezone ?? sourceConfig.timezone, currency: row.currency ?? sourceConfig.currency }).ok ? "ok" : "bad"}>{validateAdsConnection(sourceId, { ...row, timezone: row.timezone ?? sourceConfig.timezone, currency: row.currency ?? sourceConfig.currency }).ok ? "ตั้งค่าครบ" : "กรอกไม่ครบ"}</small>}{row.connectionError && <small className="bad" role="alert">{adsErrorText(row.connectionError)}</small>}<label className="acc-enable"><input type="checkbox" disabled={!isLead} checked={Boolean(row.enabled)} onChange={(event) => updateMapping(brand.id, { enabled: event.target.checked })} /><span>ดึงข้อมูลบัญชีนี้</span></label></div>
-        </div>;
-      })}
-      {OAUTH_PROVIDERS.has(sourceId) && <datalist id={`${sourceId}-oauth-accounts`}>{mappable.map((account) => <option key={`${account.authorization_id}:${account.external_account_id}`} value={account.external_account_id}>{[account.account_name || account.external_account_id, account.connected_by && `เชื่อมโดย ${account.connected_by}`].filter(Boolean).join(" · ")}</option>)}</datalist>}
     </section>
+    {askDisconnect && <ConfirmDialog options={{
+      title: `ตัดการเชื่อม ${source.name}?`,
+      message: `ระบบจะเพิกถอนสิทธิ์อ่านรายงานที่ให้ไว้กับ ${source.name} และดึงค่าแอดจาก ${oauth.accounts.length} บัญชีในการเชื่อมนี้ไม่ได้จนกว่าจะเชื่อมใหม่ · การจับคู่แบรนด์ในหน้านี้ยังอยู่`,
+      confirmLabel: `ตัดการเชื่อม ${source.name}`, cancelLabel: "ยกเลิก", danger: true,
+    }} onResolve={(ok) => { setAskDisconnect(false); if (ok) disconnectMeta(); }} />}
   </div>;
 }
 
+/* ความสดของข้อมูลรายช่องทาง (รอบ 3) — เฉพาะช่องทางที่เชื่อมจริงได้แถวของตัวเอง
+   ช่องทางที่ยังไม่เชื่อมรวมเป็นบรรทัดเดียว (เดิม "ข้อมูลจำลอง · ยังไม่ได้เชื่อมบัญชีจริง" ซ้ำ 4 แถว)
+   ไม่มีป้ายสถานะรวมมุมกล่อง — หัวหน้าบอกแล้ว */
 function HealthSummary({ config }) {
   const health = adsDataHealth(config);
-  return <section className="acc-sheet"><header className="acc-sheet-head"><div><span className="acc-kicker">DATA HEALTH</span><h2>สถานะข้อมูล</h2><p>ระบบจะไม่ให้สถานะพร้อมใช้จนกว่าจะมีทั้งข้อมูลล่าสุดและผลตรวจยอด</p></div><span className={`acc-health-pill ${health.state}`}>{health.label}</span></header>
-    <div className="acc-health-grid">{health.sources.map((source) => <article key={source.provider}><span>{source.name}</span><strong>{source.label}</strong><small>{source.detail}</small></article>)}</div>
+  const real = health.sources.filter((source) => source.state !== "mock");
+  const mock = health.sources.filter((source) => source.state === "mock");
+  return <section className="acc-block" aria-labelledby="acc-fresh-title">
+    <header className="acc-block-head"><div><h2 id="acc-fresh-title">ความสดของข้อมูล</h2><p>ดึงวันละครั้ง {DAILY_RUN_LABEL} น. · เกณฑ์ล่าช้า/ขาดหายตั้งที่แท็บกฎ</p></div></header>
+    {real.length > 0 && <ul className="acc-health-list" aria-label="สถานะข้อมูลแต่ละช่องทาง">{real.map((source) => <li key={source.provider}>
+      <span>{source.name}</span><span className={`acc-state ${STATE_TONE[source.state] ?? "idle"}`}>{source.label}</span><small>{source.detail}</small></li>)}</ul>}
+    {mock.length > 0 && <p className="acc-health-mock">{mock.map((source) => source.name).join(" · ")} ยังไม่เชื่อม — ใช้ข้อมูลจำลอง</p>}
   </section>;
 }
+const STATE_TONE = { healthy: "ok", stale: "warn", syncing: "warn", waiting: "warn", unverified: "warn", missing: "bad", error: "bad" };
 
 /* เฉพาะกฎที่โค้ดใช้จริง: ล่าช้า/ขาดหาย (adsDataHealth) · ผลต่างยอด (ads-reconcile)
    pace · เพดานเกินงบ · ROAS ต่ำต่อเนื่อง เคยมีช่องแต่ไม่มีโค้ดไหนอ่าน — ถอดออก 17 ก.ย. (ค่าเดิมใน settings ยังอยู่ ไม่กระทบ) */
 const RULE_FIELDS = [
-  ["staleHours", "ข้อมูลเริ่มล่าช้า", "ชม.", `แสดงสถานะข้อมูลล่าช้าเมื่อยังไม่มีการ sync ใหม่ · ขั้นต่ำ ${DAILY_STALE_HOURS} ชม. เพราะดึงวันละครั้ง`, DAILY_STALE_HOURS],
-  ["missingDataHours", "ข้อมูลขาดหาย", "ชม.", `ยกระดับเป็นข้อมูลขาดเมื่อเลยเวลานี้ · ขั้นต่ำ ${DAILY_MISSING_HOURS} ชม.`, DAILY_MISSING_HOURS],
-  ["reconciliationTolerance", "ผลต่างยอดที่ยอมรับ", "%", "ยอดค่าแอดจากระบบกับแพลตฟอร์มต้องต่างกันไม่เกินค่านี้"],
+  ["staleHours", "ข้อมูลเริ่มล่าช้า", "ชม.", `ไม่มีข้อมูลใหม่นานเกินนี้ = ล่าช้า · ต่ำสุด ${DAILY_STALE_HOURS} ชม. เพราะดึงวันละครั้ง`, DAILY_STALE_HOURS],
+  ["missingDataHours", "ข้อมูลขาดหาย", "ชม.", `นานเกินนี้ = ข้อมูลขาด · ต่ำสุด ${DAILY_MISSING_HOURS} ชม.`, DAILY_MISSING_HOURS],
+  ["reconciliationTolerance", "ผลต่างยอดที่ยอมรับ", "%", "ค่าแอดในระบบกับในแพลตฟอร์มต่างกันได้ไม่เกินนี้ (ใช้ในแท็บตรวจยอด)"],
 ];
 
+/* แท็บกฎ (รอบ 3) — ถอดกล่อง "กฎที่ระบบต้องรักษา" (รายการตายตัว ไม่มีใครแก้/ทำอะไรกับมันได้)
+   ช่องกรอกมีหน่วยอยู่ในกล่อง (เดิม "ชม." ล้นออกนอกการ์ด) · กล่องเดียวต่อเรื่อง */
 function Rules({ rules, setRules, creativeRules, setCreativeRules, brands, isLead }) {
-  return <><div className="acc-rules-layout">
-    <section className="acc-sheet"><header className="acc-sheet-head"><div><span className="acc-kicker">ALERT RULES</span><h2>กฎตัดสินใจและแจ้งเตือน</h2><p>ทุกกฎแสดงเหตุผลและค่าที่ใช้ตัดสิน เพื่อให้ทีมตรวจย้อนกลับได้</p></div></header>
-      <div className="acc-rule-list">{RULE_FIELDS.map(([key, label, unit, help, floor = 0]) => <label className="acc-rule" key={key}><span><strong>{label}</strong><small>{help}</small></span><div className="acc-input-unit"><input type="number" min={floor} disabled={!isLead} value={Math.max(floor, Number(rules[key]) || 0)} onChange={(e) => setRules((current) => ({ ...current, [key]: numberValue(e.target.value) }))} /><b>{unit}</b></div></label>)}</div>
+  return <div className="acc-stack">
+    <section className="acc-block" aria-labelledby="acc-rules-title">
+      <header className="acc-block-head"><div><h2 id="acc-rules-title">เกณฑ์ข้อมูล</h2><p>ใช้ตัดสินป้ายสถานะข้อมูลทุกหน้า และผลตรวจยอด</p></div></header>
+      <div className="acc-rule-list">{RULE_FIELDS.map(([key, label, unit, help, floor = 0]) => <label className="acc-rule" key={key}>
+        <span><strong>{label}</strong><small>{help}</small></span>
+        <span className="acc-input-unit"><input type="number" min={floor} disabled={!isLead} value={Math.max(floor, Number(rules[key]) || 0)} onChange={(e) => setRules((current) => ({ ...current, [key]: numberValue(e.target.value) }))} /><b>{unit}</b></span>
+      </label>)}</div>
     </section>
-    <aside className="acc-sheet acc-guardrails"><ShieldAlert size={22} /><h3>กฎที่ระบบต้องรักษา</h3><ul><li>งบรวมต้องเท่ากับผลรวมรายบัญชี</li><li>ยอดขาย เป้า และ funnel มาจากระบบขาย (อ่านอย่างเดียว)</li><li>ยอดที่ Meta เห็น (Attribution) ต้องติดป้ายว่าเป็นของ Meta</li><li>ตัวเลขที่ข้อมูลไม่ครบแสดง “—” ไม่แทนด้วยศูนย์</li><li>ทุกค่าเก็บเวลา sync และแหล่งที่มา</li></ul></aside>
-  </div><CreativeRulesEditor rules={creativeRules} setRules={setCreativeRules} brands={brands} disabled={!isLead} /></>;
+    <CreativeRulesEditor rules={creativeRules} setRules={setCreativeRules} brands={brands} disabled={!isLead} />
+  </div>;
 }
 
 const money = (value) => fmtMoney(value);
-function CheckCell({ check }) {
-  if (check.status === "pending") return <div className="acc-check pending"><strong>ยังตรวจไม่ได้</strong><small>รอข้อมูลจาก API</small></div>;
-  return <div className={`acc-check ${check.status}`}><strong>{check.status === "passed" ? "ตรงกัน" : "ยอดไม่ตรง"}</strong><small>{money(check.local)} / {money(check.remote)} · {check.diffPct == null ? "เทียบ % ไม่ได้" : `ต่าง ${check.remote ? fmtPct(Math.abs(check.local - check.remote) / Math.abs(check.remote)) : `${fmtNum(check.diffPct, 2)}%`}`}</small></div>;
-}
+const pctText = (check) => check.diffPct == null ? "เทียบไม่ได้" : `${fmtNum(check.diffPct, 2)}%`;
+/** สถานะต่อบัญชี: คำ + โทน (จุดสี) */
+const reconState = (row) => row.ready ? ["ok", "ใช้ได้"]
+  : !row.mappingValid ? ["warn", "จับคู่ไม่ครบ"]
+    : !row.connected ? ["idle", "รอเชื่อมบัญชี"]
+      : row.checks.some((check) => check.status === "failed") ? ["bad", "ยอดไม่ตรง"] : ["idle", "รอตรวจยอด"];
 
 function Reconciliation({ config, brands, toast, isLead }) {
   /* ผลจริงจากฐาน (run โหมด reconcile + สถานะ connection) ทับ config ใน state — โหมดเดโมใช้ config เดิม */
@@ -199,10 +319,48 @@ function Reconciliation({ config, brands, toast, isLead }) {
     }
   };
   const rows = reconciliationRows(merged, brands);
-  return <div className="acc-reconcile-stack"><HealthSummary config={merged} /><section className="acc-sheet"><header className="acc-sheet-head"><div><span className="acc-kicker">BEFORE GO-LIVE</span><h2>ตรวจยอดกับต้นทาง</h2><p>ค่าแอดในระบบต้องตรงกับแพลตฟอร์มทั้งช่วง 7 และ 30 วัน (ไม่รวมวันนี้)</p></div><div className="acc-reconcile-actions"><span className="acc-tolerance">ยอมรับผลต่าง ≤ {config.rules?.reconciliationTolerance ?? 1}%</span>{isLead && !demo && <button type="button" className="acc-reconcile-run" onClick={checkNow} disabled={checking} aria-busy={checking}>{checking ? <LoaderCircle size={14} className="spin" /> : <Scale size={14} />} {checking ? "กำลังตรวจ…" : "ตรวจยอดตอนนี้"}</button>}</div></header>
-    {rows.length ? <div className="acc-reconcile"><div className="acc-reconcile-row head"><span>บัญชี</span><span>7 วัน</span><span>30 วัน</span><span>ผล</span></div>{rows.map((row) => <div className="acc-reconcile-row" key={row.key}><div><strong>{row.brand}</strong><small>{row.provider} · {row.accountId}</small></div><CheckCell check={row.checks[0]} /><CheckCell check={row.checks[1]} /><span className={`acc-ready-state ${row.ready ? "passed" : "pending"}`}>{row.ready ? "เปิดใช้ได้" : !row.mappingValid ? "Mapping ไม่ครบ" : row.connected ? "รอตรวจยอด" : "รอเชื่อม OAuth"}</span></div>)}</div> : <div className="acc-empty-check"><Scale size={24} /><strong>ยังไม่มีบัญชีสำหรับตรวจยอด</strong><span>กลับไปเปิด “เตรียมดึง” และกรอก Account ID ก่อน</span></div>}
-  </section></div>;
+  const tolerance = config.rules?.reconciliationTolerance ?? 1;
+  const okCount = rows.filter((row) => row.ready).length;
+  const badCount = rows.filter((row) => reconState(row)[0] === "bad").length;
+  const checkedAt = rows.map((row) => row.checkedAt).filter(Boolean).sort().at(-1);
+  /* รอบ 3: ตารางจริง — ตัวเลขสองฝั่งมีหัวคอลัมน์ (เดิม "฿18,180.04 / ฿18,180.04 · ต่าง 0.00%" ไม่รู้ฝั่งไหนของใคร)
+     เกณฑ์เป็นข้อความในคำอธิบาย ไม่ใช่ป้ายเม็ดยา · ตัวเลขชิดขวา */
+  return <div className="acc-stack">
+    <section className="acc-block" aria-labelledby="acc-recon-title">
+      <header className="acc-block-head">
+        <div><h2 id="acc-recon-title">ตรวจยอดค่าแอด</h2><p>เทียบค่าแอดในระบบกับในแพลตฟอร์ม ย้อนหลัง 7 และ 30 วัน (ไม่รวมวันนี้) · ต่างได้ไม่เกิน {tolerance}%</p></div>
+        <div className="acc-block-actions">
+          {checkedAt && <small>ตรวจล่าสุด {new Date(checkedAt).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" })}</small>}
+          {isLead && !demo && <button type="button" className="acc-btn" onClick={checkNow} disabled={checking} aria-busy={checking}>{checking ? <LoaderCircle size={14} className="spin" aria-hidden="true" /> : <Scale size={14} aria-hidden="true" />} {checking ? "กำลังตรวจ…" : "ตรวจยอดตอนนี้"}</button>}
+        </div>
+      </header>
+      {rows.length ? <div className="acc-recon-scroll"><table className="acc-recon" aria-labelledby="acc-recon-title">
+        <caption><span>{okCount === rows.length ? `ตรงกันครบ ${okCount} จาก ${rows.length} บัญชี` : `ตรงกัน ${okCount} จาก ${rows.length} บัญชี`}{badCount > 0 && <b className="acc-recon-bad"> · ยอดไม่ตรง {badCount} บัญชี</b>}</span></caption>
+        <thead>
+          <tr><th scope="col" rowSpan={2}>บัญชี</th><th scope="colgroup" colSpan={3}>7 วันล่าสุด</th><th scope="colgroup" colSpan={3}>30 วันล่าสุด</th><th scope="col" rowSpan={2}>สถานะ</th></tr>
+          <tr>{[0, 1].map((n) => <Fragment key={n}><th scope="col">ในระบบ</th><th scope="col">แพลตฟอร์ม</th><th scope="col">ต่าง</th></Fragment>)}</tr>
+        </thead>
+        <tbody>{rows.map((row) => {
+          const [tone, label] = reconState(row);
+          return <tr key={row.key}>
+            <th scope="row"><b>{row.brand}</b><small>{row.provider} · {row.accountId}</small></th>
+            {row.checks.map((check) => check.status === "pending"
+              ? <Fragment key={check.window}><td>—</td><td>—</td><td>—</td></Fragment>
+              : <Fragment key={check.window}><td>{money(check.local)}</td><td>{money(check.remote)}</td><td className={check.status === "failed" ? "is-bad" : undefined}>{pctText(check)}</td></Fragment>)}
+            <td><span className={`acc-state ${tone}`}>{label}</span></td>
+          </tr>;
+        })}</tbody>
+      </table></div> : <p className="acc-empty-line">ยังไม่มีบัญชีให้ตรวจ — เปิดสวิตช์ “ดึงข้อมูล” ของบัญชีที่แท็บบัญชีก่อน</p>}
+    </section>
+    <HealthSummary config={merged} />
+  </div>;
 }
+
+const TAB_NOTE = {
+  sources: "จับคู่บัญชีโฆษณากับแบรนด์ แล้วเปิดสวิตช์ \"ดึงข้อมูล\" ของบัญชีที่ให้ระบบดึงค่าแอดทุกวัน",
+  rules: "เกณฑ์ที่ระบบใช้บอกว่าข้อมูลล่าช้าหรือขาด และกฎคัดครีเอทีฟที่ใช้กรองในหน้าคลัง Creative",
+  reconcile: "ตัวเลขจะเปิดใช้ได้เมื่อข้อมูลสด และค่าแอดในระบบตรงกับยอดในแพลตฟอร์ม",
+};
 
 export function AdsControlCenter({ brands, saved, onSave, toast, ads = null }) {
   const initial = useMemo(() => saved ?? {}, [saved]);
@@ -217,7 +375,7 @@ export function AdsControlCenter({ brands, saved, onSave, toast, ads = null }) {
     window.history.replaceState(null, "", stripOAuthParams(window.location.href));
   }, [toast]);
   const [config, setConfig] = useState(() => ({ mappings: initial.mappings ?? {}, sources: initial.sources ?? {} }));
-  const [rules, setRules] = useState(() => ({ ...DEFAULT_RULES, reconciliationTolerance: 1, ...(initial.rules ?? {}) }));
+  const [rules, setRules] = useState(() => withFloors({ ...DEFAULT_RULES, reconciliationTolerance: 1, ...(initial.rules ?? {}) }));
   const [creativeRules, setCreativeRules] = useState(() => normalizeCreativeRules(initial.creativeRules));
   const { demo, user } = useAuth();
   const isLead = user?.role === "team_lead";
@@ -267,12 +425,16 @@ export function AdsControlCenter({ brands, saved, onSave, toast, ads = null }) {
      ขึ้น "ข้อมูลขาด" ตลอด ขณะหน้าสถานะ Sync ขึ้น "ข้อมูลใช้ได้") · กดไปดูรายละเอียดที่หน้าสถานะ Sync */
   const liveMeta = ads?.source === "meta_pilot" && ads.pilot?.status === "ready"
     ? sourceChips({ summary: ads.pilot.summary ?? {}, sales: ads.sales ?? [], salesGoals: ads.salesGoals ?? [], today: isoDay(new Date()) })[0] : null;
-  const pill = liveMeta ? { state: { ok: "healthy", warn: "stale", muted: "missing" }[liveMeta.tone] ?? "missing",
+  /* ระหว่างโหลด/โหลดไม่สำเร็จ ห้ามตกไปอ่านค่าที่บันทึกไว้นานแล้ว — เคยขึ้น "ข้อมูลขาด" สีแดงแวบก่อนเป็น "ข้อมูลใช้ได้" (10 ธ.ค. 69) */
+  const pilotStatus = ads?.source === "meta_pilot" ? ads.pilot?.status : null;
+  const pill = ["idle", "loading"].includes(pilotStatus) ? { state: "checking", label: "กำลังตรวจข้อมูล…" }
+    : pilotStatus === "error" ? { state: "unknown", label: "ตรวจสถานะไม่ได้" }
+    : liveMeta ? { state: { ok: "healthy", warn: "stale", muted: "missing" }[liveMeta.tone] ?? "missing",
     label: liveMeta.tone === "ok" ? "ข้อมูลใช้ได้" : liveMeta.tone === "warn" ? "ค่าแอดยังไม่สด" : "ยังไม่มีค่าแอด" } : health;
   /* dirty ต่อส่วน (22 ก.ย. — อาร์ตถามเรื่องปุ่มเซฟ): ปุ่มเดียวครอบแท็บ บัญชี+กฎ · เทียบกับค่าที่บันทึกล่าสุด
      สะอาด = ปุ่มบอก "บันทึกแล้ว" กดไม่ได้ · แก้ค้าง = จุดบนแท็บนั้น + ถามก่อนออกจากหน้า */
   const snap = (value) => JSON.stringify(value ?? {});
-  const baseRules = useMemo(() => ({ ...DEFAULT_RULES, reconciliationTolerance: 1, ...(initial.rules ?? {}) }), [initial]);
+  const baseRules = useMemo(() => withFloors({ ...DEFAULT_RULES, reconciliationTolerance: 1, ...(initial.rules ?? {}) }), [initial]);
   const dirtySources = snap(config.mappings) !== snap(initial.mappings) || snap(config.sources) !== snap(initial.sources);
   const dirtyRules = snap(rules) !== snap(baseRules) || snap(normalizeCreativeRules(creativeRules)) !== snap(normalizeCreativeRules(initial.creativeRules));
   const dirty = dirtySources || dirtyRules;
@@ -285,28 +447,60 @@ export function AdsControlCenter({ brands, saved, onSave, toast, ads = null }) {
   const confirmLeave = (event) => {
     if (dirty && !window.confirm("มีการแก้ไขที่ยังไม่บันทึก — ออกโดยไม่บันทึกใช่ไหม")) event.preventDefault();
   };
+  const [actionsEl, setActionsEl] = useState(null);
   const savedAt = initial.updatedAt ? new Date(initial.updatedAt).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" }) : null;
-  const primaryTabs = [["sources",Link2,"1 · บัญชี"],["goals",Target,"2 · เป้า"],["rules",ShieldAlert,"3 · กฎ"],["reconcile",Scale,"4 · ตรวจยอด"]];
+  /* แท็บ = แท็บจริง (tablist) ไม่ใช่ปุ่มในกล่องสีเทา · ไม่มีเลข 1-4 นำหน้า (ไม่ใช่ wizard ที่ต้องทำตามลำดับ) · ไม่มีไอคอน */
+  const TABS = [["sources", "บัญชี"], ["goals", "เป้า"], ["rules", "กฎ"], ["reconcile", "ตรวจยอด"]];
+  const onTabKey = (event) => {
+    const at = TABS.findIndex(([id]) => id === tab);
+    const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: TABS.length - 1 }[event.key];
+    if (to === undefined) return;
+    event.preventDefault();
+    const [next] = TABS[(to + TABS.length) % TABS.length];
+    setTab(next);
+    document.getElementById(`acc-tab-${next}`)?.focus();
+  };
+  const status = <span className={`acc-health-pill ${pill.state}`}>{pill.label}</span>;
   return <main className="aw acc">
-    <header className="acc-header"><div><Link to="/mkt/ads" onClick={confirmLeave}><ArrowLeft size={15} /> ภาพรวมโฆษณา</Link><h1>ตั้งค่าข้อมูลโฆษณา</h1>{liveMeta
-      ? <Link to="/mkt/ads/sync" className="acc-health-link" title="ดูรายละเอียดที่หน้าสถานะ Sync"><span className={`acc-health-pill ${pill.state}`}>{pill.label}</span></Link>
-      : <span className={`acc-health-pill ${pill.state}`}>{pill.label}</span>}</div>
-      <div className="acc-save-wrap">
-        <button type="button" className="acc-save" onClick={save} disabled={linking || !isLead || !dirty} aria-busy={linking}
-          title={!isLead ? "เฉพาะหัวหน้าทีมบันทึกการตั้งค่าได้" : dirty ? "ครอบแท็บ บัญชี และ กฎ (แท็บเป้าบันทึกในตัวเอง)" : "ไม่มีการแก้ไขค้าง"}>
-          {linking ? <LoaderCircle size={16} className="spin" /> : <Save size={16} />} {linking ? "กำลังผูกบัญชี…" : dirty ? "บันทึก" : "บันทึกแล้ว"}</button>
-        <small className="acc-save-note">{dirty ? "มีการแก้ไขยังไม่บันทึก · ครอบแท็บ บัญชี + กฎ" : savedAt ? `บันทึกล่าสุด ${savedAt}` : "แท็บ เป้า บันทึกในตัวเอง"}</small>
-      </div></header>
-    <nav className="acc-tabs" aria-label="หมวดการตั้งค่าภาพรวมโฆษณา">
-      {primaryTabs.map(([id,Icon,label]) => {
+    {/* หัวหน้าแบบเดียวกับหน้าสถานะ Sync / บิล: ชื่อหน้า + บรรทัดรอง (สถานะข้อมูล) ซ้าย · ปุ่มบันทึกขวา
+        เดิม: ลิงก์กลับ | เส้นคั่น | หัวข้อ | ป้ายเม็ดยา แถวเดียว + เส้นใต้ + แท็บในกล่องเทาอีกชั้น */}
+    <header className="acc-header">
+      <Link to="/mkt/ads" className="acc-back" onClick={confirmLeave}><ArrowLeft size={14} aria-hidden="true" /> ภาพรวมโฆษณา</Link>
+      <div className="acc-head-row">
+        <div className="acc-title">
+          <h1>ตั้งค่าข้อมูลโฆษณา</h1>
+          <p className="acc-status">{liveMeta ? <Link to="/mkt/ads/sync" className="acc-health-link" title="ดูรายละเอียดที่หน้าสถานะ Sync">{status}</Link> : status}</p>
+        </div>
+        {/* ปุ่มบันทึกอยู่ที่นี่ที่เดียวทุกแท็บ — แท็บเป้าส่งปุ่มของตัวเองขึ้นมาวางช่องนี้ (บันทึกแยกตาราง) */}
+        <div className="acc-actions" ref={setActionsEl}>
+          {tab !== "goals" && <>
+            <small className="acc-save-note">{dirty ? "มีการแก้ไขยังไม่บันทึก" : savedAt ? `บันทึกล่าสุด ${savedAt}` : "ยังไม่เคยบันทึก"}</small>
+            <button type="button" className="acc-save" onClick={save} disabled={linking || !isLead || !dirty} aria-busy={linking}
+              title={!isLead ? "เฉพาะหัวหน้าทีมบันทึกการตั้งค่าได้" : dirty ? "บันทึกแท็บบัญชีและกฎ" : "ไม่มีการแก้ไขค้าง"}>
+              {linking ? <LoaderCircle size={15} className="spin" aria-hidden="true" /> : dirty ? <Save size={15} aria-hidden="true" /> : <Check size={15} aria-hidden="true" />} {linking ? "กำลังผูกบัญชี…" : dirty ? "บันทึก" : "บันทึกแล้ว"}</button>
+          </>}
+        </div>
+      </div>
+    </header>
+    <div className="acc-tabs" role="tablist" aria-label="หมวดการตั้งค่าภาพรวมโฆษณา">
+      {TABS.map(([id, label]) => {
         const tabDirty = (id === "sources" && dirtySources) || (id === "rules" && dirtyRules);
-        return <button type="button" key={id} aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)}><Icon size={16} />{label}{tabDirty && <i className="acc-dot" title="มีการแก้ไขยังไม่บันทึก" />}</button>;
+        const on = tab === id;
+        return <button type="button" role="tab" key={id} id={`acc-tab-${id}`} aria-selected={on} aria-controls="acc-panel" tabIndex={on ? 0 : -1}
+          onClick={() => setTab(id)} onKeyDown={onTabKey}>
+          {label}{tabDirty && <><i className="acc-dot" aria-hidden="true" /><span className="ads-sr-only"> (ยังไม่บันทึก)</span></>}
+        </button>;
       })}
-    </nav>
-    <p className="acc-goal-note" role="note">เป้าหลักมาจากระบบขายเอง (หน้าเป้าหมาย · ระบบ TMK ของ JUNTAKARN) — แท็บ "เป้า" ไว้ดูว่าเดือนนี้ได้อะไรมาแล้ว ขาดอะไร และเติมเองได้ ค่าที่เติมที่นั่นชนะค่าที่ดึงมา · ภาพรวมความครบดูที่ <Link to="/mkt/ads/sync">สถานะ Sync</Link></p>
-    {tab === "sources" && <Connections brands={brands} config={config} setConfig={setConfig} toast={toast} isLead={isLead} />}
-    {tab === "goals" && <GoalSettingsPanel brands={brands} isLead={isLead} toast={toast} />}
-    {tab === "rules" && <Rules rules={rules} setRules={setRules} creativeRules={creativeRules} setCreativeRules={setCreativeRules} brands={brands} isLead={isLead} />}
-    {tab === "reconcile" && <Reconciliation config={currentConfig} brands={brands} toast={toast} isLead={isLead} />}
+    </div>
+    <div className="acc-panel" role="tabpanel" id="acc-panel" aria-labelledby={`acc-tab-${tab}`}>
+      {/* คำอธิบายเปลี่ยนตามแท็บ — บรรทัดเดียว */}
+      <p className="acc-tab-note" role="note">{tab === "goals"
+        ? <>เป้าดึงจากระบบขายทุกวัน · ช่องที่แก้ที่นี่ใช้แทนค่าที่ดึงมา · ความครบดูที่ <Link to="/mkt/ads/sync">สถานะ Sync</Link></>
+        : TAB_NOTE[tab]}</p>
+      {tab === "sources" && <Connections brands={brands} config={config} setConfig={setConfig} toast={toast} isLead={isLead} />}
+      {tab === "goals" && <GoalSettingsPanel brands={brands} isLead={isLead} toast={toast} actionsSlot={actionsEl} />}
+      {tab === "rules" && <Rules rules={rules} setRules={setRules} creativeRules={creativeRules} setCreativeRules={setCreativeRules} brands={brands} isLead={isLead} />}
+      {tab === "reconcile" && <Reconciliation config={currentConfig} brands={brands} toast={toast} isLead={isLead} />}
+    </div>
   </main>;
 }

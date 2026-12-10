@@ -40,10 +40,13 @@ const show = async (props = {}) => {
   await act(async () => {});
   return view;
 };
-const brandCard = (name) => screen.getByText(name).closest("article");
-/* ใช้ชื่อช่องแบบเป๊ะ (accessible name จาก aria-label) — ข้อความอธิบายใต้ชื่อทำให้ regex ชนกันเอง
-   เช่น "ROAS เป้า" + คำอธิบาย "ยอดขาย ÷ ค่าแอด" รวมกันแล้วมีคำว่า "เป้ายอดขาย" อยู่ข้างใน */
-const input = (name, label) => within(brandCard(name)).getByRole("textbox", { name: label });
+/* 10 ธ.ค. 69: การ์ดแบรนด์ละใบ (4 ใบ × 12 ช่อง ไล่ลงยาว) → ตารางเดียว แถว = เป้า คอลัมน์ = แบรนด์
+   เทียบแบรนด์กันได้ในแถวเดียว · ช่องว่างเห็นเป็นรูในตาราง ไม่ต้องอ่านเป็นประโยค */
+const table = () => screen.getByRole("table", { name: /เป้า/ });
+const colHead = (name) => within(table()).getByRole("columnheader", { name: new RegExp(`^${name}`) });
+/* ชื่อช่อง = "เป้า · แบรนด์" (โปรแกรมอ่านจอต้องรู้ทั้งสองแกน) */
+const input = (name, label) => screen.getByRole("textbox", { name: `${label} · ${name}` });
+const cellOf = (name, label) => input(name, label).closest("td");
 
 describe("GoalSettingsPanel", () => {
   it("โชว์ค่าที่ merge แล้ว + ที่มารายช่อง (ตั้งค่าเองชนะ และบอกว่าทับอะไรไว้)", async () => {
@@ -52,23 +55,25 @@ describe("GoalSettingsPanel", () => {
     await show();
     expect(input("TEAMDEE", "งบแอด").value).toBe("250,000");        // มีคอมมาให้อ่านง่าย (ตอน parse ตัดให้)
     expect(input("TEAMDEE", "เป้ายอดขาย").value).toBe("3,500,000");
-    const card = brandCard("TEAMDEE");
-    expect(within(card).getByText("ระบบขาย")).toBeTruthy();
-    expect(within(card).getByText(/ตั้งค่าเอง 1 ช่อง/)).toBeTruthy();
-    // ขึ้นสองที่: บรรทัดเตือนว่าต้นทางเปลี่ยน และใต้ช่องที่ถูกทับ
-    expect(within(card).getAllByText(/ระบบขายให้มา ฿210,000.00/).length).toBeGreaterThanOrEqual(1);
+    const head = colHead("TEAMDEE");
+    expect(head.textContent).toMatch(/ระบบขาย/);
+    expect(head.textContent).toMatch(/แก้เอง 1 ช่อง/);
+    // ที่เดียว: ใต้ช่องที่ถูกทับ (เดิมซ้ำเป็นบรรทัดเตือนอีกที่)
+    expect(cellOf("TEAMDEE", "งบแอด").textContent).toMatch(/ระบบขาย ฿210,000/);
+    expect(screen.queryByText(/ระบบขายให้มา/)).toBeNull();
   });
 
   it("บอกว่าเดือนนี้ยังขาดช่องไหน และแบรนด์ที่ยังไม่มีแหล่งไม่ต้องตั้งเป้า", async () => {
     data.goals[THIS_MONTH] = [goal("b_td")];
     await show();
-    const summary = screen.getByRole("status").textContent;
-    expect(summary).toContain("ยังขาดบางช่อง");
-    expect(summary).toContain("เป้าคนทัก");
-    // แบรนด์ที่ยังไม่ตั้งอะไรเลย รวบเป็นชื่อแบรนด์ ไม่ไล่ทีละ 11 ช่องจนบรรทัดยาว
-    expect(summary).toMatch(/ยังไม่ตั้งเป้าเลย: .*JUNTAKARN/);
-    expect(summary).not.toMatch(/ROAS เป้า \(JUNTAKARN\)/);
-    expect(screen.queryByText("แบรนด์ใหม่")).toBeNull();                       // ไม่มีการ์ดให้ตั้งเป้า
+    // สรุปสั้นเป็นตัวเลข ไม่ไล่ชื่อช่องเป็นประโยคยาว (เดิม "ยังขาดบางช่อง: เป้ายอดลูกค้าใหม่ (…) · …" 3 บรรทัด)
+    const caption = table().querySelector("caption").textContent;
+    expect(caption).toMatch(/ว่าง 46 ช่อง/);                // 12 ช่อง × 4 แบรนด์ − 2 ช่องของ TEAMDEE
+    expect(caption).not.toMatch(/เป้าคนทัก/);
+    expect(colHead("TEAMDEE").textContent).toMatch(/ว่าง 10 ช่อง/);
+    expect(colHead("JUNTAKARN").textContent).toMatch(/ยังไม่ตั้งเป้า/);
+    expect(input("JUNTAKARN", "เป้าคนทัก").value).toBe("");
+    expect(within(table()).queryByText("แบรนด์ใหม่")).toBeNull();               // ไม่มีคอลัมน์ให้ตั้งเป้า
     expect(screen.getByText(/แบรนด์ใหม่: ยังไม่มีแหล่งยอดขาย/)).toBeTruthy();   // แต่บอกไว้ใต้ตาราง
   });
 
@@ -99,7 +104,7 @@ describe("GoalSettingsPanel", () => {
     data.goals[THIS_MONTH] = [goal("b_td")];
     data.overrides[THIS_MONTH] = [{ brand_id: "b_td", month: THIS_MONTH, ad_budget: 250000 }];
     await show();
-    fireEvent.click(within(brandCard("TEAMDEE")).getByRole("button", { name: /คืนค่า/ }));
+    fireEvent.click(within(cellOf("TEAMDEE", "งบแอด")).getByRole("button", { name: /ใช้ค่าระบบขาย/ }));
     expect(input("TEAMDEE", "งบแอด").value).toBe("210,000");
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: /บันทึกเป้าเดือนนี้/ })); });
     expect(calls.clear).toEqual([{ brandId: "b_td", month: THIS_MONTH }]);
@@ -110,7 +115,8 @@ describe("GoalSettingsPanel", () => {
     await show();
     fireEvent.change(input("TEAMDEE", "%Ads เป้า"), { target: { value: "12%" } });
     fireEvent.change(input("TEAMDEE", "ROAS เป้า"), { target: { value: "หกเท่า" } });
-    expect(within(brandCard("TEAMDEE")).getByText(/กรอกเป็นตัวเลข/)).toBeTruthy();
+    expect(within(cellOf("TEAMDEE", "ROAS เป้า")).getByText(/ใส่เป็นตัวเลข/)).toBeTruthy();
+    expect(input("TEAMDEE", "ROAS เป้า").getAttribute("aria-invalid")).toBe("true");
     expect(screen.getByRole("button", { name: /บันทึก/ }).disabled).toBe(true);
     fireEvent.change(input("TEAMDEE", "ROAS เป้า"), { target: { value: "6.5x" } });
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: /บันทึกเป้าเดือนนี้/ })); });
@@ -120,10 +126,9 @@ describe("GoalSettingsPanel", () => {
   it("เป้าของ JUNTAKARN จากระบบ TMK อ่านออกว่ามาจากไหน และเติมช่องที่ TMK ไม่มีได้", async () => {
     data.goals[THIS_MONTH] = [goal("b_jt", { goal_source: "tmk_month", version: 0, sales_target: 900000, ad_budget: 150000, roas: 6 })];
     await show();
-    const card = brandCard("JUNTAKARN");
-    expect(within(card).getByText("ระบบ TMK")).toBeTruthy();
-    expect(within(card).getByRole("textbox", { name: "เป้ายืนยันออเดอร์" }).value).toBe("");
-    fireEvent.change(within(card).getByRole("textbox", { name: "เป้ายืนยันออเดอร์" }), { target: { value: "60" } });
+    expect(colHead("JUNTAKARN").textContent).toMatch(/ระบบ TMK/);
+    expect(input("JUNTAKARN", "เป้ายืนยันออเดอร์").value).toBe("");
+    fireEvent.change(input("JUNTAKARN", "เป้ายืนยันออเดอร์"), { target: { value: "60" } });
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: /บันทึกเป้าเดือนนี้/ })); });
     expect(calls.save[0]).toMatchObject({ brandId: "b_jt" });
     expect(calls.save[0].values.orders_target).toBe(60);
@@ -186,17 +191,17 @@ describe("GoalSettingsPanel — ความหนาแน่นของหน
     data.goals[THIS_MONTH] = [goal("b_td")];
     data.overrides[THIS_MONTH] = [{ brand_id: "b_td", month: THIS_MONTH, ad_budget: 250000 }];
     await show();
-    const card = brandCard("TEAMDEE");
-    expect(within(card).queryAllByText("จากระบบขาย")).toHaveLength(0);
-    expect(within(card).queryAllByText("ยังไม่ตั้ง")).toHaveLength(0);
-    expect(within(card).getAllByText(/ตั้งค่าเอง · เดิม ฿210,000.00/)).toHaveLength(1);
-    expect(input("TEAMDEE", "เป้ายอดขาย").closest("label").title).toContain("ยอดขายรวมทั้งเดือน");
+    expect(within(table()).queryAllByText("จากระบบขาย")).toHaveLength(0);
+    expect(within(table()).queryAllByText(/ระบบขาย ฿/)).toHaveLength(1);       // มีใต้ช่องที่แก้เองช่องเดียว
+    expect(cellOf("TEAMDEE", "เป้ายอดขาย").querySelector(".gs-under")).toBeNull();
+    // คำอธิบายช่องอยู่ที่หัวแถวครั้งเดียว ไม่ใช่ใต้ทุกช่อง
+    expect(within(table()).getByRole("rowheader", { name: /^เป้ายอดขาย/ }).title).toContain("ยอดขายรวมทั้งเดือน");
   });
 
   it("จัดช่องเป็น 3 กลุ่มตามเส้นทางลูกค้า", async () => {
     data.goals[THIS_MONTH] = [goal("b_td")];
     await show();
-    const groups = [...brandCard("TEAMDEE").querySelectorAll(".gs-group-label")].map((node) => node.textContent);
+    const groups = [...table().querySelectorAll("th[scope=colgroup]")].map((node) => node.textContent);
     expect(groups).toEqual(["ยอดและงบ", "เส้นทางลูกค้า (จำนวนคน)", "ประสิทธิภาพที่ต้องคุม"]);
   });
 

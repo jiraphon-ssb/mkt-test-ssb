@@ -86,7 +86,7 @@ export function reconciliationRows(config = {}, brands = []) {
       });
       const mappingValid = validateAdsConnection(source.id, normalized).ok;
       const connected = Boolean(mappingValid && row.connectionId && row.oauthStatus === "connected");
-      return { key: `${source.id}:${brandId}`, provider: source.name, brand: brandNames.get(brandId) ?? brandId, accountId: row.accountId || "—", mappingValid, connected, checks, ready: connected && checks.every((check) => check.status === "passed") };
+      return { key: `${source.id}:${brandId}`, provider: source.name, brand: brandNames.get(brandId) ?? brandId, accountId: row.accountId || "—", mappingValid, connected, checks, checkedAt: row.reconciliation?.checkedAt ?? null, ready: connected && checks.every((check) => check.status === "passed") };
     }));
 }
 
