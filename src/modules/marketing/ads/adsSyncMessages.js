@@ -101,6 +101,6 @@ export async function functionErrorCode(error, fallback) {
 export function adsErrorText(error, fallback = "ทำรายการไม่สำเร็จ") {
   const code = typeof error === "string" ? error : error?.code ?? error?.message;
   if (TEXT[code]) return TEXT[code];
-  if (/supabase/i.test(String(code ?? ""))) return "ยังไม่ได้เชื่อม Supabase (โหมดเดโม)";
+  if (/supabase/i.test(String(code ?? ""))) return "ยังไม่ได้เชื่อม Supabase (โหมดตัวอย่าง)";   // ไม่ใช้ "เดโม" — เบราว์เซอร์หักกลางคำ "เด|โม" (ตรวจ 10 ธ.ค. 69)
   return fallback;
 }

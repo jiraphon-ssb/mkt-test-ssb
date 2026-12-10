@@ -36,6 +36,7 @@ import { LeaveGuard } from "./LeaveGuard.jsx";
 import { freshnessTrack } from "./freshnessTrack.js";
 import { mergeGoals, mergedGoalRows } from "./goalOverrides.js";
 import { isSupabaseConfigured } from "../../../foundation/data/supabaseClient.js";
+import { Phrases } from "../ui/Phrases.jsx";
 import "./adsWorkspace.css";
 import "./syncStatus.css";
 
@@ -118,10 +119,10 @@ function SourceRow({ row, onOpen }) {
   const Icon = SOURCE_ICON[row.icon] ?? Database;
   const loading = row.state === "loading";
   return <div className={`sy-src${onOpen ? " is-link" : ""}`} role="row">
-    <div role="cell" className="sy-src-name"><span className="sy-src-ico" aria-hidden="true"><Icon size={16} /></span><span><b>{row.name}</b>{row.sub && <small title={row.subTitle || undefined}>{row.sub}</small>}</span></div>
+    <div role="cell" className="sy-src-name"><span className="sy-src-ico" aria-hidden="true"><Icon size={16} /></span><span><b>{row.name.replace(/ · /g, "\u00a0·\u00a0")}</b>{row.sub && <small title={row.subTitle || undefined}>{row.sub}</small>}</span></div>
     <div role="cell"><StateChip state={row.state} label={row.stateLabel} /></div>
-    <div role="cell" className="sy-src-fact" data-label="สดแค่ไหน">{loading ? <Skeleton lines={2} /> : row.fresh ? <><b>{row.fresh.text}</b>{row.fresh.sub && <small>{row.fresh.sub}</small>}</> : <b>—</b>}</div>
-    <div role="cell" className="sy-src-fact" data-label="ครบแค่ไหน">{loading ? <Skeleton lines={2} /> : row.complete ? <><b>{row.complete.text}</b>{row.complete.sub && <small>{row.complete.sub}</small>}</> : <small>{row.hint ?? "—"}</small>}</div>
+    <div role="cell" className="sy-src-fact" data-label="สดแค่ไหน">{loading ? <Skeleton lines={2} /> : row.fresh ? <><b><Phrases text={row.fresh.text} /></b>{row.fresh.sub && <small><Phrases text={row.fresh.sub} /></small>}</> : <b>—</b>}</div>
+    <div role="cell" className="sy-src-fact" data-label="ครบแค่ไหน">{loading ? <Skeleton lines={2} /> : row.complete ? <><b><Phrases text={row.complete.text} /></b>{row.complete.sub && <small><Phrases text={row.complete.sub} /></small>}</> : <small>{row.hint ?? "—"}</small>}</div>
     <div role="cell" className="sy-src-go">{onOpen && <button type="button" onClick={onOpen} aria-label={`ดูรายละเอียด ${row.name}`}><ChevronRight size={16} aria-hidden="true" /></button>}</div>
   </div>;
 }
@@ -588,7 +589,7 @@ export function SyncStatusView() {
       <header className="aw-header"><div className="aw-title"><h1>สถานะ Sync</h1></div></header>
     </section>
     <section className="sy-card sy-hero" aria-label="สรุปสถานะข้อมูล">
-      <div className="sy-verdict loading" role="status"><Database size={22} aria-hidden="true" /><div><strong>โหมดตัวอย่าง — ยังไม่ได้ต่อฐานข้อมูล</strong><span>หน้านี้แสดงสถานะการดึงข้อมูลจริงเท่านั้น ตัวเลขในหน้าอื่นตอนนี้เป็นข้อมูลจำลอง</span></div></div>
+      <div className="sy-verdict loading" role="status"><Database size={22} aria-hidden="true" /><div><strong>โหมดตัวอย่าง — <span className="nobr">ยังไม่ได้ต่อฐานข้อมูล</span></strong><span>หน้านี้แสดงสถานะการดึงข้อมูลจริงเท่านั้น ตัวเลขในหน้าอื่นตอนนี้เป็นข้อมูลจำลอง</span></div></div>
     </section>
   </main>;
 
@@ -649,7 +650,7 @@ export function SyncStatusView() {
       <SyncTimeline rows={timelineRows} headline={runHeadline(run)} onHide={runEnded(run) ? () => setRun(null) : null} note={lockNote} />
       {issues.length > 0 && <ul className="sy-issues" aria-label="เรื่องที่ควรดู">{issues.map((issue) => <li key={issue.key} className={issue.level}>
         <span className={`sy-level ${issue.level}`}>{LEVEL[issue.level]}</span>
-        <span className="sy-issue-text"><b>{issue.text}</b>{issue.hint && <small>{issue.hint}</small>}</span>
+        <span className="sy-issue-text"><b><Phrases text={issue.text} /></b>{issue.hint && <small><Phrases text={issue.hint} /></small>}</span>
         <span className="sy-issue-act">{issueAction(issue)}</span>
       </li>)}</ul>}
     </section>

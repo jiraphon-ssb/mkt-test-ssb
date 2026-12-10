@@ -313,3 +313,7 @@
   .bs-days:not(.is-dense) .bs-day-amt { font-size:10.5px; }
 }
 
+/* "สำหรับฝ่ายบัญชี" เคยหักเป็น "สำหรับ|ฝ่ายบัญชี" ที่ 390 — จอแคบให้ลงบรรทัดของตัวเองทั้งก้อน */
+@media (max-width:640px) {
+  .bl-acct-title small { display:block; margin:2px 0 0; }
+}

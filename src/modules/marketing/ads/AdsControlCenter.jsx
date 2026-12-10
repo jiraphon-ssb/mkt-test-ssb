@@ -495,7 +495,7 @@ export function AdsControlCenter({ brands, saved, onSave, toast, ads = null }) {
     <div className="acc-panel" role="tabpanel" id="acc-panel" aria-labelledby={`acc-tab-${tab}`}>
       {/* คำอธิบายเปลี่ยนตามแท็บ — บรรทัดเดียว */}
       <p className="acc-tab-note" role="note">{tab === "goals"
-        ? <>เป้าดึงจากระบบขายทุกวัน · ช่องที่แก้ที่นี่ใช้แทนค่าที่ดึงมา · ความครบดูที่ <Link to="/mkt/ads/sync">สถานะ Sync</Link></>
+        ? <>เป้าดึงจากระบบขายทุกวัน · ช่องที่แก้ที่นี่ใช้แทนค่าที่ดึงมา · <span className="nobr">ความครบดูที่ <Link to="/mkt/ads/sync">สถานะ Sync</Link></span></>
         : TAB_NOTE[tab]}</p>
       {tab === "sources" && <Connections brands={brands} config={config} setConfig={setConfig} toast={toast} isLead={isLead} />}
       {tab === "goals" && <GoalSettingsPanel brands={brands} isLead={isLead} toast={toast} actionsSlot={actionsEl} />}

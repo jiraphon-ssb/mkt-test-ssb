@@ -43,7 +43,7 @@
 .sy-verdict > svg { width:26px; height:26px; margin-top:6px; color:var(--ink-faint,var(--ink-soft)); }
 .sy-verdict > div { display:grid; gap:8px; min-width:0; }
 .sy-verdict strong { color:var(--ink); font-family:var(--font-display); font-size:32px; font-weight:600; line-height:1.12; letter-spacing:-.02em; text-wrap:balance; }
-.sy-verdict span { color:var(--ink-soft); font-size:13px; line-height:1.5; font-variant-numeric:tabular-nums; }
+.sy-verdict > div > span { color:var(--ink-soft); font-size:13px; line-height:1.5; font-variant-numeric:tabular-nums; }
 .sy-verdict.ok > svg { color:var(--ok-fill,var(--ok-text)); }
 .sy-verdict.warn > svg { color:var(--warn-fill,var(--warn-text)); }
 .sy-verdict.bad > svg { color:var(--bad-fill,var(--bad-text)); } .sy-verdict.bad strong { color:var(--bad-text); }
@@ -413,3 +413,12 @@
 
 /* นำเข้าค่าแอดจากไฟล์ — ในการ์ดนี้ไม่ต้องมีกรอบซ้อนและหัวซ้ำ (หัวการ์ดบอกแล้ว) */
 
+
+/* จอ 320–375 (ตรวจกับข้อมูลจริง 10 ธ.ค. 69): ป้าย 96px + เยื้อง 46px เหลือที่ให้ค่าแค่ ~105px → ทุกช่องตัดบรรทัด
+   ("4/4 บัญชีรีเฟรชใน|2 วัน") · ย้ายป้ายขึ้นเป็นบรรทัดบนของค่าแทน */
+@media (max-width:380px) {
+  .sy-src-fact, .sy-acct > [role="cell"]:nth-child(n+3) { grid-template-columns:minmax(0,1fr); row-gap:2px; }
+  .sy-src-fact::before, .sy-acct > [role="cell"]:nth-child(n+3)::before { grid-row:auto; }
+}
+/* ชื่อแหล่ง: "TD · JD · TA" ติดกันเป็นก้อน (NBSP ใน SourceRow) · ไม่ปล่อยคำเดียวค้างบรรทัดท้าย ("…นำเข้าจาก|ไฟล์") */
+.sy-src-name b, .sy-src-fact :is(b,small), .sy-acct [role="cell"] :is(b,small) { text-wrap:pretty; }

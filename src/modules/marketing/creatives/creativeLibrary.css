@@ -76,3 +76,11 @@
 .cl-alert { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 14px; margin:14px 0 0; padding:10px 14px; border:1px solid color-mix(in srgb,var(--warn) 40%,var(--line)); border-radius:10px; background:color-mix(in srgb,var(--warn) 8%,transparent); font-size:12.5px; }
 .cl-alert b { color:var(--warn-text,var(--ink)); }
 .mkt-root .cl-alert button, .cl-alert button { min-height:32px; padding:0 12px; border:1px solid var(--line); border-radius:99px; background:var(--surface); color:var(--ink); font:inherit; font-size:12px; font-weight:650; cursor:pointer; }
+/* จอแคบ: เมนูตัวกรองยึดแถบตัวกรองทั้งแถบ ไม่ยึดปุ่ม — ปุ่มอยู่ขวาของแถว เมนูกว้าง 260 เลยล้นขอบจอ 320 ไป 92px (ตรวจ 10 ธ.ค. 69) */
+@media(max-width:760px){
+  .mkt-root .cl .aw-controls { position:relative; }
+  .mkt-root .cl .cl-more { position:static; }
+  .mkt-root .cl-more-body { left:0; right:auto; width:min(320px,100%); }
+}
+/* พื้นที่กดชื่อชิ้นงาน / ลิงก์ตั้งกฎ ≥24px (WCAG 2.5.8) */
+.mkt-root .cl-more-link { display:inline-flex; align-items:center; min-height:24px; }

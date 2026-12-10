@@ -129,7 +129,8 @@
 
 /* มือถือ: แท็บตัวชี้วัด 15 ตัวเป็นแถวเดียวปัดซ้าย-ขวา (อาร์ต 9 ธ.ค. 69 "เลื่อนแถวเดียว") — เดิมตัดเป็น 3 แถวกินที่หัวกราฟ
    ขอบขวาจางบอกว่ายังมีต่อ · เว้นท้ายแถว + scroll-padding ให้แท็บที่เลื่อนเข้ามาหยุดพ้นส่วนจาง (เดิม "ความถี่" ไปจมอยู่ใต้ส่วนจาง) · กดแท็บแล้ว JS เลื่อนแท็บนั้นเข้ามาในแถว */
-@media (max-width:760px) {
+/* 10 ธ.ค. 69: ใช้ถึงจอ 1280 — ที่ 768–1024 แท็บเคยตัดเป็น 2 แถว เส้นใต้แท็บที่เลือกลอยอยู่กลางกล่อง */
+@media (max-width:1280px) {
   .mkt-root .ads-suite .aw-trend-controls .aw-tabs { flex-wrap:nowrap; width:100%; min-width:0; overflow-x:auto; overscroll-behavior-x:contain; scrollbar-width:none; padding-right:40px; scroll-padding-inline:0 40px; box-sizing:border-box;
     -webkit-mask-image:linear-gradient(to right,#000 calc(100% - 32px),transparent); mask-image:linear-gradient(to right,#000 calc(100% - 32px),transparent); }
   .mkt-root .ads-suite .aw-trend-controls .aw-tabs::-webkit-scrollbar { display:none; }

@@ -242,3 +242,5 @@
 .cp-trend-key { display: inline-flex; align-items: center; gap: 6px; margin-left: 10px; font-size: 11px; }
 .cp-trend-key::before { content: ""; width: 16px; border-top: 2px dashed currentColor; }
 
+/* จอแคบ: บรรทัดรองของแคมเปญ (แบรนด์ · ช่องทาง · สถานะ · เริ่มล้า) ตัดบรรทัดได้ — เดิมตัด "…" ที่ 320 จนสถานะ "เริ่มล้า" หาย (ตรวจ 10 ธ.ค. 69) */
+@media (max-width:480px) { .cp-campaign-name p { overflow:visible; white-space:normal; text-overflow:clip; } }

@@ -416,7 +416,7 @@
 .aw-hero--split .aw-hero-main { padding:26px 28px; min-width:0; display:flex; flex-direction:column; }
 .aw-hero--split .aw-hero-top { margin-bottom:6px; }
 .aw-revenue { font-family:var(--font-display); font-weight:600; font-size:clamp(30px,3.4vw,48px); letter-spacing:-.02em; line-height:1.15; margin-top:6px; }
-.aw-revenue small { font-family:var(--font-sans); font-size:clamp(14px,1.1vw,17px); margin-left:.35em; }   /* inline-block กินช่องว่างนำหน้า "/ เป้า" */
+.aw-revenue small { font-family:var(--font-sans); font-size:clamp(14px,1.1vw,17px); }   /* ช่องว่างอยู่นอก <small> (JSX) — ตกบรรทัดแล้วช่องว่างหายเอง ไม่เยื้อง (เดิม margin-left เยื้อง 5px ที่ 320) */
 .aw-hero--split .aw-hero-sub { font-size:13px; margin:6px 0 0; }
 .aw-hero--split .aw-hero-sub b { color:var(--ink); font-family:var(--font-display); font-weight:600; }
 .aw-month { margin-top:18px; }
@@ -487,7 +487,7 @@
 }
 
 /* ปุ่มกลับภาพรวมทุกแบรนด์ (ดูแบรนด์เดียวอยู่) */
-.mkt-root .aw-back { display:inline-flex; align-items:center; gap:4px; margin-left:6px; padding:6px 10px 6px 6px; border:1px solid var(--line); border-radius:8px; background:transparent; color:var(--ink-soft); font:inherit; font-size:12.5px; cursor:pointer; white-space:nowrap; }
+.mkt-root .aw-back { display:inline-flex; align-items:center; gap:4px; margin-left:0; padding:6px 10px 6px 6px; border:1px solid var(--line); border-radius:8px; background:transparent; color:var(--ink-soft); font:inherit; font-size:12.5px; cursor:pointer; white-space:nowrap; }
 .mkt-root .aw-back:hover { color:var(--ink); background:var(--surface-2); }
 /* ป้ายอัตราผ่าน: ผัง funnel ยุบคอลัมน์ด้วย container query (ไม่ใช่ความกว้างจอ) — นั่งบนเส้นคั่นแบบ absolute เลยหลุดขอบ
    → อยู่ในหัวขั้นเสมอ อ่านได้ทุกขนาด (รีวิวท้าย branch) */
@@ -518,7 +518,7 @@
 .aw-section-label > .aw-chip, .aw-section-label > .aw-flag { margin-left:auto; align-self:center; }
 
 .aw-middle--strip .aw-metric { display:grid!important; grid-template-rows:auto auto auto; align-content:start; gap:10px; }
-.aw-middle--strip .aw-metric-head { min-height:22px; }
+.aw-middle--strip .aw-metric-head { min-height:24px; align-items:center; }   /* 24 = สูงเท่าป้ายสถานะ (เฝ้าระวัง) — 22 ทำให้กล่องงบที่มีป้ายต่ำกว่า ROAS/%Ads 2px */
 .aw-middle--strip .aw-metric-body,
 .aw-journey .ads-stage .aw-metric-body { display:flex; flex-wrap:nowrap; align-items:center; justify-content:space-between; gap:12px; min-height:var(--mini-gauge-h); margin:0; }
 .aw-middle--strip .aw-metric-body .pg, .aw-journey .ads-stage .pg { flex:none; margin:0; }
@@ -589,4 +589,70 @@
 @container (max-width:600px) {
   .ch-metrics { grid-template-columns:repeat(3,minmax(0,1fr)); }
   .aw .ch-card .ch-facts { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+
+/* ---------- ตรวจ responsive ทั้งหน้า (อาร์ต 10 ธ.ค. 69 "รองรับทุกหน้าจอ ไม่ตัดบรรทัดแปลกๆ") ----------
+   วัดจริงทุกขนาด 1440 · 1280 · 1024 · 768 · 600 · 390 · 320 แล้วแก้ทีละจุด */
+
+/* หัวหน้าแบรนด์: โลโก้ + ชื่อ + ปุ่ม "ภาพรวมทุกแบรนด์" ล้นขอบจอ 320 ไป 1px → ตกบรรทัดได้ */
+.mkt-root .ads-suite .aw-toolbar .aw-header .aw-title { flex:0 1 auto; flex-wrap:wrap; row-gap:8px; max-width:100%; }
+
+/* ไม่มีหน้าปัดสักอัน (ยังไม่ตั้งเป้า) = ไม่ต้องจองความสูงหน้าปัด — เดิมทุกกล่องมีช่องว่าง 67px ใต้ตัวเลข ดูโหว่
+   จอกว้าง ROAS/%Ads นั่งแถวเดียวกับกล่องงบ (มีหน้าปัด) — ต้องดูทั้งแถบ ไม่งั้นเส้นคั่นสองฝั่งเหลื่อมกันอีก
+   ≤1180 แถบเรียงลงคนละแถวแล้ว ดูเฉพาะ section ตัวเอง */
+.aw-middle--strip:not(:has(.pg)) .aw-metric-body,
+.aw-journey:not(:has(.pg)) .ads-stage .aw-metric-body { min-height:0; }
+@media (max-width:1180px) { .aw-efficiency:not(:has(.pg)) .aw-metric-body { min-height:0; } }
+/* funnel คอลัมน์เดียว: ไม่มีขั้นข้างๆ ให้เรียงแนว — ขั้นที่ไม่มีหน้าปัดไม่ต้องจองที่ */
+@container (max-width:480px) { .aw-journey .ads-stage .aw-metric-body:not(:has(.pg)) { min-height:0; } }
+
+/* มือถือ: ROAS กับ %Ads คู่กันซ้าย-ขวา (เดิมเรียงลงคนละแถว กินจอเกือบเต็มหน้า) · แคบกว่า 360 ค่อยเรียงลง */
+@media (max-width:760px) {
+  .aw-efficiency .aw-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .aw-efficiency .aw-metric { padding:0 14px 0 0!important; }
+  .aw-efficiency .aw-metric + .aw-metric { margin-top:0; padding:0 0 0 14px!important; border-top:0!important; border-left:1px solid var(--hairline)!important; }
+}
+@media (max-width:359px) {
+  .aw-efficiency .aw-metrics { grid-template-columns:minmax(0,1fr); }
+  .aw-efficiency .aw-metric { padding:0!important; }
+  .aw-efficiency .aw-metric + .aw-metric { margin-top:16px; padding:16px 0 0!important; border-left:0!important; border-top:1px solid var(--hairline)!important; }
+}
+
+/* ตารางแบรนด์: 7 คอลัมน์ไม่พอที่ในจอ < 900 (768 ต้องเลื่อนข้าง คอลัมน์ "ควรทำ" หลุดขอบ) → เป็นการ์ดตั้งแต่ 900 ลงมา
+   การ์ดมีระยะในซ้าย-ขวา — เดิมแถวที่เลือก (พื้นเข้ม) ตัวหนังสือชิดขอบพื้น */
+@media (max-width:900px) {
+  .aw-brandtable thead { display:none; }
+  .aw-table-scroll:has(.aw-brandtable) { overflow:visible; }
+  .aw-brandtable, .aw-brandtable tbody { display:block; width:100%; min-width:0; }
+  .mkt-root .aw-brandtable tr { display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:10px 16px; padding:14px 12px; border-top:1px solid var(--line); border-radius:10px; }
+  .mkt-root .aw-brandtable tr:first-child { border-top:0; }
+  .mkt-root .aw-brandtable tr.selected + tr { border-top-color:transparent; }   /* เส้นคั่นไม่ไปชนพื้นของการ์ดที่เลือก */
+  .mkt-root .aw-brandtable tr > th { grid-column:1/-1; padding:0; border:0; text-align:left; }
+  .mkt-root .aw-brandtable tr > td { display:flex; flex-direction:column; gap:3px; min-width:0; padding:0; border:0; text-align:left; }
+  .aw-brandtable tr > td::before { content:attr(data-label); color:var(--ink-soft); font-size:12px; }
+  .mkt-root .aw-brandtable tr > td:last-child { grid-column:1/-1; min-width:0; }
+}
+
+/* การ์ดแพลตฟอร์ม (ดูแบรนด์เดียว) */
+/* ประโยคเงิน: การ์ดแคบให้ "ใช้เร็วกว่าจังหวะ …" กับ "คาดเกินงบ …" อยู่คนละบรรทัด ไม่หักกลางจำนวนเงิน */
+.ch-decide-note { display:inline-block; }
+@container (max-width:560px) {
+  .aw .ch-card .ch-decide b { display:block; }
+  .ch-decide-sep { display:none; }
+}
+/* ป้ายใต้แถบงบ: 3 ป้ายแถวเดียวไม่พอในการ์ดแคบ ("งบเดือน" หักเป็น 2 บรรทัด) → ป้ายขีดน้ำเงินลงบรรทัดใหม่
+   ตัวชี้วัด 6 ตัว: 3 คอลัมน์ในการ์ดแคบชื่อถูกตัด ("ROAS (M…") → 2 คอลัมน์ */
+.ch-track-lbl > span { white-space:nowrap; }
+@container (max-width:300px) {
+  .ch-track-lbl { flex-wrap:wrap; row-gap:2px; }
+  .ch-track-lbl > .aw-plan-ink { order:3; flex-basis:100%; }
+  .ch-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+
+/* แผงกราฟ: ช่อง "แยกแบรนด์" พื้นที่กดทั้งป้าย ≥ 32px (ช่องติ๊กเองแค่ 17px) */
+.aw-trend-view label { display:inline-flex; align-items:center; gap:8px; min-height:32px; cursor:pointer; }
+
+/* ชื่อไฟล์นำเข้าที่จอแคบ: ตัดท้ายด้วย … ทำให้วันที่ในชื่อหาย ("google_ads_2026-11-…") → ให้ขึ้นได้ 2 บรรทัด */
+@media (max-width:560px) {
+  .mkt-root .imp-h-name { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; white-space:normal; overflow-wrap:anywhere; }
 }

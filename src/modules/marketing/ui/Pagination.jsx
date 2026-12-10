@@ -19,6 +19,8 @@ export function Pagination({ pager, sizes, unit = "รายการ", label = 
       <ol>{pageNumbers(page, pages).map((n, i) => n === "…"
         ? <li key={`gap-${i}`} className="pgn-gap" aria-hidden="true">…</li>
         : <li key={n}><button type="button" className={n === page ? "is-current" : ""} aria-current={n === page ? "page" : undefined} aria-label={`หน้า ${n}`} onClick={() => go(n)}>{n}</button></li>)}</ol>
+      {/* จอแคบโชว์ "หน้า 1 / 3" แทนแถวเลข — เดิมซ่อนเลขกลางแล้วเหลือ "1 3" ดูเหมือนหน้า 2 หาย (ตรวจ 10 ธ.ค. 69) */}
+      <span className="pgn-compact">หน้า <b>{page}</b> / {pages}</span>
       <button type="button" className="pgn-step" onClick={() => go(page + 1)} disabled={page === pages} aria-label="หน้าถัดไป"><ChevronRight size={16} aria-hidden="true" /></button>
     </div>}
   </nav>;

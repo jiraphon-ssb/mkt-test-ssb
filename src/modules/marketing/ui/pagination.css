@@ -15,9 +15,12 @@
 .mkt-root .pgn button:disabled { opacity:.35; cursor:default; }
 .mkt-root .pgn button:focus-visible { outline:2px solid var(--focus); outline-offset:1px; }
 .mkt-root .pgn-step { padding:0; }
+.mkt-root .pgn-compact { display:none; color:var(--ink-soft); font-size:12.5px; font-variant-numeric:tabular-nums; }
+.mkt-root .pgn-compact b { color:var(--ink); font-weight:700; }
 .mkt-root .pgn-gap { min-width:20px; color:var(--ink-faint); text-align:center; font-size:12px; }
 @media(max-width:760px){
   .mkt-root .pgn-pages { width:100%; justify-content:space-between; margin-left:0; }
-  .mkt-root .pgn-pages ol li:not(:has(.is-current)):not(:first-child):not(:last-child) { display:none; }
+  .mkt-root .pgn-pages ol { display:none; }
+  .mkt-root .pgn-compact { display:inline; }
   .mkt-root .pgn button { min-width:40px; height:40px; }
 }

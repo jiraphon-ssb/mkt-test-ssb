@@ -271,7 +271,7 @@ export function AdsWorkspace({ v, ads, controls, ChannelCard, SalePipeline, sett
             <Flag flag={paceFlag(rev?.state)}/>
           </div>
           {/* ค่าจริง / เป้า ในตัวเลขใหญ่ (อาร์ตขอ 21 ก.ย. ค่ำ) */}
-          <div className="aw-revenue">{money(head.revenue)}{head.revTarget != null && <small> / {money(head.revTarget)}</small>}</div>
+          <div className="aw-revenue">{money(head.revenue)}{head.revTarget != null && <>{" "}<small>/ {money(head.revTarget)}</small></>}</div>
           <p className="aw-hero-sub">{noSales(head) ? <b>{noSales(head)}</b>
             : head.revTarget == null ? 'ยังไม่ตั้งเป้าเดือนนี้'
             : <>ทำได้ <b>{pace(share(head.revenue, head.revTarget))}</b> ของ{TARGET_LABEL[v.revenueBasis] ?? 'เป้าทั้งเดือน'}</>}</p>

@@ -383,3 +383,20 @@
   .mkt-root .acc-crule-table :is(th,td):first-child { position:sticky; left:0; z-index:1; padding-right:8px; background:var(--surface); }
   .mkt-root .acc-crule-table thead :is(th,td):first-child { width:128px; }
 }
+
+/* ---------- ตรวจ responsive 10 ธ.ค. 69 ----------
+   ลิงก์กลับ/ลองใหม่ พื้นที่กด ≥24px (WCAG 2.5.8) · ปุ่ม "ลองใหม่" ห้ามหักกลางคำ ("ลอง|ใหม่" ที่ 390)
+   ช่องปุ่มบันทึกว่าง (แท็บเป้าตอนโหลดไม่สำเร็จ) ไม่จองแถวเปล่าไว้ใต้หัวข้อ
+   คอลัมน์เงิน·เวลา 190 → 240: "Asia/Bangkok" ถูกตัดเป็น "Asia/Ba…" แม้บนจอ 1440 */
+.mkt-root .acc-back { min-height:24px; }
+.mkt-root .acc-actions:empty { display:none; }
+.mkt-root .gs-error { flex-wrap:wrap; row-gap:2px; }
+.mkt-root .gs-error button { min-height:24px; white-space:nowrap; }
+.mkt-root .acc-map thead th:nth-child(3) { width:240px; }
+.mkt-root .acc-locale-pick { grid-template-columns:72px minmax(112px,1fr); }
+/* รายการแหล่งข้อมูลจอแคบ: ชิปที่ตกบรรทัดต้องเริ่มตรงแนวชิปตัวแรก ไม่ไหลไปใต้คำ "ลำดับถัดไป" */
+@media (max-width:1120px) {
+  .mkt-root .acc-source-list { display:grid; gap:6px; }
+  .mkt-root .acc-source-group { position:relative; padding-left:84px; }
+  .mkt-root .acc-source-group h3 { position:absolute; left:0; top:9px; width:78px; margin:0; }
+}

@@ -232,7 +232,7 @@ export function ChannelCard({ c, monthView = true, real = false, asOfText: pageA
       {hasBudget && c.pace.vsPace != null && <p className="aw-decide aw-decide--left ch-decide">
         <b className={c.pace.vsPace > 0 ? "ads-over" : "ads-good"}>
           {c.pace.vsPace > 0 ? `ใช้เร็วกว่าจังหวะ ${fmtMoney(c.pace.vsPace)}` : `ใช้ช้ากว่าจังหวะ ${fmtMoney(-c.pace.vsPace)}`}</b>
-        <span> · {forecastNote(c.pace, c.budget)}</span>
+        <span className="ch-decide-sep"> · </span><span className="ch-decide-note">{forecastNote(c.pace, c.budget)}</span>
       </p>}
       </div>
       {/* หน้าปัดครึ่งวงกลมแบบเดิม (อาร์ตขอคืน) — % ของงบที่ควรใช้ พูดที่นี่ที่เดียว */}

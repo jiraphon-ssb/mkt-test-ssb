@@ -168,7 +168,8 @@ describe("SyncStatusView — สมาชิกที่ไม่ใช่หั
     const jk = screen.getByText("ยอดขาย JUNTAKARN").closest('[role="row"]');
     expect(within(jk).getByText("ปกติ")).toBeTruthy();
     expect(within(jk).getByText("53 นาทีก่อน")).toBeTruthy();
-    expect(within(jk).getByText("ดึงวันละครั้ง · พร้อมยอดขาย")).toBeTruthy();
+    /* ข้อความคั่น " · " ถูกห่อเป็นท่อน (ui/Phrases.jsx) → เทียบทั้งก้อนของ <small> แทน getByText ที่อ่านแค่ text node ตรงๆ */
+    expect(within(jk).getByText((_, el) => el?.tagName === "SMALL" && el.textContent.replace(/\u00a0/g, " ") === "ดึงวันละครั้ง · พร้อมยอดขาย")).toBeTruthy();
     expect(within(jk).getByText(/ข้อมูลถึง 17 ก\.ย\./)).toBeTruthy();
     expect(within(jk).getByText("คนทักทีมกรอก 1/1 วัน")).toBeTruthy();
     expect(within(jk).getByText("ระบบ TMK · Facebook + LINE").title).toContain("นับเฉพาะออเดอร์ช่องทาง Facebook + LINE");

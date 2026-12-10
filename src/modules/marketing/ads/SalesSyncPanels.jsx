@@ -5,6 +5,7 @@ import { fmtNum, fmtMoney, fmtPct, fmtInt } from "../dash/charts/theme.js";
 import { Link } from "react-router-dom";
 import { Check, Database, KeyRound, Radar, ReceiptText } from "lucide-react";
 import { BrandMark } from "./BrandMark.jsx";
+import { Phrases } from "../ui/Phrases.jsx";
 import {
   checkVerdictView, coverageMatrix, goalGaps, inventorySources, pipelineRunView, tokenDaysLeft, GOAL_FIELDS, SALES_BRAND_IDS,
 } from "./syncSources.js";
@@ -108,7 +109,7 @@ export function GoalMatrix({ brands = [], goals = [] }) {
     </div>
     {complete < sourceBrands.length && <ul className="sy-goal-gaps" aria-label="ช่องเป้าที่ยังไม่ตั้ง">
       {sourceBrands.filter((brand) => gapOf.get(brand.id).missing.length).map((brand) =>
-        <li key={brand.id}><b>{brand.name}</b> ยังไม่ตั้ง: {gapOf.get(brand.id).missing.join(" · ")}</li>)}
+        <li key={brand.id}><b>{brand.name}</b> ยังไม่ตั้ง: <Phrases text={gapOf.get(brand.id).missing.join(" · ")} /></li>)}
     </ul>}
     <p className="sy-note">ทีมขายตั้งเป้าในหน้าเป้าหมายของระบบขาย · ค่าที่แก้ในหน้าตั้งค่าเป้าชนะค่าจากระบบขาย (ช่องที่มีจุด)</p>
   </section>;
