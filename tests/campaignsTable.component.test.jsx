@@ -235,11 +235,17 @@ describe("CampaignsTable — มุมเดียว (แคมเปญ)", () 
     expect(labels(container)).toContain("CTR ลิงก์");
     expect(labels(container)).toContain("ความถี่");
   });
-  it("กำลังโหลด = บอกว่ากำลังโหลด ไม่ขึ้นข้อความไม่มีข้อมูล ไม่ขึ้นแถบค่าแอด", () => {
+  /* ตรวจการโหลด 10 ธ.ค. 69: แถบค่าแอดโผล่ทีหลังแล้วดันตารางลง ~300px (CLS 0.26) → ระหว่างโหลดจองที่ด้วยโครงเดียวกัน
+     โครงต้องไม่มีตัวเลข/ปุ่ม (ไม่ให้เข้าใจว่าเป็นค่าจริง) และซ่อนจาก screen reader (สถานะ "กำลังโหลดแคมเปญ" บอกแล้ว) */
+  it("กำลังโหลด = บอกว่ากำลังโหลด ไม่ขึ้นข้อความไม่มีข้อมูล · แถบค่าแอดเป็นโครงจองที่ ไม่มีตัวเลข", () => {
     const { container } = show({ rows: [], loading: true, scopeEmpty: true });
     expect(screen.getByRole("status").textContent).toContain("กำลังโหลดแคมเปญ");
     expect(container.textContent).not.toContain("ไม่มีข้อมูลแคมเปญ");
-    expect(container.querySelector(".cp-money")).toBeNull();
+    const box = container.querySelector(".cp-money");
+    expect(box).toBeTruthy();
+    expect(box.getAttribute("aria-hidden")).toBe("true");
+    expect(box.textContent).not.toMatch(/\d|฿/);
+    expect(box.querySelector("button")).toBeNull();
   });
 });
 

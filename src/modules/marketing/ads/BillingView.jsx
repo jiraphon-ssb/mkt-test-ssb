@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Download, ExternalLink } from "lucide-react";
 import { useApp } from "../useMkt.jsx";
 import { useAuth } from "../../../foundation/auth/AuthContext.jsx";
-import { useAdsData } from "./useAdsData.js";
+import { FULL_FACTS_WINDOW, useAdsData } from "./useAdsData.js";
 import { apiClient } from "../../../foundation/data/apiClient.js";
 import { fmtNum } from "../dash/charts/theme.js";
 import { buildBillingModel, connectionsFromCards, metaCardsOnly, reviewVerdict } from "./billingModel.js";
@@ -210,10 +210,30 @@ function Why({ b, month, current }) {
   </section>;
 }
 
+/* โครงการ์ดสรุประหว่างโหลดบิล — โครงเดียวกับการ์ดที่มีกราฟรายวัน (ส่วนใหญ่ของเดือนมีรายการตัด) จะได้ไม่โต 97→309px ตอนข้อมูลมา
+   ไม่มีตัวเลข · ไม่บอก "ยังไม่มีรายการตัดบัตร" (ยังไม่รู้) */
+function SumSkeleton() {
+  return <section className="bl-card bl-sum has-chart bl-sum--skel" aria-busy="true" aria-label="สรุปค่าแอดที่จ่าย กำลังโหลด">
+    <div className="bl-sum-top">
+      <div className="bl-sum-main">
+        <b className="bl-paid"><i className="bl-skel bl-skel--paid" /></b>
+        <p><i className="bl-skel" /><br /><i className="bl-skel bl-skel--short" /></p>
+        <div className="bl-sum-status ok"><i className="bl-skel bl-skel--short" /></div>
+      </div>
+      <figure className="bl-days-wrap" aria-hidden="true">
+        <figcaption><i className="bl-skel bl-skel--short" /></figcaption>
+        <div className="bl-days" />
+        <div className="bl-days-axis" />
+      </figure>
+    </div>
+  </section>;
+}
+
 export function BillingView({ month: initialMonth }) {
   const { data } = useApp();
   const { user } = useAuth();
-  const ads = useAdsData();
+  /* บิลจัดสรรรายการตัดบัตรที่คร่อมเดือนด้วยค่าแอดทุกวันที่โหลดไว้ → ต้องการทั้งหน้าต่าง (เท่าเดิม ไม่ลดช่วง) */
+  const ads = useAdsData({ needFrom: FULL_FACTS_WINDOW, media: true });   // ภาพย่อในใบเสร็จ
   const [month, setMonth] = useState(() => initialMonth ?? monthIso(new Date()));
   const [remote, setRemote] = useState({ status: "loading", snapshots: [], reviews: [], charges: [] });
   const [reloadKey, setReloadKey] = useState(0);
@@ -301,9 +321,10 @@ export function BillingView({ month: initialMonth }) {
   };
   const notes = [
     outOfWindow && `ข้อมูลค่าแอดของเดือนนี้ไม่ครบ — ${windowFrom === loadFrom ? `เกินช่วงข้อมูลที่ระบบเก็บไว้ (${FACTS_WINDOW_DAYS} วันล่าสุด ตั้งแต่ ${dayTh(windowFrom)})` : `ระบบมีข้อมูลค่าแอดตั้งแต่ ${dayTh(windowFrom)}`} ตัวเลขค่าแอดจึงไม่แสดง ไม่ได้แปลว่าเดือนนั้นไม่ได้ยิงแอด`,
-    spendState === "loading" && "กำลังโหลดค่าแอด…",
-    remote.status === "loading" && "กำลังโหลดข้อมูลบิล…",
   ].filter(Boolean);
+  /* ข้อความโหลดอยู่ใน live region ที่มองไม่เห็น — เดิมเป็นบรรทัดเหนือการ์ด หายแล้วทุกอย่างกระโดดขึ้น (ตรวจการโหลด 10 ธ.ค. 69)
+     ที่ตาเห็น = โครงการ์ดสรุป (SumSkeleton) ขนาดเท่าของจริง */
+  const loadingText = [spendState === "loading" && "กำลังโหลดค่าแอด…", remote.status === "loading" && "กำลังโหลดข้อมูลบิล…"].filter(Boolean).join(" ");
 
   return <main className="aw bl">
     {/* หัวหน้าเดียวกับหน้า Sync / คลัง Creative (รื้อ 10 ธ.ค. 69): ไม่มีกรอบ · ชื่อซ้าย ตัวเลือกเดือนขวา */}
@@ -339,10 +360,11 @@ export function BillingView({ month: initialMonth }) {
       <span><b>ยอดค้างและผลตรวจโหลดไม่สำเร็จ</b>{spendKnown ? " — ตัวเลขค่าแอดยังถูกต้อง" : ""}</span>
       <button type="button" onClick={() => setReloadKey((k) => k + 1)}>ลองใหม่</button>
     </div>}
+    <p className="ads-sr-only" role="status">{loadingText}</p>
     <p className="bl-saved" role="status" aria-label="ผลการบันทึก">{savedName ? `บันทึกผลตรวจ ${savedName} แล้ว` : ""}</p>
 
     {/* 1) เดือนนี้จ่ายไปเท่าไหร่ + ปกติไหม — ยอดซ้าย · จังหวะการตัดบัตรรายวันขวา · เรื่องที่ต้องดูต่อท้ายในการ์ดเดียวกัน */}
-    <section className={`bl-card bl-sum${paid != null ? " has-chart" : ""}`} aria-labelledby="bl-sum-title">
+    {remote.status === "loading" ? <SumSkeleton /> : <section className={`bl-card bl-sum${paid != null ? " has-chart" : ""}`} aria-labelledby="bl-sum-title">
       <h2 id="bl-sum-title" className="ads-sr-only">จ่ายค่าแอด {model.rangeLabel}</h2>
       <div className="bl-sum-top">
         <div className="bl-sum-main">
@@ -364,7 +386,7 @@ export function BillingView({ month: initialMonth }) {
           {x.account ? <button type="button" className="bl-btn" onClick={() => pickAccount(x.account)}>ดูใบเสร็จ</button> : <span />}
         </li>)}</ul>
       </div>}
-    </section>
+    </section>}
 
     {/* 3) ใบเสร็จ — รางบัญชีซ้าย (ยอด · จำนวนใบ · กรอง) · รายการขวา · กดแถวดูว่าบิลนั้นจ่ายค่าอะไร */}
     <section className="bl-card bl-receipts" aria-labelledby="bl-receipts-title">

@@ -24,7 +24,8 @@ export function CreativeMedia({ row, onPreview, openLabel = "ดูตัวอ�
   const item = view.items[index] ?? null;
   const src = item?.src ?? null;
   const [loads, setLoads] = useState({});   // src → loaded | error (กลับมาภาพเดิมไม่ต้องโหลดใหม่)
-  const state = !src ? "none" : loads[src] ?? "loading";
+  // ภาพยังโหลดแยกอยู่ (mediaPending) = กรอบโหลด ไม่ใช่ "ยังไม่มีภาพ"
+  const state = !src ? (asset?.mediaPending ? "loading" : "none") : loads[src] ?? "loading";
   const broken = state === "error";
   const canPreview = Boolean(asset?.adId && asset?.connectionId && onPreview);
   const prevRef = useRef(null);

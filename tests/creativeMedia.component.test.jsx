@@ -37,6 +37,16 @@ describe("CreativeMedia — ภาพเดียว / ไม่มีภาพ"
   });
 });
 
+/* ตรวจการโหลด 10 ธ.ค. 69: ภาพครีเอทีฟ (media_assets ~80% ของข้อมูลครีเอทีฟ) โหลดแยกทีหลัง
+   ระหว่างรอ = กรอบโหลด ห้ามบอก "ยังไม่มีภาพ" (ผู้ใช้จะเข้าใจว่าไม่เคยดึงภาพ) */
+describe("CreativeMedia — ภาพยังโหลดอยู่", () => {
+  it("mediaPending = กรอบโหลด ไม่ใช่ 'ยังไม่มีภาพ'", () => {
+    const { container } = render(<CreativeMedia row={rowWith([], { mediaPending: true })} />);
+    expect(container.querySelector(".cl-media-skeleton")).toBeTruthy();
+    expect(screen.queryByText("ยังไม่มีภาพ")).toBeNull();
+  });
+});
+
 describe("CreativeMedia — ชุดภาพ", () => {
   const threeImages = () => rowWith([img("a.jpg"), img("b.jpg"), img("c.jpg")]);
 

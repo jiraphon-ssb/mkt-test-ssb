@@ -2,7 +2,7 @@
    โครง: สรุปบนสุด → เรื่องที่ควรดู → ตารางแหล่งข้อมูล (แหล่งละแถว) → แท็บรายละเอียด (บัญชี Meta · ยอดขาย · สิทธิ์และคีย์ · ประวัติ)
    โหลดแยกทีละส่วน — ส่วนไหนยังไม่มาขึ้น "กำลังตรวจ…" ห้ามสรุปว่า "ยังไม่มี" จากค่าเก่า (บั๊กหน้าเดิมบน production)
    logic อยู่ใน syncOverview.js (มีเทส) · ไฟล์นี้ประกอบหน้าและสั่งงานเท่านั้น */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   AlertTriangle, CalendarClock, Check, CheckCircle2, ChevronDown, ChevronRight, FileUp, Clock3, Database, Download, Image as ImageIcon, Info,
@@ -23,6 +23,7 @@ import { DAILY_RUN_LABEL, DAILY_WINDOW_LABEL } from "../../../../supabase/functi
 import { monthsBackStart } from "../../../../supabase/functions/_shared/salesInventory.js";
 import { adsErrorText } from "./adsSyncMessages.js";
 import { loadPilotFacts } from "./useAdsData.js";
+import { useResources } from "./useResources.js";
 import { AccessPanel, CoverageTable, GoalMatrix, InventoryList, SalesCheckResult } from "./SalesSyncPanels.jsx";
 import { BrandMark } from "./BrandMark.jsx";
 import { dayLabel, fmtInt, fmtPct } from "../dash/charts/theme.js";
@@ -49,24 +50,6 @@ const SOURCE_ICON = { meta: Database, creative: ImageIcon, sales: ReceiptText, b
 const tabOfIssue = (issue) => issue.key === "token" ? "access" : issue.tab ?? (issue.source === "sales" ? "sales" : issue.source ? "meta" : null);
 const worstTone = (list) => list.some((item) => item.level === "bad") ? "bad" : list.some((item) => item.level === "warn") ? "warn" : "muted";
 const HISTORY_FILTERS = [["all", "ทั้งหมด"], ["meta", "Meta"], ["sales", "ยอดขาย"], ["creatives", "Creative"], ["cron", "รอบอัตโนมัติ"]];
-
-/** โหลดข้อมูลหลายชุดแยกกัน — ชุดไหนเสร็จขึ้นก่อน · โหลดซ้ำเก็บข้อมูลเดิมไว้ระหว่างรอ (ไม่กระพริบเป็นค่าว่าง) */
-function useResources(loaders) {
-  const [state, setState] = useState({});
-  const generation = useRef(0);
-  const latest = useRef(loaders);
-  latest.current = loaders;
-  const reload = useCallback(() => {
-    const gen = ++generation.current;
-    for (const [key, load] of Object.entries(latest.current)) {
-      setState((s) => ({ ...s, [key]: { data: s[key]?.data, settled: s[key]?.settled ?? false, loading: true, error: null } }));
-      Promise.resolve(load ? load() : null)
-        .then((data) => { if (gen === generation.current) setState((s) => ({ ...s, [key]: { data, settled: true, loading: false, error: null } })); })
-        .catch((error) => { if (gen === generation.current) setState((s) => ({ ...s, [key]: { data: s[key]?.data, settled: true, loading: false, error } })); });
-    }
-  }, []);
-  return [state, reload];
-}
 
 function StateChip({ state, label }) {
   const Icon = STATE_ICON[state] ?? Clock3;
@@ -263,6 +246,7 @@ export function SyncStatusView() {
   const salesSince = monthsBackStart(today, 3);
   const brands = useMemo(() => (data.brands ?? []).filter((brand) => brand.active !== false), [data.brands]);
 
+  /* เข้าหน้านี้ซ้ำ = เห็นสถานะรอบก่อนทันทีแล้วโหลดใหม่เบื้องหลัง · จำแยกตามผู้ใช้ (บางชุดอ่านได้เฉพาะหัวหน้าทีม) */
   const [res, reload] = useResources({
     syncRuns: () => apiClient.ads.recentSyncs(300),
     // สถานะบัญชีจริงอ่านได้ทุกคนที่ล็อกอิน (RLS read authenticated) — ถ้ากั้นเฉพาะหัวหน้าทีม คนอื่นจะเห็นค่าเก่าในหน้าตั้งค่า
@@ -280,7 +264,7 @@ export function SyncStatusView() {
     snapshots: !demo && user?.role === "team_lead" ? () => apiClient.ads.accountSnapshots() : null,
     // ประวัติการนำเข้าไฟล์ (ChatGPT ads) — ใช้บอกว่าอัปล่าสุดเมื่อไร และเตือนเมื่ออัปไฟล์เดิมซ้ำ
     importBatches: !demo ? () => apiClient.ads.importBatches() : null,
-  });
+  }, { cacheKey: user?.id ? `${user.id}|${user.role ?? ""}|${demo ? "demo" : "real"}` : null });
   useEffect(() => { reload(); }, [reload, canSync, demo]);
   const ready = (...keys) => keys.every((key) => res[key]?.settled);
   const dataOf = (key, fallback) => res[key]?.data ?? fallback;

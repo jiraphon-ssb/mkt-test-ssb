@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import { Routes, Route, Navigate, useLocation } from "react-router-dom";
 import NavIsland from "./NavIsland.jsx";
+import ReadOnlyBanner from "./ReadOnlyBanner.jsx";
 import Login from "./Login.jsx";
 import ErrorBoundary from "./ErrorBoundary.jsx";
 import ModuleScaffold from "./ModuleScaffold.jsx";
@@ -62,6 +63,7 @@ export default function AppShell() {
       <NavIsland user={user} onSignOut={signOut} />
 
       <div className="flex min-w-0 flex-1 flex-col">
+        <ReadOnlyBanner />
         {/* ท้ายหน้าต้องพ้นปุ่มเมนูกลม: ปุ่มกินขอบล่าง 84px (สูง 60 + ห่างขอบ 24) → เว้นรวม 96px (padding หน้า 32 + pb-16)
             เดิม pb-8 (รวม 64) ปุ่มทับปุ่ม "หน้าถัดไป" ของแถบแบ่งหน้าที่ชิดขวาล่าง (9 ธ.ค. 69) · เดิมกว่านั้นเว้น 0 ทับป้ายแกนกราฟ */}
         <main className={`min-w-0 flex-1 pb-16 ${pathname.startsWith("/mkt/") ? "" : "px-5 pt-5"}`}>

@@ -6,9 +6,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>จังหวะ — ระบบการตลาด SSB</title>
     <meta name="theme-color" content="#141924" />
+    <!-- จอแรกก่อน JS มา (ตรวจการโหลด 10 ธ.ค. 69): เดิม #root ว่าง + ยังไม่มี CSS = จอขาวว่างจนโหลด state จากฐานเสร็จ
+         พื้นและข้อความตรงกับจอโหลดของ AppShell (bg-zinc-950 · text-zinc-400) — React render แล้วแทนที่เนื้อใน #root เอง -->
+    <style>
+      html, body { margin: 0; min-height: 100%; background: #141924; color-scheme: dark; }
+      .boot { display: flex; min-height: 100vh; align-items: center; justify-content: center;
+        font: 14px/1.5 "IBM Plex Sans Thai", ui-sans-serif, system-ui, sans-serif; color: #AAB2C3; }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div class="boot" role="status">กำลังโหลด…</div></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

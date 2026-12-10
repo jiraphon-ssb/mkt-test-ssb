@@ -96,6 +96,19 @@ function MoneySplit({ groups, totals, pick, onPick, unit }) {
   </section>;
 }
 
+/* โครงแถบค่าแอดระหว่างโหลด — จองที่เท่าของจริง ตารางจะไม่ถูกดันลงตอนข้อมูลมา (ตรวจการโหลด 10 ธ.ค. 69: CLS 0.26)
+   ชื่อ/ป้ายจริง แต่ไม่มีตัวเลขและไม่มีปุ่ม · ซ่อนจาก screen reader (สถานะ "กำลังโหลดแคมเปญ" บอกแล้ว) */
+function MoneySplitSkeleton() {
+  return <section className="cp-money cp-money--skel" aria-hidden="true">
+    <header><h2>ค่าแอดไปอยู่ไหน</h2>
+      <dl className="cp-totals">
+        {["ค่าแอด", METRIC_LABEL.chats, METRIC_LABEL.costPerChat].map((label) => <div key={label}><dt>{label}</dt><dd><i className="cp-skel" /></dd></div>)}
+      </dl></header>
+    <div className="cp-split"><i className="cp-skel" /></div>
+    <div className="cp-keys">{[0, 1, 2].map((i) => <div key={i} className="cp-key"><i className="cp-skel" /><b><i className="cp-skel" /></b><span><i className="cp-skel" /></span></div>)}</div>
+  </section>;
+}
+
 export function CampaignsTable({ search = null, rows, loading = false, loadError = false, onRetry, compareLabel, renderDetail, scopeEmpty, initialOpenName = "", onOpenHandled, loadErrorText = null }) {
   const [pick, setPick] = useState(null);   // กลุ่มที่เลือกจากแถบค่าแอด · null = ทั้งหมด
   const [sortValue, setSortValue] = useState("action:");
@@ -185,6 +198,7 @@ export function CampaignsTable({ search = null, rows, loading = false, loadError
   const ready = !loading && !loadError;
   return <>
     {ready && base.length > 0 && <MoneySplit groups={groups} totals={totals} pick={pick} onPick={onPick} unit={unit} />}
+    {loading && !loadError && <MoneySplitSkeleton />}
     <section className="cp-workspace cp-view--campaign">
     <div className="cp-list-head">
       <div><h2>รายการแคมเปญ</h2>{ready && <span>{pick ? `${groupAt[pick].label} · ` : ""}{shown.length} รายการ</span>}</div>

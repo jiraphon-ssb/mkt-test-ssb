@@ -7,7 +7,7 @@
    ============================================================ */
 
 import { useEffect, useRef } from "react";
-import Chart from "chart.js/auto";
+import { Chart } from "./chartSetup.js";
 import { useTheme } from "../../../../foundation/context/ThemeContext.jsx";
 import { CHART_H } from "./theme.js";
 

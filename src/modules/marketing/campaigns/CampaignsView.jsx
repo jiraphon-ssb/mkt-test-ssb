@@ -4,7 +4,7 @@ import { Search } from "lucide-react";
 import { Dropdown } from "../ui/Dropdown.jsx";
 import { CompareControl } from "../ui/CompareControl.jsx";
 import { useApp } from "../useMkt.jsx";
-import { isoDay, rangeLabel } from "../adsScope.js";
+import { factsNeedFrom, isoDay, rangeLabel } from "../adsScope.js";
 import { DataPending, isDataPending } from "../ads/DataPending.jsx";
 import { buildCampaignsModel } from "./campaignsModel.js";
 import { useReportFilters } from "../ui/useReportFilters.js";
@@ -26,9 +26,9 @@ const CAMPAIGN_FILTERS = {
 
 export function CampaignsView() {
   const { data, inBrandScope, brandFilter } = useApp();
-  const ads = useAdsData();
   const todayLocal = isoDay(new Date());
   const [filters, setFilters] = useReportFilters(CAMPAIGN_FILTERS);
+  const ads = useAdsData({ needFrom: factsNeedFrom(filters, todayLocal), media: true });   // โหลดเท่าช่วงที่เลือก + ช่วงเทียบ · ภาพใช้ในรายละเอียดแคมเปญ
   const { period, compare, channel, status, q: query } = filters;
   const setCompare = (next) => setFilters({ compare: next });
   const setChannel = (next) => setFilters({ channel: next });

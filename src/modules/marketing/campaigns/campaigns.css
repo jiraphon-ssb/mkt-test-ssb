@@ -160,6 +160,14 @@
 .cp-key>b { font-size: 13px; font-weight: 500; }
 .cp-key em { margin-left: 5px; color: var(--ink-faint); font-family: var(--font-display); font-style: normal; }
 .cp-key>span { grid-column: 2; color: var(--ink); font-family: var(--font-display); font-size: 15px; font-weight: 600; }
+/* โครงระหว่างโหลด — ขนาดตามบรรทัดจริง (dd 22px · ป้าย 13px · ยอด 15px) ไม่ให้ตารางขยับตอนข้อมูลมา */
+.cp-skel { display: inline-block; width: 5.5em; height: .8em; border-radius: 4px; background: var(--surface-2); vertical-align: middle; animation: cp-skel-pulse 1.2s ease-in-out infinite; }
+.cp-split > .cp-skel { flex: 1; width: auto; height: 100%; }
+.cp-key > i.cp-skel { width: 10px; height: 10px; border-radius: 3px; }
+.cp-money--skel .cp-key { cursor: default; }
+.cp-money--skel .cp-key:hover { background: none; }
+@keyframes cp-skel-pulse { 50% { opacity: .5; } }
+@media (prefers-reduced-motion: reduce) { .cp-skel { animation: none; } }
 
 /* รายการ: ตารางเต็มกว้างของกล่อง เส้นคั่นแถวบาง ไม่มีกล่องซ้อนกล่อง */
 .cp-workspace { padding: 16px 0 4px; }
@@ -233,3 +241,4 @@
 /* คำบอกเส้นประน้ำเงิน (งบต่อวัน) บนหัวกราฟรายวัน — เส้นแผนต้องมีคำ ไม่ใช่สีอย่างเดียว */
 .cp-trend-key { display: inline-flex; align-items: center; gap: 6px; margin-left: 10px; font-size: 11px; }
 .cp-trend-key::before { content: ""; width: 16px; border-top: 2px dashed currentColor; }
+

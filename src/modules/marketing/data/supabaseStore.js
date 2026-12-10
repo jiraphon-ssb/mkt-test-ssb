@@ -16,6 +16,15 @@ import { buildSeed, DATA_VERSION } from "./seed.js";
 /** cache ในหน่วยความจำ — UI อ่าน sync ได้เหมือน LocalStore (โหลดจริงทำตอน boot ครั้งเดียว) */
 let cache = null;
 let timer = null;
+/* กันข้อมูลเดโมทับของจริง (10 ธ.ค. 69): mkt_save_state ลบทุกแถวแล้ว insert ใหม่จาก payload ทั้งก้อน
+   ถ้า boot ไม่สำเร็จ cache จะเป็นข้อมูลเดโม (load() → buildSeed) — ยอมให้บันทึก = ข้อมูลจริงหายหมด
+   จึงยิงได้เฉพาะหลัง boot สำเร็จเท่านั้น · ไม่สำเร็จ = อ่านอย่างเดียวจนกว่าจะโหลดหน้าใหม่ */
+let booted = false;
+
+/** ต่อฐานได้แต่เปิดแอปไม่สำเร็จ → จอแสดงข้อมูลเดโม และสิ่งที่แก้จะไม่ถูกบันทึก (AppShell ขึ้นแถบบอก) */
+export function storeReadOnly() {
+  return isSupabaseConfigured && !booted;
+}
 
 /** เติมคีย์ที่ฝั่ง DB ไม่ได้เก็บ (version) + กันคีย์ขาดจาก seed */
 function withDefaults(data) {
@@ -37,12 +46,17 @@ export class SupabaseStore {
     const empty = !data?.cards?.length;
     /* ฐานว่าง (เพิ่งรัน SQL) → ดันข้อมูลเดโมขึ้นให้ครั้งแรก จะได้เปิดมาเห็นของเลย */
     cache = empty ? buildSeed() : withDefaults(data);
+    booted = true;
     if (empty) await this.flush(cache);
     return cache;
   }
 
   load() {
     return cache ?? (cache = buildSeed());
+  }
+
+  readOnly() {
+    return storeReadOnly();
   }
 
   save(data) {
@@ -55,6 +69,7 @@ export class SupabaseStore {
       ไม่ได้ใส่คีย์ (โหมดเดโม) = ทำงานจากข้อมูลในหน่วยความจำอย่างเดียว ไม่ยิงและไม่พัง */
   async flush(data) {
     if (!isSupabaseConfigured || !supabase) return;
+    if (!booted) { console.warn("[supabaseStore] ไม่บันทึก — เปิดแอปตอนต่อฐานไม่ติด ข้อมูลบนจอเป็นข้อมูลเดโม (โหลดหน้าใหม่เพื่อต่ออีกครั้ง)"); return; }
     const { error } = await supabase.rpc("mkt_save_state", { payload: data });
     if (error) console.error("[supabaseStore] บันทึกไม่สำเร็จ:", error.message);
   }

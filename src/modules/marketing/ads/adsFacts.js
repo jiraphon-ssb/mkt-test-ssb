@@ -42,6 +42,7 @@ export function creativeAssetFromRow(row) {
     name: row.name || "ไม่ระบุชื่อครีเอทีฟ",
     format: row.format ?? "unknown",
     media: Array.isArray(row.media_assets) ? row.media_assets : [],
+    mediaPending: row.media_assets === undefined,     // ภาพโหลดแยกทีหลัง (withCreativeMedia) — ยังไม่มาถึง ≠ ไม่มีภาพ
     copy: { primaryText: row.primary_text ?? null, headline: row.headline ?? null, description: row.description ?? null, callToAction: row.call_to_action ?? null },
     destinationUrl: row.destination_url ?? null,
     permalinkUrl: row.permalink_url ?? null,
@@ -52,6 +53,19 @@ export function creativeAssetFromRow(row) {
     status: row.effective_status ?? null,             // เปิด/ปิดของโฆษณา ณ รอบรีเฟรชครีเอทีฟล่าสุด (creativeStatus.js)
     statusAt: row.media_refreshed_at ?? null,
   };
+}
+
+/** ต่อภาพ (apiClient.ads.creativeMedia) เข้ากับแถวครีเอทีฟ — ภาพโหลดแยกเพราะเป็น ~80% ของข้อมูลครีเอทีฟ
+    และใช้แค่หน้า Creative · รายละเอียดแคมเปญ · บิล · ยังไม่เสร็จ (loading/idle) = แถวที่ยังไม่มีภาพคงไม่มีคีย์ → mediaPending
+    เสร็จแล้ว (ready/error) = แถวที่ไม่มีภาพได้ [] → "ยังไม่มีภาพ" ตามจริง */
+export function withCreativeMedia(creatives = [], media = null, status = "idle") {
+  const done = status === "ready" || status === "error";
+  if (!media && !done) return creatives;
+  return creatives.map((row) => {
+    const found = media?.get(`${row.connection_id}|${row.external_ad_id}`);
+    if (found) return { ...row, media_assets: found };
+    return done ? { ...row, media_assets: [] } : row;
+  });
 }
 
 export function factsToAdCards(facts = [], connections = [], { today, creatives = [] } = {}) {
@@ -130,13 +144,16 @@ export function adsCardsForSource(cards = [], source = "mock", realCards = []) {
   return [...cards.filter((card) => !isAdCard(card)), ...realCards];
 }
 
-export function pilotSummary(connections = [], facts = [], { today } = {}) {
+/** firstDate = วันแรกที่มีค่าแอดจริงจากฐาน (apiClient.ads.firstFactDate) — ส่งมาเมื่อโหลดค่าแอดแค่บางช่วง
+    ไม่ส่ง (undefined) = ใช้วันแรกของแถวที่โหลดมา (ข้อมูลครบหน้าต่าง หรือถามวันแรกไม่สำเร็จ) */
+export function pilotSummary(connections = [], facts = [], { today, firstDate } = {}) {
   const live = connections.filter((c) => c.status !== "disabled");
   const lastSuccessAt = live.map((c) => c.last_success_at).filter(Boolean).sort().at(-1) ?? null;
   const dates = facts.map((f) => f.fact_date).filter(Boolean).sort();
+  const from = firstDate !== undefined ? firstDate : dates[0] ?? null;
   return {
-    accounts: live.length, lastSuccessAt, from: dates[0] ?? null, to: dates.at(-1) ?? null, rows: facts.length,
-    provisionalToday: dates.at(-1) === today, empty: facts.length === 0,
+    accounts: live.length, lastSuccessAt, from, to: dates.at(-1) ?? null, rows: facts.length,
+    provisionalToday: dates.at(-1) === today, empty: facts.length === 0 && !from,
   };
 }
 

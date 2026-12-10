@@ -82,6 +82,25 @@ export function compareRange(period, range, compare) {
 }
 /** ฐานเทียบที่ใช้จริง: "เดือนนี้" เทียบวันเดียวกันของเดือนก่อนเสมอ (ยอด/เป้า/จังหวะคิดแบบเดือน · ทุกตัวบนหน้าต้องฐานเดียวกัน) */
 export const effectiveCompare = (period, compare) => (period === "mtd" ? "lastMonth" : compare);
+/** วันแรก (YYYY-MM-DD) ที่หน้ารายงานต้องมีข้อมูล สำหรับตัวกรองนี้ — ใช้ตัดสินว่าโหลดข้อมูลค่าแอดพอแล้วหรือยัง
+    คิดแบบเผื่อ: ช่วงที่เลือก + ช่วงเทียบทั้งสองแบบ (สลับตัวเลือกเทียบแล้วไม่ต้องโหลดเพิ่ม) + เดือนนี้และวันเดียวกันเดือนก่อน (จังหวะ/เป้ารายเดือน)
+    และเผื่อ dataCutoff ถอยช่วงไปได้สูงสุด 2 วัน · สัญญา: ตัดข้อมูลก่อนวันนี้แล้วโมเดลทุกหน้าต้องได้ผลเท่าเดิม (tests/factsCoverage.test.js) */
+export function factsNeedFrom({ period = "mtd", from = null, to = null } = {}, today = isoDay(new Date())) {
+  const day = dayOf(today), noon = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 12);
+  let min = null;
+  const take = (r) => { if (r?.start && (min === null || r.start < min)) min = r.start; };
+  for (const through of [null, isoDay(addDaysLocal(day, -1)), isoDay(addDaysLocal(day, -2))]) {
+    const range = periodRange(period, from, to, noon, through);
+    take(range);
+    take(compareRange(period, range, "previous"));
+    take(compareRange(period, range, "lastMonth"));
+    const month = periodRange("mtd", null, null, noon, through);
+    take(month);
+    take(sameDatesLastMonth(month));
+  }
+  return isoDay(new Date(min));
+}
+
 export const PERIOD_PRESETS = [
   ["today", "วันนี้"], ["yesterday", "เมื่อวาน"], ["wtd", "สัปดาห์นี้"], ["lastWeek", "สัปดาห์ก่อน"], ["7d", "7 วันล่าสุด"], ["14d", "14 วันล่าสุด"],
   ["30d", "30 วันล่าสุด"], ["mtd", "เดือนนี้"], ["lastMonth", "เดือนก่อน"],

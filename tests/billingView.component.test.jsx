@@ -3,7 +3,7 @@
    คอลัมน์เดียว: 1) จ่ายไปเท่าไหร่ + ปกติไหม  2) เรื่องที่ต้องดู  3) ใบเสร็จ (ปุ่มกรองบัญชี)  + ส่วนพับของฝ่ายบัญชี
    team_lead เท่านั้น · ตัวเลข 2 ตำแหน่งไม่ปัด · ป้ายเฉพาะที่ผิดปกติ */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 
 /* ล็อกวันที่ — ก.ย. 2569 เป็น "เดือนปัจจุบัน" ของเทสชุดนี้ (ยอดค้างแสดงเฉพาะเดือนปัจจุบัน ตรวจรอบ 28 ก.ย.) */
@@ -17,18 +17,18 @@ const card = (account, brand, campaign, spend) => ({ brand_id: brand, account_id
 vi.mock("../src/modules/marketing/useMkt.jsx", () => ({ useApp: () => ({
   data: { brands: [{ id: "b_td", name: "TEAMDEE" }, { id: "b_jd", name: "JK Design" }] } }) }));
 vi.mock("../src/foundation/auth/AuthContext.jsx", () => ({ useAuth: () => ({ user: { role: state.role, name: "อาร์ต" } }) }));
-vi.mock("../src/modules/marketing/ads/useAdsData.js", () => ({ useAdsData: () => ({ source: state.adsSource,
+vi.mock("../src/modules/marketing/ads/useAdsData.js", () => ({ FULL_FACTS_WINDOW: "0000-01-01", useAdsData: () => ({ source: state.adsSource,
   cards: state.adsStatus === "ready" ? [card("111000111", "b_td", "ทีมดี-โปโล", 150807.37), card("111000111", "b_td", "Message-ทัก", 30000), ...(state.extraCards ?? [])] : [],
   pilot: { status: state.adsStatus, summary: { from: state.dataFrom ?? null } }, reload: () => { calls.reload += 1; } }) }));
 vi.mock("../src/foundation/data/apiClient.js", () => ({ apiClient: { ads: {
   accountSnapshots: async () => { if (state.remoteFails) throw new Error("x"); return state.snapshots; },
   billingReviews: async () => state.reviews,
-  billingCharges: async () => state.charges,
+  billingCharges: async () => { if (state.chargesHold) await state.chargesHold; return state.charges; },
   addBillingReview: async (entry) => { calls.addReview.push(entry); return "id-1"; },
 } } }));
 const { BillingView } = await import("../src/modules/marketing/ads/BillingView.jsx");
 
-afterEach(() => { cleanup(); Object.assign(state, { role: "team_lead", snapshots: [], reviews: [], charges: [], adsSource: "meta_pilot", adsStatus: "ready", remoteFails: false, extraCards: [], dataFrom: null }); calls.addReview = []; calls.reload = 0; });
+afterEach(() => { cleanup(); Object.assign(state, { role: "team_lead", snapshots: [], reviews: [], charges: [], adsSource: "meta_pilot", adsStatus: "ready", remoteFails: false, extraCards: [], dataFrom: null, chargesHold: null }); calls.addReview = []; calls.reload = 0; });
 const show = (month = "2026-09-01") => render(<MemoryRouter><BillingView month={month} /></MemoryRouter>);
 const paid = () => document.querySelector(".bl-paid")?.textContent;
 const status = () => document.querySelector(".bl-sum-status")?.textContent;
@@ -372,6 +372,23 @@ describe("ขอบเขตเดือน + โหลดไม่สำเร�
     show();
     expect(await screen.findByText(/ข้อมูลจำลอง/)).toBeTruthy();
     expect(document.body.textContent).not.toContain("฿0.00");
+  });
+  /* ตรวจการโหลด 10 ธ.ค. 69: CLS 0.26 — บรรทัด "กำลังโหลด…" เหนือการ์ดหายแล้วทุกอย่างกระโดดขึ้น · การ์ดสรุปโต 97→309px ตอนกราฟมา
+     ระหว่างโหลด: การ์ดสรุปเป็นโครงขนาดเท่าของจริง (ไม่บอก "ยังไม่มีรายการตัดบัตร" ซึ่งยังไม่รู้) · ข้อความโหลดอยู่ใน live region ที่มองไม่เห็น */
+  it("ระหว่างโหลดบิล = การ์ดสรุปเป็นโครง ไม่อ้างว่ายังไม่มีรายการ · ไม่มีบรรทัดโหลดเหนือการ์ด", async () => {
+    let release;
+    state.chargesHold = new Promise((r) => { release = r; });
+    show();
+    const sum = document.querySelector(".bl-sum");
+    expect(sum.classList.contains("bl-sum--skel")).toBe(true);
+    expect(sum.getAttribute("aria-busy")).toBe("true");
+    expect(sum.textContent).not.toContain("ยังไม่มีรายการตัดบัตร");
+    expect(sum.querySelector(".bl-days")).toBeTruthy();   // จองที่กราฟรายวันไว้
+    expect(document.querySelector(".bl-note")).toBeNull();
+    expect(screen.getByText(/กำลังโหลดข้อมูลบิล/).className).toContain("ads-sr-only");
+    await act(async () => { release(); });
+    state.chargesHold = null;
+    await waitFor(() => expect(document.querySelector(".bl-sum--skel")).toBeNull());
   });
   it("ฝั่งฐานโหลดไม่สำเร็จ = แจ้งเตือน + ลองใหม่ · ไม่อ้างว่าตัวเลขถูกต้องเมื่อค่าแอดก็ไม่รู้", async () => {
     state.remoteFails = true;

@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 const api = { creativesFail: false, salesFail: false, goalsFail: false };
 vi.mock("../src/foundation/data/apiClient.js", () => ({ apiClient: { ads: {
-  connections: async () => [{ provider: "meta", id: "c1" }], facts: async () => [],
+  connections: async () => [{ provider: "meta", id: "c1" }], facts: async () => [], firstFactDate: async () => null,
   creatives: async () => { if (api.creativesFail) throw new Error("500"); return [{ id: "cr1" }]; },
   businessFacts: async () => { if (api.salesFail) throw new Error("500"); return []; },
   salesGoals: async () => { if (api.goalsFail) throw new Error("500"); return []; }, goalOverrides: async () => [],

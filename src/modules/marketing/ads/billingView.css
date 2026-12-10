@@ -52,6 +52,13 @@
 .bl-days-wrap figcaption { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 16px; color:var(--ink-soft); font-size:12px; }
 .bl-days-wrap figcaption span:first-child { color:var(--ink); font-weight:650; }
 .bl-days-wrap figcaption b { color:var(--ink); font-weight:650; font-variant-numeric:tabular-nums; }
+/* โครงระหว่างโหลด (SumSkeleton) — สูงตามบรรทัดจริง ไม่ให้การ์ดโต/ใบเสร็จถูกดันตอนข้อมูลมา */
+.bl-skel { display:inline-block; width:14em; max-width:100%; height:.85em; border-radius:4px; background:var(--surface-2); vertical-align:middle; animation:bl-skel-pulse 1.2s ease-in-out infinite; }
+.bl-skel--paid { width:5.5em; height:.8em; }
+.bl-skel--short { width:8em; }
+.bl-sum--skel .bl-days { border-bottom-color:var(--surface-2); }
+@keyframes bl-skel-pulse { 50% { opacity:.5; } }
+@media (prefers-reduced-motion:reduce) { .bl-skel { animation:none; } }
 .bl-days { display:flex; align-items:flex-end; gap:3px; height:92px; padding-bottom:1px; border-bottom:1px solid var(--line); }
 .bl-day { position:relative; flex:1; min-width:0; height:100%; }
 .bl-day .bl-bar { position:absolute; inset:auto 0 0; border-radius:3px 3px 0 0; background:color-mix(in srgb,var(--ink) 62%,transparent); transition:background-color .15s; }
@@ -305,3 +312,4 @@
   .bs-part-pct { display:none; }
   .bs-days:not(.is-dense) .bs-day-amt { font-size:10.5px; }
 }
+

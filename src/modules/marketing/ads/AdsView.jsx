@@ -11,7 +11,7 @@ import { PaceGauge } from "./PaceGauge.jsx";
 import { CompareControl } from "../ui/CompareControl.jsx";
 import { DateRangePicker } from "../ui/DateRangePicker.jsx";
 import { RevenueBasisToggle } from "../ui/RevenueBasisToggle.jsx";
-import { isoDay } from "../adsScope.js";
+import { factsNeedFrom, isoDay } from "../adsScope.js";
 import { useReportFilters } from "../ui/useReportFilters.js";
 import { buildOverviewModel } from "./overviewModel.js";
 import { useAdsData } from "./useAdsData.js";
@@ -264,10 +264,10 @@ export function ChannelCard({ c, monthView = true, real = false, asOfText: pageA
 
 export function AdsView() {
   const { data, inBrandScope, brandFilter, updateAdsControl, toast } = useApp();
-  const ads = useAdsData();
   const todayLocal = isoDay(new Date());
   /* ตัวกรองอยู่ในลิงก์และใช้ร่วมกับหน้าแคมเปญ/Creative (useReportFilters) */
   const [filters, setFilters] = useReportFilters();
+  const ads = useAdsData({ needFrom: factsNeedFrom(filters, todayLocal) });   // โหลดเท่าช่วงที่เลือก + ช่วงเทียบ
   const { period, compare, channel, basis: revenueBasis } = filters;
   const setCompare = (next) => setFilters({ compare: next });
   const setChannel = (next) => setFilters({ channel: next });

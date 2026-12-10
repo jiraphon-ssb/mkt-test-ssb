@@ -6,7 +6,7 @@ import { useAdsData } from "../ads/useAdsData.js";
 import { AdsSourceNotice } from "../ads/AdsSourceControl.jsx";
 import { adsErrorText } from "../ads/adsSyncMessages.js";
 import { StatusSnapshotNote } from "./StatusSnapshotNote.jsx";
-import { isoDay, rangeLabel } from "../adsScope.js";
+import { factsNeedFrom, isoDay, rangeLabel } from "../adsScope.js";
 import { DataPending, isDataPending } from "../ads/DataPending.jsx";
 import { useReportFilters } from "../ui/useReportFilters.js";
 import { DateRangePicker } from "../ui/DateRangePicker.jsx";
@@ -52,9 +52,9 @@ const CREATIVE_FILTERS = {
 
 export function CreativeLibraryView() {
   const { data, inBrandScope, brandFilter } = useApp();
-  const ads = useAdsData();
   const today = isoDay(new Date());
   const [filters, setFilters] = useReportFilters(CREATIVE_FILTERS);
+  const ads = useAdsData({ needFrom: factsNeedFrom(filters, today), media: true });   // โหลดเท่าช่วงที่เลือก + ช่วงเทียบ · หน้านี้ใช้ภาพ
   const { period, from, to, brand, platform, format, state, sort, q: query, rule: ruleId, outcome } = filters;
   const setFormat = (next) => setFilters({ format: next });
   const setBrand = (next) => setFilters({ brand: next });
@@ -124,7 +124,7 @@ export function CreativeLibraryView() {
       <AdsSourceNotice ads={ads} todayOnly={period === "today"} /><StatusSnapshotNote note={v.statusNote} />
     </section>
     {/* โหลดพัง/กำลังโหลด (อาร์ตเคาะ 26 ก.ย.): ระหว่างโหลดห้ามบอก "ไม่พบชิ้นงาน" หรือ ฿0.00 · ภาพพังบอกตรงๆ พร้อมลองใหม่ */}
-    {ads.pilot?.creativesFailed && <div className="cl-alert" role="alert"><span><b>โหลดภาพครีเอทีฟไม่สำเร็จ</b> · ตัวเลขยังถูกต้อง แต่ชิ้นงานยังไม่มีภาพและอาจแยกเป็นหลายชิ้น</span><button type="button" onClick={ads.reload}>ลองใหม่</button></div>}
+    {(ads.pilot?.creativesFailed || ads.pilot?.mediaFailed) && <div className="cl-alert" role="alert"><span><b>โหลดภาพครีเอทีฟไม่สำเร็จ</b> · ตัวเลขยังถูกต้อง แต่ชิ้นงานยังไม่มีภาพ{ads.pilot?.creativesFailed ? "และอาจแยกเป็นหลายชิ้น" : ""}</span><button type="button" onClick={ads.reload}>ลองใหม่</button></div>}
     {loadError ? <div className="cl-alert" role="alert"><span><b>โหลดตัวเลขไม่สำเร็จ{(r => r ? ` · ${r}` : "")(adsErrorText(ads.pilot?.error, null))}</b> — ยังแสดงชิ้นงานไม่ได้ ไม่ได้แปลว่าช่วงนี้ไม่มีครีเอทีฟ</span><button type="button" onClick={() => ads.reload?.()}>ลองใหม่</button></div>
     : loading ? <section className="cl-loading" role="status" aria-label="กำลังโหลด"><span>กำลังโหลดชิ้นงาน…</span><div className="cl-grid">{[0, 1, 2, 3].map((i) => <div key={i} className="cl-skeleton" aria-hidden="true" />)}</div></section> : <>
     <div ref={listTop} className="cl-list-top" />

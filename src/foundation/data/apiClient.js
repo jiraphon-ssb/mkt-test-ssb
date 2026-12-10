@@ -11,7 +11,7 @@
 
 import { sampleCashflow, buildMonthly, consolidate } from "./sampleData.js";
 import { supabase, requireSupabase } from "./supabaseClient.js";
-import { pageOffsets } from "./paging.js";
+import { allPages } from "./paging.js";
 import { AR_MAIN_STAGES, arEligible, buildForecast, buildAging, arKpis } from "./arModel.js";
 /* เดโม marketing — วันต่อ Supabase จริง 2 บรรทัดนี้จะถูกแทนด้วย db.from/db.rpc */
 import { store as mktStore } from "../../modules/marketing/data/DataStore.js";
@@ -2395,6 +2395,8 @@ const marketing = {
   save: (data) => mktStore.save(data),
   reset: () => mktStore.reset(),
   import: (json) => mktStore.import(json),
+  /** เปิดแอปตอนต่อฐานไม่ติด = ข้อมูลตัวอย่าง + ไม่บันทึก (localStore ไม่มีเมธอดนี้ = เขียนได้เสมอ) */
+  readOnly: () => mktStore.readOnly?.() ?? false,
 
   /** จำนวนงานในคิวรอตรวจ + มีใบเกิน SLA ไหม — shell ใช้ทำ badge บน nav */
   reviewQueue(data) {
@@ -2472,12 +2474,17 @@ const adsData = {
          → รับทั้งสองได้โดยไม่นับซ้ำ เพราะไม่มี provider ไหนเขียนทั้งสองระดับ */
       .in("level", ["ad", "account"]).gte("fact_date", from).lte("fact_date", to)
       .order("fact_date").order("id").range(offset, offset + page - 1);
-    const first = await query(0, { count: "exact" });
-    if (first.error) throw first.error;
-    const rest = await Promise.all(pageOffsets(first.count, page).map((offset) => query(offset)));
-    const failed = rest.find((r) => r.error);
-    if (failed) throw failed.error;
-    return [...(first.data ?? []), ...rest.flatMap((r) => r.data ?? [])];
+    return allPages(query, { page });
+  },
+  /** วันแรกที่มีค่าแอด (ตั้งแต่ from) — แถวเดียว · หน้าโหลดค่าแอดเฉพาะช่วงที่ใช้ จึงหาวันแรกจากแถวที่โหลดมาไม่ได้
+      กรองระดับเดียวกับ facts() เพื่อให้ความหมายตรงกับ pilotSummary เดิม */
+  async firstFactDate({ from = null } = {}) {
+    const db = requireSupabase();
+    let query = db.from("ad_daily_facts").select("fact_date").in("level", ["ad", "account"]);
+    if (from) query = query.gte("fact_date", from);
+    const { data, error } = await query.order("fact_date").limit(1);
+    if (error) throw error;
+    return data?.[0]?.fact_date ?? null;
   },
   /** สั่งตรวจยอด 7/30 วันกับ Meta (team_lead) — ไม่ส่ง connectionId = ทุกบัญชี */
   async reconcile(connectionId = null) {
@@ -2596,19 +2603,14 @@ const adsData = {
     if (error) throw await adsFunctionError(error, "PREVIEW_UNAVAILABLE");
     return data;
   },
-  /** creative ที่ worker เก็บไว้ (อ่านอย่างเดียว) */
-  async creatives() {
-    const db = requireSupabase();
-    const rows = [];
-    for (let offset = 0; offset < 20000; offset += 1000) {
-      const { data, error } = await db.from("ad_creatives")
-        .select("connection_id,provider,external_creative_id,external_ad_id,name,format,primary_text,headline,description,call_to_action,destination_url,permalink_url,preview_url,effective_story_id,instagram_media_id,media_assets,source_updated_at,effective_status,media_refreshed_at")
-        .order("external_ad_id").range(offset, offset + 999);
-      if (error) throw error;
-      rows.push(...(data ?? []));
-      if (!data || data.length < 1000) break;
-    }
-    return rows;
+  /** creative ที่ worker เก็บไว้ (อ่านอย่างเดียว) · media=false = ไม่เอาคอลัมน์ภาพ (~80% ของข้อมูล) — หน้าที่ใช้ภาพโหลด creativeMedia() แยก */
+  async creatives({ media = true } = {}) {
+    const columns = "connection_id,provider,external_creative_id,external_ad_id,name,format,primary_text,headline,description,call_to_action,destination_url,permalink_url,preview_url,effective_story_id,instagram_media_id,source_updated_at,effective_status,media_refreshed_at";
+    return creativePages(media ? `${columns},media_assets` : columns);
+  },
+  /** ภาพของ creative (media_assets) แยกจากข้อมูลหลัก — คีย์ connection_id + external_ad_id ตรงกับ creatives() */
+  async creativeMedia() {
+    return creativePages("connection_id,external_ad_id,media_assets");
   },
   /** ประวัติรอบทำงานของตัวดึงอัตโนมัติ (pg_cron → ads-cron) — อ่านอย่างเดียว เขียนได้เฉพาะ service role */
   async cronTicks(limit = 24) {
@@ -2718,6 +2720,15 @@ const adsData = {
     return data;
   },
 };
+
+/* อ่าน ad_creatives ทุกแถว — ยิงหน้าพร้อมกัน (allPages · เดิมทีละหน้า ~0.7 วิ/หน้า)
+   เรียงด้วยคีย์ไม่ซ้ำ (external_ad_id + connection_id) ให้แบ่งหน้าคงที่ · กันเกิน 20k แถวเหมือนเดิม */
+async function creativePages(columns, page = 1000, cap = 20000) {
+  const db = requireSupabase();
+  const query = (offset, opts = {}) => db.from("ad_creatives").select(columns, opts)
+    .order("external_ad_id").order("connection_id").range(offset, offset + page - 1);
+  return allPages(query, { page, cap });
+}
 
 export const apiClient = {
   marketing,
