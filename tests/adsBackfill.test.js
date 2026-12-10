@@ -1,6 +1,6 @@
 /* backfill แบ่งช่วง + เติมช่องว่างจากประวัติ run — แก้ 546 (บัญชีใหญ่) และทำให้ตรวจยอด 30 วันมีข้อมูลครบ */
 import { describe, it, expect } from "vitest";
-import { coverageGaps, planSyncJobs, validateExplicitRange, coverageWindow, missingDaysOf } from "../supabase/functions/_shared/adsBackfill.js";
+import { coverageGaps, planSyncJobs, validateExplicitRange, coverageWindow, missingDaysOf, runsCovering } from "../supabase/functions/_shared/adsBackfill.js";
 
 const run = (from, to, patch = {}) => ({ connection_id: "c1", mode: "backfill", status: "success", range_from: from, range_to: to, ...patch });
 
@@ -85,5 +85,45 @@ describe("validateExplicitRange (ฝั่ง server)", () => {
   });
   it("ไม่ส่งช่วงมา = null (ใช้โหมดเดิมของ server)", () => {
     expect(validateExplicitRange({}, "2026-09-15")).toBeNull();
+  });
+});
+
+/* 10 ธ.ค. 69: เปลี่ยนเหตุการณ์ผลลัพธ์ของ ChatGPT Ads (Lead → กด LINE) แล้วแถวเก่ายังนับเหตุการณ์เดิม
+   เพราะช่วงนั้นถือว่าดึงครบแล้ว → ช่วงที่ดึงด้วยเหตุการณ์อื่นต้องนับเป็นช่องว่าง
+   run ที่ไม่มี lead_event (Meta · run เก่า) นับครอบคลุมเหมือนเดิม */
+describe("runsCovering — เปลี่ยนเหตุการณ์ผลลัพธ์แล้วต้องดึงย้อนหลังใหม่", () => {
+  const conn = (leadEvent) => ({ id: "c1", timezone: "Asia/Bangkok", config: { backfillDays: 90, leadEvent } });
+  const spanTotal = (jobs) => jobs.reduce((n, j) => n + (Date.parse(j.to) - Date.parse(j.from)) / 864e5 + 1, 0);
+  it("run ที่ดึงด้วยเหตุการณ์อื่นไม่นับครอบคลุม → วางแผนดึงทั้งหน้าต่างใหม่", () => {
+    const runs = [run("2026-06-18", "2026-09-15", { lead_event: "lead_created" })];
+    const jobs = planSyncJobs({ connections: [conn("contact_line_clicked")], runs, todayOf: () => "2026-09-15" });
+    expect(spanTotal(jobs)).toBe(90);
+    expect(jobs.at(-1)).toMatchObject({ mode: "backfill", from: "2026-06-18" });
+  });
+  it("run ที่เหตุการณ์ตรงกัน หรือไม่มี lead_event ยังนับครอบคลุม", () => {
+    const refreshOnly = [{ connectionId: "c1", mode: "incremental", from: "2026-09-13", to: "2026-09-15" }];
+    const same = planSyncJobs({ connections: [conn("contact_line_clicked")], runs: [run("2026-06-18", "2026-09-15", { lead_event: "contact_line_clicked" })], todayOf: () => "2026-09-15" });
+    const none = planSyncJobs({ connections: [conn("contact_line_clicked")], runs: [run("2026-06-18", "2026-09-15")], todayOf: () => "2026-09-15" });
+    const noConfig = planSyncJobs({ connections: [conn(undefined)], runs: [run("2026-06-18", "2026-09-15", { lead_event: "lead_created" })], todayOf: () => "2026-09-15" });
+    expect(same).toEqual(refreshOnly);
+    expect(none).toEqual(refreshOnly);
+    expect(noConfig).toEqual(refreshOnly);
+  });
+  it("ดึงใหม่บางส่วนแล้ว → ช่องว่างเหลือเฉพาะช่วงที่ยังเป็นเหตุการณ์เดิม", () => {
+    const runs = [
+      run("2026-06-18", "2026-09-15", { lead_event: "lead_created" }),
+      run("2026-08-01", "2026-09-15", { lead_event: "contact_line_clicked" }),
+    ];
+    const covering = runsCovering(runs, conn("contact_line_clicked"));
+    expect(covering).toHaveLength(1);
+    expect(missingDaysOf(covering, "2026-09-15", 90)).toBe(44);   // 18 มิ.ย.–31 ก.ค.
+  });
+  it("runsCovering เลือกเฉพาะ run ของบัญชีนั้น (connection_id หรือ connectionId)", () => {
+    const runs = [
+      run("2026-09-01", "2026-09-15"),
+      run("2026-09-01", "2026-09-15", { connection_id: undefined, connectionId: "c1" }),
+      run("2026-09-01", "2026-09-15", { connection_id: "other" }),
+    ];
+    expect(runsCovering(runs, conn("lead_created"))).toHaveLength(2);
   });
 });

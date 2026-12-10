@@ -57,13 +57,22 @@ export function missingDaysOf(runs, today, backfillDays) {
   return coverageGaps(runs, window.from, stableEnd).reduce((n, gap) => n + spanDays(gap), 0);
 }
 
+/** run ของบัญชีนี้ที่นับว่าครอบคลุมวันที่ได้ — run ที่ดึงด้วยเหตุการณ์ผลลัพธ์อื่น (lead_event ไม่ตรง config.leadEvent)
+    ไม่นับ เพราะ leads ในแถวยังเป็นเหตุการณ์เดิม → เปลี่ยนเหตุการณ์แล้วช่วงนั้นกลายเป็นช่องว่างให้ดึงใหม่
+    run ที่ไม่มี lead_event (Meta · run ก่อนบันทึกค่านี้) หรือบัญชีที่ไม่ได้ตั้ง leadEvent นับเหมือนเดิม */
+export function runsCovering(runs = [], connection) {
+  const leadEvent = connection?.config?.leadEvent;
+  return runs.filter((r) => (r.connection_id ?? r.connectionId) === connection?.id
+    && !(leadEvent && r.lead_event && r.lead_event !== leadEvent));
+}
+
 /** งานที่ต้องดึง: ช่องว่างในหน้าต่าง + 3 วันล่าสุดเสมอ · แบ่งก้อน ≤10 วัน · ใหม่ไปเก่า · ครบบัญชีหนึ่งก่อนไปบัญชีถัดไป */
 export function planSyncJobs({ connections = [], runs = [], todayOf, chunkDays = CHUNK_DAYS }) {
   const jobs = [];
   for (const connection of connections) {
     const today = todayOf(connection.timezone);
     const window = coverageWindow(today, connection.config?.backfillDays);
-    const own = runs.filter((r) => (r.connection_id ?? r.connectionId) === connection.id);
+    const own = runsCovering(runs, connection);
     const refreshFrom = fromTime(toTime(today) - (REFRESH_DAYS - 1) * DAY);
     const stableEnd = fromTime(toTime(refreshFrom) - DAY);
     const needed = toTime(stableEnd) >= toTime(window.from) ? coverageGaps(own, window.from, stableEnd) : [];

@@ -17,7 +17,7 @@ import { usePagination } from "../ui/usePagination.js";
 import { cronHealth, normalizeCronTicks, normalizeSyncRuns, syncAccountRows } from "./adsDataHealth.js";
 import { ADS_PROVIDERS } from "./adsConnectorContract.js";
 import { applyConnectionResult, applyCoverage, applyReconciliation, latestReconcileByConnection, runSyncJobs, syncCreativesFor } from "./adsConnectionSync.js";
-import { missingDaysOf, planSyncJobs } from "../../../../supabase/functions/_shared/adsBackfill.js";
+import { missingDaysOf, planSyncJobs, runsCovering } from "../../../../supabase/functions/_shared/adsBackfill.js";
 import { todayInTimeZone } from "../../../../supabase/functions/_shared/metaInsights.js";
 import { DAILY_RUN_LABEL, DAILY_WINDOW_LABEL } from "../../../../supabase/functions/_shared/dailySchedule.js";
 import { monthsBackStart } from "../../../../supabase/functions/_shared/salesInventory.js";
@@ -282,7 +282,7 @@ export function SyncStatusView() {
     let merged = saved ?? {};
     if (dbConnections) for (const provider of API_SYNC_PROVIDERS) merged = applyConnectionResult(merged, { connections: dbConnections.filter((c) => c.provider === provider) }, provider);
     const coverageRuns = res.coverage?.data ?? [];
-    const missing = new Map((dbConnections ?? []).map((c) => [c.id, missingDaysOf(coverageRuns.filter((r) => r.connection_id === c.id), todayInTimeZone(new Date(), c.timezone), c.config?.backfillDays)]));
+    const missing = new Map((dbConnections ?? []).map((c) => [c.id, missingDaysOf(runsCovering(coverageRuns, c), todayInTimeZone(new Date(), c.timezone), c.config?.backfillDays)]));
     for (const provider of API_SYNC_PROVIDERS) merged = applyCoverage(merged, missing, provider);
     return applyReconciliation(merged, latestReconcileByConnection(res.recons?.data ?? []));
   }, [saved, dbConnections, res.coverage?.data, res.recons?.data]);

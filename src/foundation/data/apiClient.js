@@ -2585,12 +2585,13 @@ const adsData = {
     return data ?? [];
   },
 
-  /** run ดึงยอดที่สำเร็จ (range_from/range_to) — ใช้หาช่องว่างวันที่ (planSyncJobs / missingDaysOf) */
+  /** run ดึงยอดที่สำเร็จ (range_from/range_to) — ใช้หาช่องว่างวันที่ (planSyncJobs / missingDaysOf)
+      lead_event = เหตุการณ์ผลลัพธ์ที่ run นั้นใช้ (ChatGPT Ads) · เปลี่ยนเหตุการณ์แล้วช่วงเดิมนับเป็นช่องว่าง (runsCovering) */
   async syncCoverage() {
     const db = requireSupabase();
     const rows = [];
     for (let offset = 0; offset < 20000; offset += 1000) {
-      const { data, error } = await db.from("ad_sync_runs").select("connection_id,mode,status,range_from,range_to")
+      const { data, error } = await db.from("ad_sync_runs").select("connection_id,mode,status,range_from,range_to,lead_event:summary->>leadEvent")
         .eq("status", "success").in("mode", ["backfill", "incremental"]).order("started_at", { ascending: false }).range(offset, offset + 999);
       if (error) throw error;
       rows.push(...(data ?? []));
