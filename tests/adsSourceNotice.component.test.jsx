@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { AdsSourceControl, AdsSourceNotice } from "../src/modules/marketing/ads/AdsSourceControl.jsx";
+import { AdsSourceNotice } from "../src/modules/marketing/ads/AdsSourceControl.jsx";
 
 /* ชิป "เป้าเดือนนี้" เทียบเป้ากับเดือนปัจจุบันจากนาฬิกาเครื่อง — fixture ตั้งเป้าไว้เดือน ก.ย. 69
    ถ้าไม่ตรึงเวลา เทสจะเขียววันนี้แล้วแดงเองเมื่อขึ้นเดือนใหม่ (เกิดขึ้นจริงตอนขึ้น ต.ค. 69)
@@ -21,18 +21,6 @@ const ads = (patch = {}) => ({
   pilot: { status: "ready", error: null, summary }, ...patch,
 });
 const show = (props, extra = {}) => render(<MemoryRouter><AdsSourceNotice ads={ads(props)} {...extra} /></MemoryRouter>);
-
-describe("AdsSourceControl — ไม่มีตัวสลับแหล่งข้อมูลแล้ว", () => {
-  it("ข้อมูลจริง = ไม่มีป้ายอะไรบนหัวหน้า (แถบด้านล่างบอกอยู่แล้ว)", () => {
-    const { container } = render(<AdsSourceControl ads={ads()} />);
-    expect(container.firstChild).toBeNull();
-  });
-  it("โหมดเดโม = ยังบอกว่าเป็นข้อมูลตัวอย่าง", () => {
-    render(<AdsSourceControl ads={ads({ source: "mock" })} />);
-    expect(screen.getByText("ข้อมูลตัวอย่าง")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /ของจริง/ })).toBeNull();
-  });
-});
 
 describe("AdsSourceNotice — สามชั้น", () => {
   it("ชั้นที่ 1 สรุป + ธงวันนี้ยังไม่จบ (เมื่อดูวันนี้) + ปุ่มโหลดใหม่", () => {

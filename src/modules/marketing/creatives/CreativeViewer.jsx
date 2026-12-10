@@ -1,8 +1,10 @@
 /* หน้าต่างครีเอทีฟตัวเดียว — แบบ B ที่อาร์ตเคาะ 25 ก.ย. ("ต้องแสดงข้อมูลละเอียด")
    ซ้าย: รูปทั้งชุด (หรือตัวอย่างจาก Meta ในกรอบเดียวกัน) · ลิงก์โพสต์ · ข้อความโฆษณา
-   ขวา: สถานะ · คำแนะนำ · ตัวเลข 3 กลุ่ม (การใช้เงิน · การเข้าถึง · ผลลัพธ์)
+   ขวา: สถานะ · คำแนะนำ · ตัวเลข 3 กลุ่ม (การใช้เงิน · การเข้าถึง · แชทและการซื้อ)
    ล่าง: อยู่ใน N แคมเปญ แยกตัวเลขรายแคมเปญ
-   ไม่มีอะไรเด้งซ้อน · ‹ › และลูกศรซ้าย/ขวา = ชิ้นก่อน/ถัดไป · Esc ปิด */
+   ไม่มีอะไรเด้งซ้อน · ‹ › และลูกศรซ้าย/ขวา = ชิ้นก่อน/ถัดไป · Esc ปิด
+   รื้อ 9 ธ.ค. 69 (อาร์ต "ทำดีๆหน่อย ไม่เอา ui slop"): ถอดกล่องซ้อนในหน้าต่างทั้งหมด → แบบเอกสารสเปก
+   (ชื่อกลุ่มคอลัมน์ซ้ายแคบ ตัวเลขขวา คั่นเส้นบาง) · ฝั่งรูปติดอยู่ตอนเลื่อน ไม่มีที่ว่างใต้รูป */
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ChevronLeft, ChevronRight, ExternalLink, Eye, Image as ImageIcon, X } from "lucide-react";
@@ -14,6 +16,7 @@ import { CreativeMedia } from "./CreativeMedia.jsx";
 import { MetaPreviewPane } from "./CreativePreview.jsx";
 import { actionLabel, actionTone, adStatusOf, campaignDeliveryOf } from "./creativeStatus.js";
 import { RULE_STATUS_TEXT } from "./creativeRules.js";
+import { METRIC_LABEL } from "../ads/glossary.js";
 import "./creativePreview.css";
 import "./creativeViewer.css";
 import { useDialogFocus } from "../ui/useDialogFocus.js";
@@ -84,7 +87,6 @@ export function CreativeViewer({ rows, index, onIndex, onClose, canPreview = fal
   const links = postLinksOf(row.asset);
   const per = row.perCampaign ?? [];
   const view = mediaView(row.asset);
-  const result = row.resultLabel && row.resultLabel !== "ผลลัพธ์" ? row.resultLabel : "ผลลัพธ์ Meta";
   const pctAds = row.revenue > 0 ? row.spend / row.revenue : null;
   const tone = actionTone(row);
   const longCopy = (copy.primaryText ?? "").split("\n").length > 5 || (copy.primaryText ?? "").length > 280;
@@ -125,11 +127,12 @@ export function CreativeViewer({ rows, index, onIndex, onClose, canPreview = fal
         </div>
 
         <div className="cv-right">
-          {/* ไม่รู้สถานะ = ไม่ขึ้นป้ายและไม่ขึ้นบรรทัดเทคนิค (สเปก 2026-09-26 · ที่มาอยู่ใน "สูตรและที่มา" ของหน้าคลัง) */}
+          {/* คำตัดสินก่อนสุด (รื้อ 9 ธ.ค. 69): ตอบ "ชิ้นนี้ทำไงต่อ" ก่อน แล้วค่อยสถานะ · ผลกฎ · ตัวเลข — ไม่มีกล่องซ้อนในหน้าต่าง */}
+          <p className={`cv-advice cv-advice--${tone}`}><i aria-hidden="true" /><b>{actionLabel(row)}</b>{row.why && <span>{row.why}</span>}</p>
+          {/* ไม่รู้สถานะ = ไม่ขึ้นป้ายและไม่ขึ้นบรรทัดเทคนิค (สเปก 2026-09-26) */}
           {status.key !== "unknown" && <div className="cv-state"><span className={`cv-pill cv-pill--${status.tone}`}><i aria-hidden="true" />โฆษณา{status.label}</span>
             {statusAt && <small>สถานะจาก Meta · {statusAt}</small>}</div>}
           {rule && <section className={`cv-rule cv-rule--${rule.status}`} role="group" aria-label="ผลกฎ"><b>{RULE_STATUS_TEXT[rule.status] ?? rule.status}</b>{rule.text && <span>{rule.text}</span>}</section>}
-          <p className={`cv-advice cv-advice--${tone}`}><b>{actionLabel(row)}</b>{row.why && <span> · {row.why}</span>}</p>
           <Group title="การใช้เงิน" items={[["ค่าแอด", fmtMoney(row.spend)], ["CPM", row.cpm == null ? "—" : fmtMoney(row.cpm)], ["CPC", row.cpc == null ? "—" : fmtMoney(row.cpc)]]} />
           {/* คลิกลิงก์ก่อน (สเปก 2026-09-26) · CTR ทั้งหมดยังอยู่เพราะเป็นฐานของกฎเริ่มล้าและกฎคัดครีเอทีฟ */}
           <Group title="การเข้าถึง" items={[
@@ -137,8 +140,9 @@ export function CreativeViewer({ rows, index, onIndex, onClose, canPreview = fal
             ["คลิกลิงก์", int(row.linkClicks)], ["CTR ลิงก์", pct(row.linkCtr)], ["CPC ลิงก์", row.linkCpc == null ? "—" : fmtMoney(row.linkCpc)],
             ["CTR ทั้งหมด", pct(row.ctr)], ["CTR ทั้งหมด ครึ่งแรก → หลัง", row.ctrEarly == null || row.ctrLate == null ? "—" : `${fmtPct(row.ctrEarly, 2)} → ${fmtPct(row.ctrLate, 2)}`],
           ]} />
-          <Group title="ผลลัพธ์" items={[
-            [result, int(row.leads)], [`ต้นทุนต่อ${result === "ผลลัพธ์ Meta" ? "ผลลัพธ์" : result}`, row.cpl == null ? "—" : fmtMoney(row.cpl)], ["การซื้อ (Meta)", int(row.purchases)],
+          {/* อาร์ต 9 ธ.ค. 69 "ผลลัพธ์คืออะไร" → "เอาเป็นต้นทุนต่อแชท": ผลลัพธ์ Meta ของธุรกิจทักแชท = เริ่มแชท · ชื่อเดียวกับหน้าแคมเปญ */}
+          <Group title="แชทและการซื้อ" items={[
+            [METRIC_LABEL.chats, int(row.leads)], [METRIC_LABEL.costPerChat, row.cpl == null ? "—" : fmtMoney(row.cpl)], ["การซื้อ (Meta)", int(row.purchases)],
             ["ต่อการซื้อ", row.cpa == null ? "—" : fmtMoney(row.cpa)], ["รายได้ที่ Meta เห็น", row.revenue == null ? "—" : fmtMoney(row.revenue)],
             ["ROAS (Meta) · %Ads (Meta)", `${times(row.roas)} · ${pct(pctAds)}`, row.roas != null && row.roas < 1 ? "bad" : undefined],
           ]} />
@@ -147,7 +151,7 @@ export function CreativeViewer({ rows, index, onIndex, onClose, canPreview = fal
         {per.length > 0 && <section className="cv-campaigns" aria-label={`อยู่ใน ${per.length} แคมเปญ`}>
           <h3>อยู่ใน {per.length} แคมเปญ</h3>
           <div className="cv-campaigns-scroll"><table>
-            <thead><tr><th>แคมเปญ</th><th>สถานะ</th><th className="num">ค่าแอด</th><th className="num">การแสดงผล</th><th className="num">CTR ลิงก์</th><th className="num">ผลลัพธ์</th><th className="num">ต่อผลลัพธ์</th><th className="num">ซื้อ (Meta)</th><th className="num">ROAS (Meta)</th></tr></thead>
+            <thead><tr><th>แคมเปญ</th><th>สถานะ</th><th className="num">ค่าแอด</th><th className="num">การแสดงผล</th><th className="num">CTR ลิงก์</th><th className="num">{METRIC_LABEL.chats}</th><th className="num">{METRIC_LABEL.costPerChat}</th><th className="num">ซื้อ (Meta)</th><th className="num">ROAS (Meta)</th></tr></thead>
             <tbody>{per.map((p) => <tr key={p.campaign} className={p.campaign === highlightCampaign ? "is-here" : undefined}>
               <th title={p.campaign}><Link to={`/mkt/campaigns?open=${encodeURIComponent(p.campaign)}`} onClick={onClose}>{p.campaign}</Link>
                 {p.adsets?.length > 0 && <small className="cv-adsets" title={`ชุดโฆษณา: ${p.adsets.join(" · ")}`}>{p.adsets.join(" · ")}</small>}</th>

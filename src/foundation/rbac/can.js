@@ -1,4 +1,4 @@
-/* RBAC — permission checks. The sidebar and (later) route guards call can()
+/* RBAC — permission checks. The nav menu and (later) route guards call can()
    to decide what a user may see. Phase 1 the user is a hardcoded CEO, but the
    check is real, so adding restricted roles in Phase 2 needs no shell changes.
 

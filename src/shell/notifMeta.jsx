@@ -44,7 +44,7 @@ export function NotifRow({ n, onOpen, compact = false }) {
         )}
         <span className="mt-1 block text-[11px] text-zinc-400">{timeAgo(n.created_at)}</span>
       </span>
-      {unread && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-emerald-400" />}
+      {unread && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-plan-400" />}
     </button>
   );
 }

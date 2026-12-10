@@ -35,13 +35,13 @@ export default function Login() {
         <input
           type="email" value={email} onChange={(e) => setEmail(e.target.value)} required
           autoComplete="username"
-          className="mb-3 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm outline-none focus:border-emerald-700"
+          className="mb-3 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm outline-none focus:border-plan-500"
         />
         <label className="mb-1 block text-xs text-zinc-400">รหัสผ่าน</label>
         <input
           type="password" value={password} onChange={(e) => setPassword(e.target.value)} required
           autoComplete="current-password"
-          className="mb-4 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm outline-none focus:border-emerald-700"
+          className="mb-4 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm outline-none focus:border-plan-500"
         />
 
         {error && (
@@ -52,7 +52,7 @@ export default function Login() {
 
         <button
           type="submit" disabled={busy}
-          className="w-full rounded-lg bg-emerald-600 py-2 text-sm font-medium text-white hover:bg-emerald-500 disabled:opacity-60"
+          className="w-full rounded-lg bg-plan-600 py-2 text-sm font-medium text-white hover:bg-plan-700 disabled:opacity-60"
         >
           {busy ? "กำลังเข้าสู่ระบบ…" : "เข้าสู่ระบบ"}
         </button>

@@ -28,6 +28,13 @@ describe("CreativeMedia — ภาพเดียว / ไม่มีภาพ"
     render(<CreativeMedia row={rowWith([])} />);
     expect(screen.getByText("ยังไม่มีภาพ")).toBeTruthy();
   });
+  /* รื้อ 9 ธ.ค. 69: ไม่มีภาพ = ไม่ขึ้นป้าย "ไม่มีภาพ" ซ้ำกับข้อความกลางกรอบ · รู้รูปแบบจากชื่อ (VDO/PIC/Album) ก็บอกรูปแบบ */
+  it("ไม่มีภาพ = ไม่มีป้ายซ้ำ · บอกรูปแบบเมื่อรู้จากชื่อ", () => {
+    const { container } = render(<CreativeMedia row={{ ...rowWith([]), creative: "VDO รีวิวลูกค้า" }} />);
+    expect(container.querySelector(".cl-media-badge")).toBeNull();
+    expect(container.querySelector(".cl-media-fallback").textContent).toContain("วิดีโอ");
+    expect(screen.getByText("ยังไม่มีภาพ")).toBeTruthy();
+  });
 });
 
 describe("CreativeMedia — ชุดภาพ", () => {

@@ -80,9 +80,11 @@ describe("CreativeViewer", () => {
     expect([...group("การเข้าถึง").querySelectorAll("dt")].map((n) => n.textContent))
       .toEqual(["การแสดงผล", "เข้าถึง (รวมรายวัน)", "ความถี่", "คลิกลิงก์", "CTR ลิงก์", "CPC ลิงก์", "CTR ทั้งหมด", "CTR ทั้งหมด ครึ่งแรก → หลัง"]);
     expect(group("การเข้าถึง").textContent).toMatch(/103,740.*64,037.*1\.20×.*1,276.*1\.23%.*฿0\.78.*3\.04%.*3\.21% → 2\.86%/);
-    expect(group("ผลลัพธ์").textContent).toMatch(/การสนทนาที่เริ่ม.*28.*฿256\.64.*7.*฿1,026\.57.*฿500\.20.*0\.50×/);
+    // อาร์ต 9 ธ.ค. 69 "ผลลัพธ์คืออะไร" → "เอาเป็นต้นทุนต่อแชท": ชื่อเดียวกับหน้าแคมเปญ
+    expect([...group("แชทและการซื้อ").querySelectorAll("dt")].slice(0, 2).map((n) => n.textContent)).toEqual(["แชท", "ต้นทุนต่อแชท"]);
+    expect(group("แชทและการซื้อ").textContent).toMatch(/แชท.*28.*฿256\.64.*7.*฿1,026\.57.*฿500\.20.*0\.50×/);
     const blank = render(<MemoryRouter><CreativeViewer rows={[row("z", { purchases: null, cpa: null, revenue: null })]} index={0} onIndex={() => {}} onClose={() => {}} /></MemoryRouter>);
-    expect(within(blank.container).getByRole("group", { name: "ผลลัพธ์" }).textContent).toContain("—");
+    expect(within(blank.container).getByRole("group", { name: "แชทและการซื้อ" }).textContent).toContain("—");
   });
   it("ไม่รู้สถานะ = ไม่โชว์เวลาที่อ่าน (เวลานั้นเป็นรอบรีเฟรชรูป ไม่ใช่สถานะ)", () => {
     render(<MemoryRouter><CreativeViewer rows={[row("x", { asset: asset(null) })]} index={0} onIndex={() => {}} onClose={() => {}} /></MemoryRouter>);
@@ -149,4 +151,15 @@ describe("CreativeViewer — focus", () => {
     expect(document.activeElement).toBe(opener);
     opener.remove();
   });
+});
+
+/* รื้อหน้าต่าง 9 ธ.ค. 69 (อาร์ต "ทำดีๆหน่อย ไม่เอา ui slop"): คำตัดสินขึ้นก่อนสุดของฝั่งขวา (ตอบว่า "ชิ้นนี้ทำไงต่อ" ก่อน)
+   แล้วค่อยสถานะเปิด/ปิด · ผลกฎ · ตัวเลข 3 กลุ่ม */
+it("ฝั่งขวาเรียง: คำตัดสิน → สถานะ → ตัวเลข", () => {
+  show();
+  const right = document.querySelector(".cv-right");
+  const order = [...right.children].map((el) => el.className.split(" ")[0]);
+  expect(order.indexOf("cv-advice")).toBe(0);
+  expect(order.indexOf("cv-state")).toBeGreaterThan(0);
+  expect(order.indexOf("cv-group")).toBeGreaterThan(order.indexOf("cv-state"));
 });

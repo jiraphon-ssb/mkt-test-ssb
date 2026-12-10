@@ -25,7 +25,9 @@ describe("SalePipeline โหมด gauge", () => {
     expect(screen.getByText(/124\.13%/)).toBeTruthy();
     expect(screen.getByText(/เหนือแผน/)).toBeTruthy();
     // เทียบเดือนก่อนต้องอยู่บนจอ (อาร์ตขอ 21 ก.ย. ค่ำ): มีข้อมูล = บอกทิศ · ไม่มี = บอกตรงๆ ไม่เดา
-    expect(screen.getByText(/▲ 22\.47% ดีขึ้น/)).toBeTruthy();          // Lead 109 จาก 89
+    // ประโยคเดียวกับกล่อง ROAS/%Ads (อาร์ต 9 ธ.ค. 69): บอกทิศเป็นคำ · สีอยู่ที่คำตัดสิน
+    expect(screen.getByText("ดีขึ้น").closest(".aw-metric-foot").textContent).toContain("สูงกว่าเดือนก่อน 22.47% · ดีขึ้น");   // Lead 109 จาก 89
+    expect(screen.getByText("ดีขึ้น").className).toContain("ads-good");
     expect(screen.getByText("เทียบเดือนก่อนไม่ได้")).toBeTruthy();       // คนทัก before = null
     expect(screen.queryByText(/เป้าเดือน/)).toBeNull();   // คำว่า "เป้าเดือน" ไม่ต้องมี — เลขเป้าอยู่หลัง / แล้ว
     expect(screen.queryByText(/ทำได้/)).toBeNull();
@@ -46,14 +48,44 @@ describe("SalePipeline โหมด gauge", () => {
     }
     expect(screen.getByText("คอขวด")).toBeTruthy();      // คอขวดต้องเห็นโดยไม่ต้องเปิดไอคอน
   });
+  /* รื้อ UI 9 ธ.ค. 69: อัตราผ่านจากขั้นก่อนขึ้นบนจอเป็นป้ายบนเส้นคั่น — อ่าน funnel ได้โดยไม่ต้องเปิดไอคอน i */
+  it("ป้ายอัตราผ่านจากขั้นก่อนอยู่บนขั้นที่ 2 เป็นต้นไป · ขั้นคอขวดมีป้ายเตือน", () => {
+    const { container } = show();
+    const stages = [...container.querySelectorAll(".ads-stage")];
+    expect(stages[0].querySelector(".ads-stage-conv")).toBeNull();
+    const conv = stages[1].querySelector(".ads-stage-conv");
+    expect(conv.textContent).toContain("8.43%");   // ทศนิยม 2 ตำแหน่งตามกติกาตัวเลขทั้งแอป
+    expect(conv.getAttribute("title")).toContain("จากขั้นก่อน");
+    expect(conv.className).toContain("is-leak");
+  });
+  /* อาร์ต 10 ธ.ค. 69 "สะเปะสะปะ": ขั้นแรกไม่มีป้าย หัว/ตัวเลขเลยลอยสูงกว่าขั้นอื่น → ทุกขั้นมีช่องป้าย (ขั้นแรกว่าง) */
+  it("ทุกขั้นมีช่องป้ายอัตราผ่าน (ขั้นแรกว่าง) — หัวและตัวเลขทุกขั้นอยู่ระดับเดียวกัน", () => {
+    const { container } = show();
+    const stages = [...container.querySelectorAll(".ads-stage")];
+    expect(stages.every((s) => s.firstElementChild.className === "ads-stage-flow")).toBe(true);
+    expect(stages[0].querySelector(".ads-stage-flow").childElementCount).toBe(0);
+  });
 });
 
 /* รีวิว UX 25 ก.ย. ข้อ 10: ขั้นที่ไม่มีข้อมูลเลยขึ้น "— / ยังไม่ตั้งเป้า / เทียบเดือนก่อนไม่ได้" ซ้ำทุกกล่อง
    ไม่มีค่า = พูดประโยคเดียวพอ ไม่ต้องไล่บอกว่าเทียบอะไรไม่ได้บ้าง */
 describe("ขั้นที่ยังไม่มีข้อมูล", () => {
   it("ค่าเป็น null = ขึ้น 'ยังไม่มีข้อมูล' บรรทัดเดียว ไม่มี 'ยังไม่ตั้งเป้า' หรือ 'เทียบเดือนก่อนไม่ได้'", () => {
-    render(<SalePipeline row gauge items={[{ key: "deposits", label: "ได้ออเดอร์", value: null, before: null, fmt: "int" }]} goals={{}} />);
+    render(<SalePipeline row gauge items={[{ key: "deposits", label: "มัดจำ", value: null, before: null, fmt: "int" }]} goals={{}} />);
     const foot = document.querySelector(".aw-metric-foot");
     expect(foot.textContent).toBe("ยังไม่มีข้อมูล");
+  });
+});
+
+/* โหมดช่วงที่เลือก (อาร์ต 9 ธ.ค. 69 "ทำไมไม่เอาแบบหน้าแรก") — การ์ดขั้นหน้าตาเดียวกับเดือนนี้ แต่ไม่มีเป้า: เทียบช่วงก่อนหน้า ไม่พูด "ยังไม่ตั้งเป้า" */
+describe("SalePipeline โหมด gauge ในช่วงที่เลือก", () => {
+  it("เทียบตาม vsLabel · ไม่ขึ้นยังไม่ตั้งเป้า · ไม่มีหน้าปัด", () => {
+    const { container } = render(<SalePipeline row gauge goals={null} vsLabel="ช่วงก่อนหน้า" worstKey="qualified" items={items} />);
+    const feet = [...container.querySelectorAll(".aw-metric-foot")].map((f) => f.textContent);
+    expect(feet[1]).toContain("สูงกว่าช่วงก่อนหน้า 22.47%");
+    expect(feet.join(" ")).not.toMatch(/ยังไม่ตั้งเป้า|เดือนก่อน/);
+    expect(feet[0]).toContain("เทียบช่วงก่อนหน้าไม่ได้");
+    expect(container.querySelectorAll(".pg")).toHaveLength(0);
+    expect(container.querySelectorAll(".ads-stage")).toHaveLength(2);
   });
 });

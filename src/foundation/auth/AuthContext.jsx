@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { supabase, isSupabaseConfigured } from "../data/supabaseClient.js";
 import { permsOf } from "../rbac/can.js";
 import { buildUser, isMissingTable } from "./buildUser.js";
+import { roleLabelOf } from "./roleLabels.js";
 import { queryUnlessMissing } from "./missingTables.js";
 
 
@@ -9,7 +10,7 @@ import { queryUnlessMissing } from "./missingTables.js";
    user's role rows (user_role · sale_user_role · mkt_profile via auth_user_id) and derive
    (logic อยู่ใน ./buildUser.js ซึ่งมีเทส):
      • roles[]        — {entity, role, approveLimit} for AP fine-grained checks
-     • permissions[]  — coarse nav perms for can() / the Sidebar
+     • permissions[]  — coarse nav perms for can() / the nav menu
    Finance/exec roles see the whole finance nav; a plain requester sees AP only. */
 
 const AuthCtx = createContext(null);
@@ -27,7 +28,7 @@ function demoUser(profile) {
     display_name: profile.display_name,
     initial: profile.display_name.slice(0, 2),
     role: profile.role,
-    roleLabel: profile.role,
+    roleLabel: roleLabelOf(profile.role),
     roles: [],
     saleRoles: [],
     /* perm ของโมดูล marketing + km.view (ทุกคนอ่านคลังความรู้ได้ ตาม vision) */

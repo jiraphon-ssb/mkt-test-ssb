@@ -19,49 +19,84 @@ const c = {
   campaigns: [], series: { pctAds: [], cpl: [] },
 };
 
+const camps = [
+  { name: "ยิงทัก บ้านเดี่ยว", spend: 90000, cpl: 85, roas: 1.4 },
+  { name: "รีมาร์เก็ต", spend: 60807.37, cpl: 120, roas: 0.9 },
+];
+
+/* รื้อ 9 ธ.ค. 69 (อาร์ต "ทำมาดีๆหน่อย รื้อได้เต็มที่ · ไม่เอาดูรายละเอียด · 6 ตัวชี้วัด · 4 แคมเปญ"):
+   เดิมหน้าปัดใหญ่ลอยครึ่งขวาที่ว่าง · facts คอลัมน์เดียวยาว · ตัวชี้วัด/แคมเปญซ่อนในส่วนพับ
+   ใหม่: แถบงบเต็มความกว้างภาษาเดียวกับการ์ดยอดหัวหน้า (ขีดน้ำเงิน = ควรใช้ถึง) · facts หลายคอลัมน์
+   · ตัวชี้วัด 6 ตัวกับแคมเปญเห็นเลยไม่ต้องกด */
 describe("การ์ดแพลตฟอร์มโหมดเดือน", () => {
-  it("สองคอลัมน์แบบ hero: เนื้อหาซ้าย · หน้าปัดใหญ่+ประโยคเงินขวา · facts ครบ · ตามแผน = ไม่มีป้าย", () => {
+  /* อาร์ต 9 ธ.ค. 69 "อยากได้ pace ครึ่งวงกลมแบบเดิม" — หน้าปัดกลับมา อยู่ขวาของตัวเลข+แถบ (ไม่ลอยกลางที่ว่างแบบเดิม) */
+  it("ตัวเลขใหญ่ = ใช้ไป / งบ · แถบงบมีขีดควรใช้ · หน้าปัดครึ่งวงกลมข้างตัวเลข · ตามแผน = ไม่มีป้าย", () => {
     const { container } = render(<ChannelCard c={c} />);
     expect(container.querySelector(".aw-metric-num").textContent).toBe("฿150,807.37 / ฿210,000.00");
-    // คอลัมน์ขวา = หน้าปัดใหญ่เดี่ยว · ประโยคเงินอยู่ใต้ facts ฝั่งซ้าย (เติมที่ว่าง การ์ดไม่สูงโปร่ง — อาร์ต 21 ก.ย. ค่ำ)
-    const side = container.querySelector(".aw-card-grid .aw-hero-side");
-    expect(side).toBeTruthy();
-    expect(container.querySelector(".pg--mini")).toBeNull();
-    expect(side.querySelector(".pg .pg-value").textContent).toBe("102.59%");
-    expect(side.querySelector(".aw-decide")).toBeNull();
-    const decide = container.querySelector(".aw-card-grid > div:first-child .aw-decide");
-    expect(decide.textContent).toContain("ใช้เร็วกว่าจังหวะ ฿3,807.37");
-    expect(decide.textContent).toContain("คาดเกินงบ ฿5,439.10");
-    // เร็วกว่าจังหวะ = คำเตือน ต้องไม่ย้อมเขียวตามสถานะรวม
-    expect(decide.querySelector("b").className).toContain("ads-over");
-    // 102.59% พูดครั้งเดียว (ในหน้าปัด) — ประโยค "จังหวะ x%" เดิมต้องหายไป
-    expect(container.textContent.match(/102\.59%/g)).toHaveLength(1);
-    const facts = container.querySelector(".aw-facts");
-    expect(facts.textContent).toContain("ควรใช้วันนี้");
-    expect(facts.textContent).toContain("฿147,000.00");
-    expect(facts.textContent).toContain("งบคงเหลือ");
-    expect(facts.textContent).toContain("฿59,192.63");
-    expect(facts.textContent).toContain("คาดใช้สิ้นเดือน");
-    expect(facts.textContent).toContain("฿215,439.10");
-    expect(facts.textContent).toContain("เหลือเวลา");
-    expect(facts.textContent).toContain("9 วัน");
-    expect(facts.textContent).toContain("%Ads");
-    expect(facts.textContent).toContain("112.71%");
-    expect(container.querySelector(".aw-flag")).toBeNull();               // ตามแผน = เงียบ
+    const gauge = container.querySelector(".ch-top .ch-gauge .pg");
+    expect(gauge).toBeTruthy();
+    expect(gauge.className).not.toContain("pg--mini");
+    expect(gauge.querySelector(".pg-value").textContent).toBe("102.59%");
+    const track = container.querySelector(".ch-track");
+    expect(track.getAttribute("aria-label")).toContain("ควรใช้ ฿147,000.00");
+    expect(track.querySelector(".ch-track-plan")).toBeTruthy();
+    expect(container.querySelector(".ch-track-lbl").textContent).toContain("ขีดน้ำเงิน = ควรใช้วันนี้");
+    expect(container.querySelector(".aw-flag")).toBeNull();
   });
+
+  it("ประโยคเงินบอกเร็ว/ช้ากว่าจังหวะ + คาดสิ้นเดือน · % อยู่ในหน้าปัดที่เดียว · เร็ว = สีเตือน", () => {
+    const { container } = render(<ChannelCard c={c} />);
+    const decide = container.querySelector(".aw-decide");
+    expect(decide.textContent).toContain("ใช้เร็วกว่าจังหวะ ฿3,807.37");
+    expect(decide.textContent).not.toContain("102.59%");     // % พูดในหน้าปัดที่เดียว
+    expect(decide.textContent).toContain("คาดเกินงบ ฿5,439.10");
+    expect(decide.querySelector("b").className).toContain("ads-over");
+    expect(container.textContent.match(/102\.59%/g)).toHaveLength(1);
+  });
+
+  it("facts ครบ: ควรใช้วันนี้ · งบคงเหลือ · คาดใช้สิ้นเดือน · เฉลี่ย/วัน · เหลือเวลา · %Ads (Meta)", () => {
+    const { container } = render(<ChannelCard c={c} />);
+    const facts = container.querySelector(".aw-facts").textContent;
+    for (const t of ["ควรใช้วันนี้", "฿147,000.00", "งบคงเหลือ", "฿59,192.63", "คาดใช้สิ้นเดือน", "฿215,439.10", "เฉลี่ย/วัน", "เหลือเวลา", "9 วัน", "%Ads", "112.71%"]) expect(facts).toContain(t);
+  });
+
+  it("ตัวชี้วัด 6 ตัวเห็นเลย ไม่มีปุ่มดูรายละเอียด", () => {
+    const { container } = render(<ChannelCard c={c} />);
+    expect(screen.queryByRole("button", { name: /ดูรายละเอียด|ซ่อนรายละเอียด/ })).toBeNull();
+    const m = [...container.querySelectorAll(".ch-metrics > div")].map((d) => [d.querySelector("dt").textContent, d.querySelector("dd").textContent]);
+    expect(m.map((x) => x[0])).toEqual(["ROAS (Meta)", "CPL", "CTR ทั้งหมด", "CPC", "CPM", "ความถี่"].map((l) => expect.stringContaining(l.split(" ")[0])));
+    expect(m.find((x) => x[0] === "CPL")[1]).toBe("฿96.55");
+    expect(m.find((x) => x[0] === "ความถี่")[1]).toBe("2.10×");
+  });
+
+  /* อาร์ต 9 ธ.ค. 69 "ลบออก" — รายการแคมเปญไม่อยู่ในการ์ด (ดูที่หน้าแคมเปญ) */
+  it("ไม่มีรายการแคมเปญในการ์ด แม้แพลตฟอร์มมีแคมเปญ", () => {
+    const { container } = render(<ChannelCard c={{ ...c, campaigns: camps }} />);
+    expect(container.querySelector(".ch-camps")).toBeNull();
+    expect(container.textContent).not.toContain("ยิงทัก บ้านเดี่ยว");
+  });
+
   it("เกินงบจริง = ป้ายต้องคุมงบ", () => {
     const over = { ...c, spend: 220000, pace: { ...pace, used: 220000 / 210000, vsPace: 73000, remaining: -10000 } };
     const { container } = render(<ChannelCard c={over} />);
     expect(container.querySelector(".aw-flag").textContent).toBe("ต้องคุมงบ");
   });
+
+  it("ยังไม่ตั้งงบ = บอกว่าเทียบจังหวะไม่ได้ ไม่มีแถบ ตัวชี้วัดยังขึ้น", () => {
+    const { container } = render(<ChannelCard c={{ ...c, budget: null, pace: { ...pace, used: null, expected: 0.7 } }} />);
+    expect(container.querySelector(".ch-track")).toBeNull();
+    expect(container.textContent).toContain("ยังไม่ตั้งงบช่องทางนี้");
+    expect(container.querySelectorAll(".ch-metrics > div")).toHaveLength(6);
+  });
 });
 
-/* บั๊ก 26 ก.ย.: เส้น CPL ในรายละเอียดอ้างตัวแปร st ที่ไม่มีอยู่ → กด "ดูรายละเอียด" แล้วหน้าพัง */
-describe("การ์ดแพลตฟอร์ม — กดดูรายละเอียด", () => {
-  it("กางรายละเอียดได้ ไม่พัง และเห็นเส้น CPL ในเดือน", () => {
-    render(<ChannelCard c={{ ...c, cplSeries: [90, 95, 96.55] }} />);
-    fireEvent.click(screen.getByRole("button", { name: /ดูรายละเอียด/ }));
-    expect(screen.getByText("CPL ในเดือน")).toBeTruthy();
+describe("การ์ดแพลตฟอร์มโหมดช่วงที่เลือก", () => {
+  it("ค่าแอดของช่วง + ตัวชี้วัด แบบเดียวกับโหมดเดือน · ไม่มีงบ/จังหวะ/แคมเปญ", () => {
+    const { container } = render(<ChannelCard c={{ ...c, campaigns: camps }} monthView={false} real />);
+    expect(container.querySelector(".aw-metric-num").textContent).toBe("฿150,807.37");
+    expect(container.querySelector(".ch-track")).toBeNull();
+    expect(container.querySelectorAll(".ch-metrics > div").length).toBeGreaterThanOrEqual(6);
+    expect(container.querySelector(".ch-camps")).toBeNull();
   });
 });
 

@@ -21,15 +21,15 @@ const salesRoas = (revenue, _purchases, spend) => (revenue > 0 ? roasOf(revenue,
 /** เลือกฐานยอดขายให้ทุก aggregate ใช้ฟิลด์เดียวกัน
     ยอดใหม่ต้องมีค่าจากต้นทางจริง; ถ้าไม่มีให้เป็น null แทนการเดาหรือใช้ยอดรวมแทน */
 export function revenueBasisCards(cards, basis = "total", { mockFallback = false } = {}) {
-  if (basis !== "new") return cards;
-  return cards.map((card) => ({
-    ...card,
-    metrics: card.metrics ? {
-      ...card.metrics,
-      revenue: card.metrics.new_revenue ??
-        ((mockFallback || card.id?.startsWith("ma_")) && card.metrics.revenue != null ? Math.round(card.metrics.revenue * 0.62) : null),
-    } : card.metrics,
-  }));
+  if (basis !== "new" && basis !== "old") return cards;
+  return cards.map((card) => {
+    const m = card.metrics;
+    if (!m) return card;
+    const fresh = m.new_revenue ?? ((mockFallback || card.id?.startsWith("ma_")) && m.revenue != null ? Math.round(m.revenue * 0.62) : null);
+    // ลูกค้าเก่า = รวม − ใหม่ (อาร์ต 9 ธ.ค. 69) · ไม่รู้ยอดใหม่ = ไม่รู้ยอดเก่า
+    const revenue = basis === "new" ? fresh : fresh == null || m.revenue == null ? null : Math.max(0, m.revenue - fresh);
+    return { ...card, metrics: { ...m, revenue } };
+  });
 }
 
 /** เปลี่ยนแปลงเป็น % เทียบช่วงก่อน — ฐาน 0 คืน null เพราะเทียบไม่ได้ */
@@ -469,7 +469,7 @@ export function adsFunnel(cards, range, prev = null) {
   const defs = [
     ["inquiries", "คนทัก", "เริ่มสนทนาจากโฆษณา"],
     ["qualified", "Lead", "ผ่านการคัดกรอง"],
-    ["deposits", "ได้ออเดอร์", "มีรายการชำระแล้ว"],
+    ["deposits", "มัดจำ", "มีรายการชำระแล้ว"],
     ["closed", "ยืนยันออเดอร์", "ยืนยันและชำระมัดจำแล้ว"],
   ];
   const stages = defs.map(([key, label, hint], i) => ({

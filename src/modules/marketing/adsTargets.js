@@ -16,7 +16,7 @@ export const TARGET_METRICS = [
   { key: "inquiries", label: "คนทัก", kind: "count", better: "higher", setting: "inquiries" },
   { key: "qualified", label: "Lead", kind: "count", better: "higher", setting: "qualified" },
   // ชื่อเดียวกับ funnel ข้อมูลจริง แท็บกราฟ และหน้าตั้งเป้า (รีวิว UX 25 ก.ย.: เดิม "มัดจำ / ออเดอร์ปิดแล้ว" ชื่อไม่ตรงกัน)
-  { key: "deposits", label: "ได้ออเดอร์", kind: "count", better: "higher", setting: "deposits" },
+  { key: "deposits", label: "มัดจำ", kind: "count", better: "higher", setting: "deposits" },
   { key: "closed", label: "ยืนยันออเดอร์", kind: "count", better: "higher", setting: "closed" },
 ];
 const METRIC_BY_KEY = Object.fromEntries(TARGET_METRICS.map((m) => [m.key, m]));
@@ -71,7 +71,7 @@ export function targetProgress(metric, value, target, period = { mode: "month", 
     /* จังหวะ = ทำได้ ÷ ที่ควรได้ถึงวันนี้ — เกณฑ์และคำเดียวกับ Pace Engine ทั้งหน้า (รื้อ 21 ก.ย. 69)
        เดิมบล็อกนี้ตัดสินเอง คำจึงไม่ตรงกับการ์ดยอดขายและตารางแบรนด์ที่อ่านจาก paceOf */
     const pace = thresholdOf(value, expected);
-    return { state: "set", tone: paceTone(pace.state), text: paceLabel(pace.state), pace: pace.value, paceState: pace.state, kind: "higher",
+    return { state: "set", tone: paceTone(pace.state), text: paceLabel(pace.state, "higher", pace.value), pace: pace.value, paceState: pace.state, kind: "higher",
       target: goal, monthTarget, expected, pct: value / goal, gap: value - goal };
   }
   if (value == null) return { state: "nodata", tone: "zinc", text: "ยังไม่มีข้อมูล", target };

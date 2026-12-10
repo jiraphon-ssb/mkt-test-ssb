@@ -1,7 +1,6 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense } from "react";
 import { Routes, Route, Navigate, useLocation } from "react-router-dom";
-import Sidebar from "./Sidebar.jsx";
-import Topbar from "./Topbar.jsx";
+import NavIsland from "./NavIsland.jsx";
 import Login from "./Login.jsx";
 import ErrorBoundary from "./ErrorBoundary.jsx";
 import ModuleScaffold from "./ModuleScaffold.jsx";
@@ -17,9 +16,8 @@ import { DialogHost } from "../foundation/design/index.js";
 const MarketingModule = lazy(() => import("../modules/marketing/MarketingModule.jsx"));
 const NotificationsPage = lazy(() => import("./NotificationsPage.jsx"));
 
-/* AppShell — the single outer frame every module renders inside.
-   Gates on Supabase auth: no session → Login. Layout (sidebar + topbar) + the
-   router; nav + routes are filtered by the user's permissions via can(). */
+/* AppShell — กรอบนอกของแอป "จังหวะ" · ยังไม่ล็อกอิน = หน้า Login
+   ไม่มี sidebar/topbar แล้ว (9 ธ.ค. 69): เนื้อหาเต็มจอ + ปุ่มลอยมุมขวาล่าง (NavIsland) ไปทุกหน้า */
 
 // Elements that don't depend on the signed-in user (user-bound ones — vendor /
 // cost master / ผังบัญชี — are built inside the component where `user` is known).
@@ -31,9 +29,15 @@ const MODULE_ELEMENTS = {
   mkt_billing: <MarketingModule view="billing" />,
 };
 
+function NoAccess() {
+  return <div className="mx-auto max-w-md px-6 py-20 text-center">
+    <h1 className="font-display text-xl font-semibold text-zinc-100">บัญชีนี้ยังไม่มีสิทธิ์ดูหน้าไหน</h1>
+    <p className="mt-2 text-sm leading-relaxed text-zinc-400">ขอให้หัวหน้าทีมการตลาดเพิ่มสิทธิ์ให้ แล้วออกจากระบบและเข้าใหม่อีกครั้ง</p>
+  </div>;
+}
+
 export default function AppShell() {
   const { user, loading, signOut } = useAuth();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
   const { pathname } = useLocation();
 
   /* เดโมนี้ไม่บังคับ Supabase — AuthContext จะแจกผู้ใช้เดโมให้เมื่อยังไม่ได้ตั้ง .env
@@ -43,35 +47,31 @@ export default function AppShell() {
   }
   if (!user) return <Login />;
 
-  // Routes the user may see; land on cashflow if allowed, else their first nav.
+  // หน้าที่ผู้ใช้เห็นได้ · หน้าแรก = ภาพรวมโฆษณา
   const allowed = ALL_NAV.filter((n) => can(user, n.perm));
   const defaultRoute = allowed.some((n) => n.path === DEFAULT_ROUTE)
     ? DEFAULT_ROUTE
-    : allowed[0]?.path ?? "/ap";
+    : allowed[0]?.path ?? null;   // ไม่มีสิทธิ์หน้าไหนเลย → หน้าบอกสิทธิ์ (เดิม "/ap" ที่ไม่มีแล้ว ทำให้ "*" เด้งวนไม่จบ)
+  const home = defaultRoute ? <Navigate to={defaultRoute} replace /> : <NoAccess />;
 
   const elements = MODULE_ELEMENTS;
 
   return (
     <div className="flex min-h-screen w-full bg-zinc-950 text-zinc-100 font-sans antialiased">
       <DialogHost />
-      <Sidebar
-        user={user}
-        onSignOut={signOut}
-        open={sidebarOpen}
-        onClose={() => setSidebarOpen(false)}
-      />
+      <NavIsland user={user} onSignOut={signOut} />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <Topbar onMenu={() => setSidebarOpen(true)} />
-
-        <main className={`min-w-0 flex-1 ${pathname.startsWith("/mkt/") ? "p-0" : "px-5 py-5"}`}>
+        {/* ท้ายหน้าต้องพ้นปุ่มเมนูกลม: ปุ่มกินขอบล่าง 84px (สูง 60 + ห่างขอบ 24) → เว้นรวม 96px (padding หน้า 32 + pb-16)
+            เดิม pb-8 (รวม 64) ปุ่มทับปุ่ม "หน้าถัดไป" ของแถบแบ่งหน้าที่ชิดขวาล่าง (9 ธ.ค. 69) · เดิมกว่านั้นเว้น 0 ทับป้ายแกนกราฟ */}
+        <main className={`min-w-0 flex-1 pb-16 ${pathname.startsWith("/mkt/") ? "" : "px-5 pt-5"}`}>
           {/* กันจอขาว: โมดูลพัง/โหลด chunk ไม่ได้ → พังแค่พื้นที่เนื้อหา, key=pathname
               ให้ลองใหม่เมื่อเปลี่ยนหน้า */}
           <ErrorBoundary key={pathname}>
             <Suspense fallback={<div className="py-20 text-center text-sm text-zinc-400">กำลังโหลด…</div>}>
               <Routes>
-                <Route path="/" element={<Navigate to={defaultRoute} replace />} />
-                {/* shell-level page — เข้าจากกระดิ่ง ไม่อยู่ใน sidebar nav */}
+                <Route path="/" element={home} />
+                {/* shell-level page — เข้าจากกระดิ่ง ไม่อยู่ในเมนู */}
                 <Route path="/notifications" element={<NotificationsPage />} />
                 {allowed.map((n) => (
                   <Route
@@ -80,7 +80,7 @@ export default function AppShell() {
                     element={elements[n.id] ?? <ModuleScaffold nav={n} />}
                   />
                 ))}
-                <Route path="*" element={<Navigate to={defaultRoute} replace />} />
+                <Route path="*" element={home} />
               </Routes>
             </Suspense>
           </ErrorBoundary>

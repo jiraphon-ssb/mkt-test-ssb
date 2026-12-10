@@ -107,7 +107,13 @@ const LABEL = {
   rate_higher: { ontrack: "ถึงเป้า", warn: "ใกล้เป้า", bad: "ต่ำกว่าเป้า", unknown: "ยังตัดสินใจไม่ได้" },
   rate_lower: { ontrack: "อยู่ในเพดาน", warn: "เกินเพดานเล็กน้อย", bad: "เกินเพดาน", unknown: "ยังตัดสินใจไม่ได้" },
 };
-export const paceLabel = (state, direction = "higher") => (LABEL[direction] ?? LABEL.higher)[state] ?? LABEL.higher.unknown;
+/* ยอดถึงแผนแล้วแต่ไม่เกิน 5% = "ตามแผน" (100.02% ห่าง ฿63 เรียกเหนือแผนไม่ได้ — อาร์ตเคาะ 9 ธ.ค. 69)
+   เปลี่ยนแค่คำ สถานะ/สียังเป็น ontrack · ไม่ส่ง value มา = "ตามแผน" */
+const AHEAD = 1.05;
+export const paceLabel = (state, direction = "higher", value = null) => {
+  if (direction === "higher" && state === "ontrack") return value != null && value >= AHEAD ? "เหนือแผน" : "ตามแผน";
+  return (LABEL[direction] ?? LABEL.higher)[state] ?? LABEL.higher.unknown;
+};
 
 const TONE = { ontrack: "emerald", under: "zinc", warn: "amber", bad: "rose", unknown: "zinc" };
 export const paceTone = (state) => TONE[state] ?? "zinc";
@@ -145,6 +151,15 @@ export const paceReason = (reason) => REASON[reason] ?? null;
 
 /** ตำแหน่งบนหน้าปัด 0–200% — เกินสเกลตรึงปลาย แต่ผู้เรียกยังได้รู้ว่าทะลุ (ไว้โชว์ ») */
 export const GAUGE_MAX = 2;
+/** โซนเกณฑ์บนหน้าปัด (รื้อ UI 9 ธ.ค. 69) — [จาก, ถึง, โทน] เป็นอัตราส่วน 0–GAUGE_MAX
+    ค่าขอบต้องเป็นค่าเดียวกับที่ใช้ตัดสินจริง (stateOf · spendState · thresholdOf) ไม่งั้นหน้าปัดกับคำสถานะจะขัดกัน
+    โทน: ok = ดี · warn = ใกล้/ระวัง · bad = แย่ · none = ไม่ใช่ความผิด ไม่ย้อมสี (งบใช้ช้า) */
+export function gaugeZones(kind = "higher") {
+  if (kind === "spend") return [[0, SPEND_UNDER, "none"], [SPEND_UNDER, SPEND_WARN, "ok"], [SPEND_WARN, GAUGE_MAX, "warn"]];
+  if (kind === "rate_lower") return [[0, 1, "ok"], [1, 1.1, "warn"], [1.1, GAUGE_MAX, "bad"]];
+  return [[0, 0.85, "bad"], [0.85, 1, "warn"], [1, GAUGE_MAX, "ok"]];
+}
+
 export function gaugeFraction(value) {
   const n = finite(value);
   if (n === null) return { fraction: null, over: false };

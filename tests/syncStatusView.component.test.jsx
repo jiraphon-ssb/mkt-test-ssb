@@ -81,9 +81,25 @@ describe("SyncStatusView — โหลดเสร็จ", () => {
     expect(within(issues).getByText("token Meta ไม่รู้วันหมดอายุ")).toBeTruthy();
     expect(screen.getByText("ยอดขาย JUNTAKARN").closest('[role="row"]').textContent).toContain("รอเชื่อมแหล่งข้อมูล");
 
+    // แท็บบอกว่าเรื่องที่ควรดูอยู่แท็บไหน (token → สิทธิ์และคีย์) · แท็บที่ไม่มีเรื่องไม่มีป้าย
+    const access = screen.getByRole("tab", { name: /สิทธิ์และคีย์/ });
+    expect(access.querySelector(".sy-tab-badge.warn")?.textContent).toBe("1");
+    expect(access.getAttribute("aria-label") ?? access.textContent).toMatch(/ควรดู 1 เรื่อง/);
+    expect(screen.getByRole("tab", { name: "ประวัติ" }).querySelector(".sy-tab-badge")).toBeNull();
+
     fireEvent.click(screen.getByRole("tab", { name: "ประวัติ" }));
     expect(screen.getByRole("tab", { name: "ประวัติ" }).getAttribute("aria-selected")).toBe("true");
     expect(screen.getByText("ดึงยอดขาย")).toBeTruthy();
+  });
+
+  it("แถวค่าแอดจากไฟล์ = เลื่อนไปการ์ดนำเข้า (ไม่ใช่สลับแท็บที่ไม่มีอยู่)", async () => {
+    const scrolled = [];
+    Element.prototype.scrollIntoView = function () { scrolled.push(this); };
+    show();
+    await settle("connections", [{ id: "g1", provider: "google", brand_id: "b_td", external_account_id: "123", status: "connected", config: { source: "file" } }]);
+    await settle("importBatches", []);
+    fireEvent.click(screen.getByRole("button", { name: "ดูรายละเอียด ค่าแอดที่นำเข้าจากไฟล์" }));
+    expect(scrolled.some((el) => el.getAttribute("aria-labelledby") === "sy-import-title")).toBe(true);
   });
 
   it("โหลดส่วนไหนไม่สำเร็จ = บอกที่แถวนั้น ไม่ทำเหมือนไม่มีข้อมูล", async () => {
@@ -176,9 +192,9 @@ describe("SyncStatusView — เป้าที่ตั้งเองชนะ
     await openSales();
     // ตารางเป้าอยู่ในบล็อก sy-goal-block — แถวชื่อแบรนด์มีทั้งในตารางเป้าและตารางความครบ
     const row = within(document.querySelector(".sy-goal-block")).getByRole("row", { name: /TEAMDEE/ });
-    expect(within(row).getByText("฿250,000.00")).toBeTruthy();      // ค่าที่แก้
-    expect(within(row).queryByText("฿210,000.00")).toBeNull();      // ค่าจากระบบขายไม่ถูกใช้
-    expect(within(row).getByText("฿3,500,000.00")).toBeTruthy();    // ช่องที่ไม่ได้แก้ยังมาจากระบบขาย
+    expect(within(row).getByText("฿250,000")).toBeTruthy();      // ค่าที่แก้
+    expect(within(row).queryByText("฿210,000")).toBeNull();      // ค่าจากระบบขายไม่ถูกใช้
+    expect(within(row).getByText("฿3,500,000")).toBeTruthy();    // ช่องที่ไม่ได้แก้ยังมาจากระบบขาย
     expect(within(row).getByText(/ตั้งค่าเอง 1 ช่อง/)).toBeTruthy();
     expect(within(row).getByText(/หน้าเป้าหมาย v2/)).toBeTruthy();   // ช่องที่เหลือยังมาจากระบบขาย
   });
@@ -191,7 +207,7 @@ describe("SyncStatusView — เป้าที่ตั้งเองชนะ
     await openSales();
     const row = within(document.querySelector(".sy-goal-block")).getByRole("row", { name: /JUNTAKARN/ });
     expect(within(row).getByText("ระบบ TMK")).toBeTruthy();
-    expect(within(row).getByText("฿900,000.00")).toBeTruthy();
+    expect(within(row).getByText("฿900,000")).toBeTruthy();
   });
 });
 
@@ -375,5 +391,49 @@ describe("SyncStatusView — ดึงข้อมูลทั้งหมด = 
     const after = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(after);
     expect(after.defaultPrevented).toBe(false);
+  });
+});
+
+/* รื้อ 9 ธ.ค. 69 (อาร์ต "ระบบนี้ต่อเลย รื้อมาได้ทั้งหมด"): คำตัดสินคือคำตอบของหน้า
+   → ไม่มีคำโปรยใต้หัวที่ถามซ้ำ ("ข้อมูลแต่ละแหล่งมาครบ สด และเชื่อถือได้ไหม") · สถานะในแถวเป็นจุด+คำ */
+describe("SyncStatusView — หัวหน้า (รื้อ 9 ธ.ค.)", () => {
+  it("ไม่มีคำโปรยซ้ำใต้หัว · คำตัดสินยังเป็น status", () => {
+    show();
+    expect(screen.queryByText("ข้อมูลแต่ละแหล่งมาครบ สด และเชื่อถือได้ไหม")).toBeNull();
+    expect(screen.getAllByRole("status").length).toBeGreaterThan(0);
+  });
+  /* อาร์ต 9 ธ.ค. 69 "เหมือนหน้าอื่นยัง" — หัวชุดเดียวกับคลัง Creative / แคมเปญ (aw-toolbar--bare · aw-header · aw-controls) */
+  it("หัวหน้าโครงเดียวกับหน้าอื่น: ชื่อซ้าย ปุ่มอยู่ใน aw-controls", () => {
+    const { container } = show();
+    expect(container.querySelector(".aw-toolbar.aw-toolbar--bare .aw-header h1")?.textContent).toBe("สถานะ Sync");
+    expect(container.querySelector(".aw-header .aw-controls").textContent).toContain("ดึงข้อมูลทั้งหมด");
+  });
+});
+
+/* ตารางแหล่งข้อมูล (รื้อ 9 ธ.ค. 69 อาร์ต "อันนี้ต่อเลย") — จัดเป็น 2 กลุ่มตามเส้นทางข้อมูล · หัวกลุ่มสรุปสถานะ
+   ปกติ = เงียบ (ไม่ต้องอ่านทุกแถว) · ผิดปกติ = เด่น · กดทั้งแถวเปิดรายละเอียดได้ ไม่ต้องเล็งปุ่มเล็ก */
+describe("SyncStatusView — ตารางแหล่งข้อมูลแบ่งกลุ่ม", () => {
+  const show = () => render(<MemoryRouter initialEntries={["/mkt/ads/sync"]}><SyncStatusView /></MemoryRouter>);
+  it("แบ่งกลุ่มค่าโฆษณา / ยอดขาย · แต่ละแหล่งอยู่กลุ่มของตัวเอง", () => {
+    show();
+    const ads = screen.getByRole("rowgroup", { name: "ค่าโฆษณา" });
+    const sales = screen.getByRole("rowgroup", { name: "ยอดขาย" });
+    expect(within(ads).getByText("ค่าแอด Meta")).toBeTruthy();
+    expect(within(ads).getByText("Creative Meta")).toBeTruthy();
+    expect(within(ads).getByText("ยอดค้างบัญชีแอด")).toBeTruthy();
+    expect(within(sales).getByText("ยอดขาย TD · JD · TA")).toBeTruthy();
+    expect(within(ads).queryByText("ยอดขาย TD · JD · TA")).toBeNull();
+  });
+  it("หัวกลุ่มบอกจำนวนแหล่ง + สรุปสถานะ (ยังโหลด = กำลังตรวจ)", async () => {
+    show();
+    expect(screen.getByRole("rowgroup", { name: "ยอดขาย" }).querySelector(".sy-src-group-sum").textContent).toMatch(/กำลังตรวจ/);
+    await settle("pipes", [{ id: "s1", pipeline: "sales", status: "success", trigger_kind: "cron", started_at: "2026-09-17T02:07:00Z" }]);
+    await settle("facts", [{ brand_id: "b_td", fact_date: "2026-09-01", inquiry_filled: true }]);
+    const head = screen.getByRole("rowgroup", { name: "ยอดขาย" }).querySelector(".sy-src-group-head").textContent;
+    expect(head).toMatch(/\d+ แหล่ง/);
+  });
+  it("ปุ่มรายละเอียดยังมีชื่อบอกแหล่ง (กดทั้งแถวได้ด้วย CSS)", () => {
+    show();
+    expect(screen.getByRole("button", { name: "ดูรายละเอียด ค่าแอด Meta" })).toBeTruthy();
   });
 });

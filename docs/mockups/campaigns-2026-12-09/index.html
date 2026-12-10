@@ -1,0 +1,711 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>จังหวะ — mockup หน้าแคมเปญ (9 ธ.ค. 2569)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* ─── tokens ─────────────────────────────────────────────────────────────
+   สีน้ำเงิน = "แผน / ที่ควรเป็น" เท่านั้น (เส้นเป้า ขีดวันนี้ เมนูที่เลือก)
+   เขียว/เหลือง/แดง = คำตัดสินจังหวะ มาพร้อมไอคอน + คำเสมอ ไม่ใช้สีอย่างเดียว
+   ค่าจริง = สีตัวหนังสือสว่าง ไม่ย้อมสี */
+:root {
+  --bg: #141924;
+  --side: #0F131B;
+  --panel: #1A1F2B;
+  --raised: #222838;
+  --line: #2C3344;
+  --line-soft: #232A38;
+  --track: #2A3142;
+
+  --ink: #E9EDF5;
+  --ink-2: #AAB2C3;
+  --ink-3: #8A93A6;
+
+  --plan: #5B93F5;        /* เส้น/ขีด */
+  --plan-ink: #9CC0FF;    /* ตัวหนังสือ */
+  --plan-tint: rgba(91,147,245,.14);
+
+  --good: #1FB59A;  --good-ink: #5FD9BE;
+  --near: #C98D1F;  --near-ink: #E8B65A;
+  --bad:  #E8596B;  --bad-ink:  #FF8E9A;
+
+  --actual: #DCE3EF;      /* เส้นยอดจริงในกราฟ */
+  --bar: #8C98B0;
+
+  --f-display: "Bai Jamjuree", "IBM Plex Sans Thai", system-ui, sans-serif;
+  --f-body: "IBM Plex Sans Thai", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+html { color-scheme: dark; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 400 14px/1.55 var(--f-body);
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: "tnum" 1;
+}
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--plan-ink); outline-offset: 2px; border-radius: 6px; }
+.num { font-family: var(--f-display); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+
+/* ─── layout ─────────────────────────────────────────────────────────── */
+.app { display: grid; grid-template-columns: 252px minmax(0, 1fr); min-height: 100vh; }
+
+/* ─── sidebar ────────────────────────────────────────────────────────── */
+.side {
+  background: var(--side); border-right: 1px solid var(--line-soft);
+  display: flex; flex-direction: column; padding: 20px 14px 16px;
+  position: sticky; top: 0; height: 100vh; overflow-y: auto;
+}
+.mark { display: flex; align-items: center; gap: 10px; padding: 0 8px 22px; }
+.mark svg { flex: none; }
+.mark b { font: 700 22px/1 var(--f-display); letter-spacing: -.01em; }
+.mark small { display: block; color: var(--ink-3); font-size: 12px; margin-top: 3px; }
+
+.nav-group { margin-bottom: 18px; }
+.nav-title { color: var(--ink-3); font-size: 12px; padding: 0 10px 6px; }
+.nav a {
+  display: flex; align-items: center; gap: 11px;
+  padding: 8px 10px; border-radius: 8px; color: var(--ink-2);
+  text-decoration: none; font-weight: 500;
+}
+.nav a svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.nav a:hover { background: var(--panel); color: var(--ink); }
+.nav a[aria-current="page"] { background: var(--plan-tint); color: var(--ink); box-shadow: inset 2px 0 0 var(--plan); }
+.nav a[aria-current="page"] svg { stroke: var(--plan-ink); }
+
+.brands button {
+  width: 100%; display: grid; grid-template-columns: 22px 1fr auto; align-items: center; gap: 10px;
+  padding: 7px 10px; border: 0; background: none; border-radius: 8px; cursor: pointer; text-align: left;
+  color: var(--ink-2);
+}
+.brands button:hover { background: var(--panel); color: var(--ink); }
+.brands button[aria-pressed="true"] { background: var(--raised); color: var(--ink); }
+.brands img, .brands .all { width: 22px; height: 22px; border-radius: 6px; object-fit: cover; }
+.brands .all { display: grid; place-items: center; background: var(--raised); border: 1px solid var(--line); }
+.brands .all svg { width: 12px; height: 12px; }
+.chip-pace { font-size: 12px; font-weight: 600; font-family: var(--f-display); display: inline-flex; gap: 3px; align-items: center; }
+
+.nav-group { margin-bottom: 16px; }
+.nav a em { margin-left: auto; white-space: nowrap; flex: none; font-style: normal; font-size: 11px; color: var(--ink-3); border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; line-height: 18px; }
+.nav a[aria-disabled="true"] { color: #6F788B; cursor: default; }
+.nav a[aria-disabled="true"]:hover { background: none; color: #6F788B; }
+.nav a[aria-disabled="true"] svg { opacity: .7; }
+.scope { position: relative; margin: 0 0 20px; }
+.scope-btn { width: 100%; display: grid; grid-template-columns: 26px 1fr 16px; align-items: center; gap: 10px; padding: 8px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; cursor: pointer; text-align: left; }
+.scope-btn:hover { border-color: #3A4357; }
+.scope-btn .all { width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center; background: var(--raised); }
+.scope-btn img { width: 26px; height: 26px; border-radius: 7px; object-fit: cover; }
+.scope-btn .all svg { width: 13px; height: 13px; }
+.scope-name { font-weight: 500; line-height: 1.25; }
+.scope-name small { display: block; color: var(--ink-3); font-size: 12px; font-weight: 400; }
+.scope-btn .chev { width: 16px; height: 16px; stroke: var(--ink-3); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.scope-pop { position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 5; background: #1D2330; border: 1px solid var(--line); border-radius: 10px; padding: 6px; box-shadow: 0 12px 32px rgba(0,0,0,.45); }
+.pop-title { color: var(--ink-3); font-size: 12px; padding: 4px 10px 6px; }
+.scope-pop button[aria-selected="true"] { background: var(--raised); color: var(--ink); }
+.icon-btn { margin-left: auto; width: 32px; height: 32px; display: grid; place-items: center; border: 0; background: none; border-radius: 8px; color: var(--ink-3); cursor: pointer; }
+.icon-btn:hover { background: var(--panel); color: var(--ink); }
+.icon-btn svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 1.75; stroke-linecap: round; }
+.side-foot { margin-top: auto; border-top: 1px solid var(--line-soft); padding: 14px 8px 0; display: grid; gap: 12px; }
+.fresh { display: flex; gap: 8px; align-items: flex-start; color: var(--ink-3); font-size: 12px; line-height: 1.5; }
+.fresh i { width: 7px; height: 7px; border-radius: 50%; background: var(--good); margin-top: 5px; flex: none; }
+.me { display: flex; align-items: center; gap: 10px; }
+.me .av { width: 30px; height: 30px; border-radius: 8px; background: var(--raised); display: grid; place-items: center; font: 600 13px var(--f-display); color: var(--ink-2); }
+.me b { font-weight: 500; display: block; font-size: 13px; }
+.me span { color: var(--ink-3); font-size: 12px; }
+
+/* ─── หน้าแคมเปญ รอบ 2 ────────────────────────────────────────────────
+   คำน้อย ตัวเลขพูดแทน · แถวละบรรทัดเดียว ตัวเลขชิดขวาตรงหลัก
+   คำอธิบายย้ายไปอยู่ในแผงรายละเอียดทั้งหมด */
+main { padding: 28px 36px 56px; max-width: 1440px; }
+.head { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; flex-wrap: wrap; margin-bottom: 20px; }
+.head h1 { font: 600 28px/1.2 var(--f-display); margin: 0; letter-spacing: -.01em; }
+.head p { margin: 4px 0 0; color: var(--ink-3); font-size: 13px; }
+.controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.ctl { height: 36px; display: inline-flex; align-items: center; gap: 8px; padding: 0 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; color: var(--ink-2); white-space: nowrap; }
+.ctl:hover { color: var(--ink); border-color: #3A4357; }
+.ctl b { color: var(--ink); font-weight: 500; }
+.ctl svg, .search svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.search { position: relative; display: flex; align-items: center; }
+.search svg { position: absolute; left: 11px; color: var(--ink-3); pointer-events: none; }
+.search input { height: 36px; width: 200px; padding: 0 12px 0 32px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; color: var(--ink); font: inherit; }
+.search input::placeholder { color: var(--ink-3); }
+.search input:focus { outline: none; border-color: var(--plan); box-shadow: 0 0 0 3px var(--plan-tint); }
+.seg { display: inline-flex; background: var(--bg); border: 1px solid var(--line-soft); border-radius: 9px; padding: 3px; }
+.seg button { border: 0; background: none; height: 28px; padding: 0 12px; border-radius: 6px; cursor: pointer; color: var(--ink-3); white-space: nowrap; }
+.seg button:hover { color: var(--ink); }
+.seg button[aria-pressed="true"] { background: var(--raised); color: var(--ink); font-weight: 500; }
+.panel { background: var(--panel); border: 1px solid var(--line-soft); border-radius: 14px; }
+section + section { margin-top: 16px; }
+.num, .v { font-family: var(--f-display); font-variant-numeric: tabular-nums; }
+
+/* ─── แถบเงิน: จุดเด่นเดียวของหน้า ── */
+.money { padding: 22px 24px 22px; }
+.money-top { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; flex-wrap: wrap; }
+.money h2 { font: 600 16px/1.3 var(--f-display); margin: 0; }
+.totals { display: flex; gap: 36px; margin: 0; }
+.totals dt { color: var(--ink-3); font-size: 12px; }
+.totals dd { margin: 2px 0 0; font: 600 22px/1.2 var(--f-display); white-space: nowrap; }
+.totals dd small { font: 500 13px var(--f-display); color: var(--ink-3); margin-left: 6px; }
+.split { display: flex; gap: 2px; height: 14px; margin-top: 18px; }
+.split button { position: relative; min-width: 4px; border: 0; padding: 0; cursor: pointer; transition: opacity .15s; }
+.split button:first-child { border-radius: 4px 0 0 4px; } .split button:last-child { border-radius: 0 4px 4px 0; }
+.split button::after { content: ""; position: absolute; inset: -10px 0; }      /* hit area สูงกว่าแท่ง */
+.split.has-pick button[aria-pressed="false"] { opacity: .25; }
+.keys { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.keys button { display: grid; grid-template-columns: 10px auto; gap: 0 8px; align-items: center; text-align: left; padding: 7px 12px 8px 10px; border: 1px solid transparent; background: none; border-radius: 9px; cursor: pointer; color: var(--ink-2); }
+.keys button:hover { background: var(--raised); color: var(--ink); }
+.keys button[aria-pressed="true"] { background: var(--raised); border-color: var(--line); color: var(--ink); }
+.keys i { width: 10px; height: 10px; border-radius: 3px; }
+.keys b { font-weight: 500; font-size: 13px; }
+.keys b em { font-style: normal; color: var(--ink-3); margin-left: 4px; font-family: var(--f-display); }
+.keys span { grid-column: 2; font: 600 15px var(--f-display); color: var(--ink); }
+/* สีกลุ่ม: แดง/เหลือง/เขียว = คำตัดสิน (มีคำกำกับเสมอ) · งบติดขัด = เหลืองเข้ม แยกจากควรแก้ด้วยความสว่าง */
+.g-act { background: var(--bad); } .g-fix { background: var(--near); } .g-gate { background: #8C6A2A; }
+.g-up { background: var(--good); } .g-ok { background: #4A5468; } .g-wait { background: #2C3344; box-shadow: inset 0 0 0 1px #4A5468; }
+
+/* ─── รายการ ── */
+.list { padding-bottom: 6px; overflow: hidden; }
+.list-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 16px 22px; flex-wrap: wrap; }
+.list-head h2 { font: 600 16px/1.3 var(--f-display); margin: 0; display: flex; align-items: baseline; gap: 10px; }
+.list-head h2 span { font: 400 13px var(--f-body); color: var(--ink-3); }
+.list-tools { display: flex; gap: 8px; align-items: center; }
+.tbl-scroll { overflow-x: auto; }
+table.camp { width: 100%; border-collapse: collapse; table-layout: fixed; min-width: 1000px; }
+.c-name { width: 31%; } .c-spend { width: 12%; } .c-res { width: 8%; } .c-cpl { width: 18%; } .c-ctr { width: 8%; } .c-frq { width: 8%; } .c-bud { width: 15%; }
+.camp th { text-align: left; font: 500 12px var(--f-body); color: var(--ink-3); padding: 0 12px 10px; border-bottom: 1px solid var(--line-soft); white-space: nowrap; }
+.camp .r { text-align: right; }
+.camp th:first-child, .camp td:first-child { padding-left: 22px; }
+.camp th:last-child, .camp td:last-child { padding-right: 22px; }
+.camp td { padding: 11px 12px; border-bottom: 1px solid var(--line-soft); vertical-align: middle; white-space: nowrap; }
+.camp tr.row { cursor: pointer; transition: background .12s; }
+.camp tr.row:hover { background: rgba(255,255,255,.025); }
+.camp tr.row.open { background: var(--plan-tint); }
+.camp tr.grp td { padding: 18px 22px 8px; border-bottom: 1px solid var(--line-soft); }
+.grp-h { display: flex; align-items: center; gap: 9px; font: 600 13px var(--f-body); }
+.grp-h i { width: 9px; height: 9px; border-radius: 2px; }
+.grp-h span { font: 500 13px var(--f-display); color: var(--ink-3); }
+.nm { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 1px 12px; align-items: center; }
+.pf { grid-row: span 2; width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center; font: 600 11px var(--f-display); color: var(--ink-2); background: var(--raised); border: 1px solid var(--line); }
+.nm b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+.nm small { color: var(--ink-3); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+.nm small .tired { color: var(--near-ink); }
+.open-btn { all: unset; cursor: pointer; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.open-btn:focus-visible { outline: 2px solid var(--plan-ink); outline-offset: 3px; border-radius: 4px; }
+.v { font-weight: 600; font-size: 14.5px; }
+.dl { display: block; font: 500 12px var(--f-display); color: var(--ink-3); margin-top: 1px; }
+.mute { color: var(--ink-3); }
+/* CPL เทียบเฉลี่ยแบรนด์: ขีดกลาง = ค่าเฉลี่ย · จุดซ้ายถูกกว่า ขวาแพงกว่า (−60% ถึง +100%) */
+.cpl { display: grid; grid-template-columns: 76px 52px auto; gap: 10px; align-items: center; }
+.dev { position: relative; height: 12px; }
+.dev::before { content: ""; position: absolute; left: 0; right: 0; top: 5px; height: 2px; background: var(--track); border-radius: 1px; }
+.dev::after { content: ""; position: absolute; left: 37.5%; top: 0; width: 1.5px; height: 12px; background: #6F788B; }
+.dev i { position: absolute; top: 1px; left: var(--x); width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: #DCE1EA; box-shadow: 0 0 0 2px var(--panel); z-index: 1; }
+.dev i.good { background: var(--good); } .dev i.bad { background: var(--bad); }
+.pc { font: 600 12.5px var(--f-display); color: var(--ink-3); }
+.pc.good { color: var(--good-ink); } .pc.bad { color: var(--bad-ink); }
+/* งบเดือน: แถบใช้ไป + ขีดน้ำเงิน = ควรถึงวันนี้ */
+.bud { display: grid; grid-template-columns: minmax(0, 1fr) 52px; gap: 10px; align-items: center; }
+.bud b { font: 600 13px var(--f-display); text-align: right; }
+.track { position: relative; height: 6px; background: var(--track); border-radius: 3px; }
+.track > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: #AAB2C3; }
+.track > s { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--plan); border-radius: 1px; }
+.list-foot { margin: 12px 22px 8px; color: var(--ink-3); font-size: 12px; display: flex; gap: 18px; flex-wrap: wrap; }
+.list-foot span { display: inline-flex; align-items: center; gap: 6px; }
+.list-foot s { display: inline-block; width: 2px; height: 10px; background: var(--plan); }
+.empty { padding: 36px 22px; color: var(--ink-3); }
+
+/* ─── แผงรายละเอียด (ตามแบบที่อาร์ตเลือก) ── */
+.drawer[hidden], .scrim[hidden] { display: none; }
+.scrim { position: fixed; inset: 0; background: rgba(6, 9, 15, .62); z-index: 20; }
+.drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(940px, 100vw - 64px); background: #161B25; border-left: 1px solid var(--line); z-index: 21; display: flex; flex-direction: column; box-shadow: -32px 0 64px rgba(0,0,0,.4); }
+@media (prefers-reduced-motion: no-preference) {
+  .drawer:not([hidden]) { animation: d-in .26s cubic-bezier(.2,.8,.2,1); }
+  .scrim:not([hidden]) { animation: s-in .2s ease-out; }
+  @keyframes d-in { from { transform: translateX(32px); opacity: 0; } }
+  @keyframes s-in { from { opacity: 0; } }
+}
+.d-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; padding: 24px 32px 20px; border-bottom: 1px solid var(--line-soft); }
+.d-meta { color: var(--ink-3); font-size: 13px; }
+.d-head h2 { font: 600 23px/1.3 var(--f-display); margin: 4px 0 10px; letter-spacing: -.005em; }
+.pill { display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 11px; border-radius: 999px; font-size: 12.5px; font-weight: 500; background: rgba(31,181,154,.12); color: var(--good-ink); }
+.pill i { width: 7px; height: 7px; border-radius: 50%; background: var(--good); }
+.pill.off { background: var(--raised); color: var(--ink-2); } .pill.off i { background: #6F788B; }
+.d-nav { display: flex; gap: 8px; flex: none; }
+.pager { display: flex; align-items: center; height: 40px; border: 1px solid var(--line); border-radius: 999px; padding: 0 4px; }
+.pager span { min-width: 56px; text-align: center; color: var(--ink-3); font: 500 13px var(--f-display); }
+.rb { width: 32px; height: 32px; display: grid; place-items: center; border: 0; background: none; border-radius: 999px; color: var(--ink-2); cursor: pointer; }
+.rb:hover:not(:disabled) { background: var(--raised); color: var(--ink); }
+.rb:disabled { opacity: .35; cursor: default; }
+.rb svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.close { width: 40px; height: 40px; border: 1px solid var(--line); }
+.d-body { overflow-y: auto; padding: 22px 32px 32px; display: grid; gap: 14px; align-content: start; }
+.card { background: var(--panel); border: 1px solid var(--line-soft); border-radius: 12px; }
+.advice { display: grid; gap: 6px; padding: 16px 20px; border-radius: 12px; background: var(--raised); box-shadow: inset 3px 0 0 var(--c, #4A5468); }
+.advice p { margin: 0; color: var(--ink-2); }
+.advice p b { color: var(--ink); font: 600 15px var(--f-display); margin-right: 10px; }
+.advice p small { color: var(--ink-3); font-size: 12px; margin-right: 10px; }
+.advice p:last-child { color: var(--ink); }
+.kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 0; }
+.kpis div { padding: 16px 20px; }
+.kpis dt { color: var(--ink-3); font-size: 13px; }
+.kpis dd { margin: 6px 0 0; font: 700 27px/1.1 var(--f-display); letter-spacing: -.015em; }
+.kpis dd small { display: block; margin-top: 6px; font: 500 12px var(--f-display); color: var(--ink-3); letter-spacing: 0; }
+.kpis dd small.good { color: var(--good-ink); } .kpis dd small.bad { color: var(--bad-ink); }
+.groups { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.groups section { padding: 16px 20px 8px; margin: 0; }
+.groups h3, .c-head h3 { margin: 0 0 6px; font: 600 14px var(--f-display); }
+.groups ul { list-style: none; margin: 0; padding: 0; }
+.groups li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
+.groups li:last-child { border-bottom: 0; }
+.groups li span { color: var(--ink-2); }
+.groups li b { font: 600 14px var(--f-display); font-variant-numeric: tabular-nums; }
+.groups .bud { margin: 2px 0 12px; grid-template-columns: minmax(0, 1fr) auto; }
+.groups .bud b { font-size: 12.5px; color: var(--ink-3); font-weight: 500; }
+.c-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 16px 20px 0; }
+.c-head h3 { margin: 0; }
+.c-head h3 span { margin-left: 8px; font: 400 12.5px var(--f-body); color: var(--ink-3); }
+.chart { position: relative; padding: 8px 12px 12px 4px; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart .grid line { stroke: #232A38; } .chart .ax { fill: var(--ink-3); font: 500 10.5px var(--f-display); }
+.chart .ln { fill: none; stroke: #DCE1EA; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart .ar { fill: rgba(220,225,234,.07); }
+.chart .pt { fill: #161B25; stroke: #DCE1EA; stroke-width: 2; }
+.chart .plan { stroke: var(--plan); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.chart .plan-l { fill: var(--plan-ink); font: 500 10.5px var(--f-body); }
+.chart .xh { stroke: #3A4357; stroke-width: 1; }
+.tip { position: absolute; pointer-events: none; background: #0E121A; border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; font-size: 12px; white-space: nowrap; transform: translate(-50%, calc(-100% - 10px)); z-index: 2; }
+.tip b { display: block; font: 600 14px var(--f-display); }
+.tip span { color: var(--ink-3); }
+.cre { padding-bottom: 20px; }
+.cre-tag { font-size: 12px; font-weight: 600; color: var(--near-ink); background: rgba(201,141,31,.14); border-radius: 999px; padding: 3px 10px; }
+.cre-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 14px 20px 0; }
+.cre-card { border-radius: 10px; overflow: hidden; border: 1px solid var(--line-soft); background: var(--bg); cursor: pointer; }
+.cre-card:hover .thumb { filter: brightness(1.08); }
+.thumb { position: relative; aspect-ratio: 4 / 5; background: var(--th); display: grid; place-items: center; transition: filter .15s; }
+.thumb .type { position: absolute; top: 10px; left: 10px; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 999px; background: rgba(10,13,19,.72); font-size: 12px; font-weight: 500; }
+.thumb .type svg, .play svg { width: 13px; height: 13px; stroke: currentColor; fill: none; stroke-width: 1.8; }
+.play { width: 46px; height: 46px; border-radius: 50%; background: rgba(10,13,19,.6); display: grid; place-items: center; }
+.play svg { width: 16px; height: 16px; fill: var(--ink); stroke: none; margin-left: 3px; }
+.cre-card .meta { padding: 10px 12px 12px; }
+.cre-card b { display: block; font-weight: 500; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cre-card small { color: var(--ink-3); font: 500 12px var(--f-display); }
+.cre-card small em { font-style: normal; color: var(--near-ink); font-family: var(--f-body); margin-left: 6px; }
+
+@media (max-width: 1180px) {
+  .totals { gap: 24px; }
+  .groups { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 860px) {
+  main { padding: 20px 16px 40px; }
+  .search { flex: 1 1 100%; } .search input { width: 100%; }
+  .totals { width: 100%; justify-content: space-between; gap: 12px; }
+  .totals dd { font-size: 17px; }
+  .list-tools { width: 100%; justify-content: space-between; }
+  table.camp { min-width: 0; }
+  .camp colgroup, .camp thead { display: none; }
+  .camp, .camp tbody, .camp tr, .camp td { display: block; width: 100%; }
+  .camp tr.row { padding: 14px 16px; border-bottom: 1px solid var(--line-soft); display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 14px; }
+  .camp tr.row td { padding: 0; border: 0; white-space: normal; }
+  .camp tr.row td.r { text-align: left; }
+  .camp tr.row td:first-child, .camp tr.row td.cpl-cell, .camp tr.row td.bud-cell { grid-column: 1 / -1; }
+  .camp td[data-l]::before { content: attr(data-l); display: block; color: var(--ink-3); font-size: 11.5px; margin-bottom: 2px; }
+  .camp tr.grp td { padding: 18px 16px 8px; }
+  .drawer { width: 100vw; border-left: 0; }
+  .d-head { padding: 18px 16px 16px; flex-direction: column-reverse; }
+  .d-nav { width: 100%; justify-content: space-between; }
+  .d-body { padding: 16px; }
+  .kpis { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .kpis dd { font-size: 22px; }
+  .groups { grid-template-columns: 1fr; }
+  .cre-grid { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 860px) {
+  .app { grid-template-columns: 1fr; }
+  .side { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 12px 14px; border-right: 0; border-bottom: 1px solid var(--line-soft); }
+  .mark { padding: 0 8px 0 0; } .nav-group { margin: 0; display: contents; } .nav-title, .side-foot { display: none; }
+  .nav a[aria-disabled="true"] { display: none; } .scope { margin: 0; order: 3; width: 100%; } .scope-pop { right: 0; }
+  .nav { display: flex; gap: 2px; overflow-x: auto; } .nav a span { white-space: nowrap; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="up" viewBox="0 0 12 12"><path d="M6 2 L11 10 H1 Z" fill="currentColor"/></symbol>
+  <symbol id="down" viewBox="0 0 12 12"><path d="M6 10 L11 2 H1 Z" fill="currentColor"/></symbol>
+  <symbol id="dot" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4" fill="currentColor"/></symbol>
+</svg>
+
+<div class="app">
+  <!-- ═══════════ SIDEBAR ═══════════ -->
+  <aside class="side" aria-label="เมนูหลัก">
+    <div class="mark">
+      <!-- โลโก้: แถบค่าจริง + ขีดแผน (ภาษาภาพเดียวกับทั้งแอป) -->
+      <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true">
+        <rect width="34" height="34" rx="9" fill="#1E2433"/>
+        <rect x="7" y="15" width="20" height="5" rx="2.5" fill="#2E3648"/>
+        <rect x="7" y="15" width="14" height="5" rx="2.5" fill="#DCE3EF"/>
+        <rect x="23" y="10" width="2.4" height="15" rx="1.2" fill="#5B93F5"/>
+      </svg>
+      <div><b>จังหวะ</b><small>ระบบการตลาด SSB</small></div>
+    </div>
+
+    <!-- ขอบเขตแบรนด์ = ตัวกรองกลางของทุกระบบ อยู่บนสุด ใช้ร่วมกันทุกหน้า -->
+    <div class="scope">
+      <button class="scope-btn" aria-haspopup="listbox" aria-expanded="false" id="scope-btn">
+        <span class="all"><svg viewBox="0 0 12 12"><rect x="1" y="1" width="4" height="4" rx="1" fill="#8A93A6"/><rect x="7" y="1" width="4" height="4" rx="1" fill="#8A93A6"/><rect x="1" y="7" width="4" height="4" rx="1" fill="#8A93A6"/><rect x="7" y="7" width="4" height="4" rx="1" fill="#8A93A6"/></svg></span>
+        <span class="scope-name">ทุกแบรนด์<small>4 แบรนด์</small></span>
+        <svg class="chev" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></svg>
+      </button>
+      <div class="scope-pop brands" role="listbox" id="scope-pop" hidden>
+        <div class="pop-title">จังหวะทำยอดเดือนนี้</div>
+          <button role="option" aria-selected="true"><span class="all"><svg viewBox="0 0 12 12"><rect x="1" y="1" width="4" height="4" rx="1" fill="#8A93A6"/><rect x="7" y="1" width="4" height="4" rx="1" fill="#8A93A6"/><rect x="1" y="7" width="4" height="4" rx="1" fill="#8A93A6"/><rect x="7" y="7" width="4" height="4" rx="1" fill="#8A93A6"/></svg></span>ทุกแบรนด์<span class="chip-pace st good"><svg><use href="#up"/></svg>113%</span></button>
+          <button role="option" aria-selected="false"><img src="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAASABIAAD/4QBMRXhpZgAATU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAA6ABAAMAAAABAAEAAKACAAQAAAABAAAASKADAAQAAAABAAAASAAAAAD/4QnSaHR0cDovL25zLmFkb2JlLmNvbS94YXAvMS4wLwA8P3hwYWNrZXQgYmVnaW49Iu+7vyIgaWQ9Ilc1TTBNcENlaGlIenJlU3pOVGN6a2M5ZCI/PiA8eDp4bXBtZXRhIHhtbG5zOng9ImFkb2JlOm5zOm1ldGEvIiB4OnhtcHRrPSJYTVAgQ29yZSA2LjAuMCI+IDxyZGY6UkRGIHhtbG5zOnJkZj0iaHR0cDovL3d3dy53My5vcmcvMTk5OS8wMi8yMi1yZGYtc3ludGF4LW5zIyI+IDxyZGY6RGVzY3JpcHRpb24gcmRmOmFib3V0PSIiIHhtbG5zOnBob3Rvc2hvcD0iaHR0cDovL25zLmFkb2JlLmNvbS9waG90b3Nob3AvMS4wLyIgcGhvdG9zaG9wOkluc3RydWN0aW9ucz0iRkJNRDBhMDAwYTM2MDIwMDAwMzA0MDAwMDA0MjRmMDAwMDgxNjEwMDAwYzE3MjAwMDA3MzdjMDAwMDJmOTIwMDAwNTRjMjAwMDAyNmNkMDAwMDQxZDUwMDAwYjNlYzAwMDAiLz4gPC9yZGY6UkRGPiA8L3g6eG1wbWV0YT4gICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA8P3hwYWNrZXQgZW5kPSJ3Ij8+AP/tAK5QaG90b3Nob3AgMy4wADhCSU0EBAAAAAAAdhwBWgADGyVHHAIAAAIAAhwCKABiRkJNRDBhMDAwYTM2MDIwMDAwMzA0MDAwMDA0MjRmMDAwMDgxNjEwMDAwYzE3MjAwMDA3MzdjMDAwMDJmOTIwMDAwNTRjMjAwMDAyNmNkMDAwMDQxZDUwMDAwYjNlYzAwMDA4QklNBCUAAAAAABDdJ8DorGPU6ZyMXZ+9kDSE/8IAEQgASABIAwEiAAIRAQMRAf/EAB8AAAEFAQEBAQEBAAAAAAAAAAMCBAEFAAYHCAkKC//EAMMQAAEDAwIEAwQGBAcGBAgGcwECAAMRBBIhBTETIhAGQVEyFGFxIweBIJFCFaFSM7EkYjAWwXLRQ5I0ggjhU0AlYxc18JNzolBEsoPxJlQ2ZJR0wmDShKMYcOInRTdls1V1pJXDhfLTRnaA40dWZrQJChkaKCkqODk6SElKV1hZWmdoaWp3eHl6hoeIiYqQlpeYmZqgpaanqKmqsLW2t7i5usDExcbHyMnK0NTV1tfY2drg5OXm5+jp6vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAQIAAwQFBgcICQoL/8QAwxEAAgIBAwMDAgMFAgUCBASHAQACEQMQEiEEIDFBEwUwIjJRFEAGMyNhQhVxUjSBUCSRoUOxFgdiNVPw0SVgwUThcvEXgmM2cCZFVJInotIICQoYGRooKSo3ODk6RkdISUpVVldYWVpkZWZnaGlqc3R1dnd4eXqAg4SFhoeIiYqQk5SVlpeYmZqgo6SlpqeoqaqwsrO0tba3uLm6wMLDxMXGx8jJytDT1NXW19jZ2uDi4+Tl5ufo6ery8/T19vf4+fr/2wBDAAICAgICAgMCAgMFAwMDBQYFBQUFBggGBgYGBggKCAgICAgICgoKCgoKCgoMDAwMDAwODg4ODg8PDw8PDw8PDw//2wBDAQICAgQEBAcEBAcQCwkLEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBD/2gAMAwEAAhEDEQAAAbjbfzD/AFJttW21bbVttWWjQ6Dn/TPdvtfifj3dz6J5Xq+DPPWfF+bqjbeR7G2stM+w+gfn3nvvPgfV/bfj/pvR82k5D0nzn4T71G28n19tqJZ1G1xtF1GdNtufp22rbattq22rbattq//aAAgBAQABBQL/AFGkZGTatwjR3SlSzJazw/c8NbnJa3l7tNhfjcthurG627wlEkb3uaNvUSSe/hzb5Lu/v91stuRt3iSG43AEEb7byW+694lW0bTu+5XEcu33gkO03iRZnfNuF3vsO5wqxr3SpSX7/eVTe3aX7/d/6m//2gAIAQMRAT8B7S/IfvXPoeo9nq4WD4I/3l/v16v96eiw4Y5jOwfFef8AeP8AC/Gdbm6mAzGO2J8ep/35/sdMk6HAt+S+D/XdV7nW5BEDxEef85fnP3W6XLU+jygf0vh+GlmGCOPqIVKPH9DrPBCX4o2/o8X+IP8AW+h//9oACAECEQE/Ae0Px/7rQ67p/e6WdEeQf95/78el/dfrMuY4RCq834fkuiw9NM4RLdIefQf79/2GmOG48mn475r9F0vt9FAyJ8yPj/MH4T95+qxXDq8RP9fV+Zjh96WTBO4nn+o1h1E4/hk/rMv+Of8AX+h//9oACAEBAAY/Av8AUdOHzfMMBUg/mT1D9X3MUAqPoH9Mnl/BWh/Dj9xNoo1hmNKein/GIhl+0NFNEEQ5yZfYIYk3FWav2E8PxZ2zakiDH21J4/J1OpP3ET0+igORPx8g63C+rySPaLWq9HLCtIz5J+fz9XUOcSfnOQ+R+5lIgy/CuIZgtVotIoxXFHTp8+LWF9S0pzVqypYCAPMn1dIZKJAyKFahiPcLbqHsrjNCPxfTqPuHE0qKfY680g/DSvzZIlPU6czypwH+pv/EADMQAQADAAICAgICAwEBAAACCwERACExQVFhcYGRobHB8NEQ4fEgMEBQYHCAkKCwwNDg/9oACAEBAAE/If8A9DhZku8FDEqSFzzM6iMOJ/0+89Ev4L2k8h/gev8A8Dz9Y7uE+eGuzwGZ9n91ICYJq+E6T8XsTEkH55P1YyczhJ6P8tRP2F5f/wAE+ATpo4Pc1Ef5L6P90K5pzj2e3b6UEsjwlIRh386/+f8A4FhedvyYlfyVj0fAuY1+1A2a5DB7eWpXoIYOIj8lQBPQiH1GfVGO9qn4lnqaAxvSpD/f/wCDtQl7XJV4XIlgoekTz3Vdol4d+7jKRBSkhxMm/f8A+jf/2gAMAwEAAhEDEQAAEAAAAAA8j14Cf/ygAM4wAAAAAAP/xAAzEQEBAQADAAECBQUBAQABAQkBABEhMRBBUWEgcfCRgaGx0cHh8TBAUGBwgJCgsMDQ4P/aAAgBAxEBPxD8IU4i5Rbw+OuUvI9/yO7COdHJfxxmPDw547h48wLqfC5hr4Ph9PE2RfQz/aH7pOJmxG475ABV5wew35k1MA3pYHSaj1vDq64vOUSC5HAzRF7+RxH7ev6S+4Mq6/sP8f8Aw//aAAgBAhEBPxD8KB5lilZy+e+AdPx/hbbDxcB/PzpyZvHPU0HiI4H5Dtx8vg8AH1d/0L+xGiW0Ga64FUM41Olz4gAtVwYNfkcE+nWBnIcL21eiac4iHXwmj+fpeMH2UgTD9x/n/wCH/9oACAEBAAE/EP8A9D5D+JIJ8vR7vwnNYA5iojUQjiPs/wC8fNFv8AtKGWJEE+bRIY5/7p+FpPoeWBzM8lTwZgGeTZ+JHqpM3ktrxgavTZNh3DRKeiUL5we2vhgAUEhiRhGSehNrGUKhUeVXV/8AwL9rAjTV2oL4D2UIpEpGeiyHuB7pttzyTKuBYeDDAFEKcUSI8Ilm0CvGYj3DK9n/AEidwu9GiafSL0fJYFkUAcxJHygWlMUsp+FRFNgJmGOKfqmvw5+xSniZFkYdtoKHptdtmR2llTmyCcwAV2oPphoCQ4SHsED9v/4N/Yn8k9NQsRTUlEj2u0ztElQlgQyIBBHSAh02gTLSVw4NWEEKU6//AEb/2Q==" alt="">TEAMDEE<span class="chip-pace st good"><svg><use href="#up"/></svg>112%</span></button>
+          <button role="option" aria-selected="false"><img src="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAASABIAAD/4QBMRXhpZgAATU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAA6ABAAMAAAABAAEAAKACAAQAAAABAAAASKADAAQAAAABAAAASAAAAAD/4QnSaHR0cDovL25zLmFkb2JlLmNvbS94YXAvMS4wLwA8P3hwYWNrZXQgYmVnaW49Iu+7vyIgaWQ9Ilc1TTBNcENlaGlIenJlU3pOVGN6a2M5ZCI/PiA8eDp4bXBtZXRhIHhtbG5zOng9ImFkb2JlOm5zOm1ldGEvIiB4OnhtcHRrPSJYTVAgQ29yZSA2LjAuMCI+IDxyZGY6UkRGIHhtbG5zOnJkZj0iaHR0cDovL3d3dy53My5vcmcvMTk5OS8wMi8yMi1yZGYtc3ludGF4LW5zIyI+IDxyZGY6RGVzY3JpcHRpb24gcmRmOmFib3V0PSIiIHhtbG5zOnBob3Rvc2hvcD0iaHR0cDovL25zLmFkb2JlLmNvbS9waG90b3Nob3AvMS4wLyIgcGhvdG9zaG9wOkluc3RydWN0aW9ucz0iRkJNRDBhMDAwYTJkMDIwMDAwMjQxZjAwMDBlNTI5MDAwMDQzMmUwMDAwYjgzMzAwMDBmNzQwMDAwMDM2NTQwMDAwMzI2NzAwMDA3MzY5MDAwMGUyNmIwMDAwYjg3YTAwMDAiLz4gPC9yZGY6UkRGPiA8L3g6eG1wbWV0YT4gICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA8P3hwYWNrZXQgZW5kPSJ3Ij8+AP/tAK5QaG90b3Nob3AgMy4wADhCSU0EBAAAAAAAdhwBWgADGyVHHAIAAAIAAhwCKABiRkJNRDBhMDAwYTJkMDIwMDAwMjQxZjAwMDBlNTI5MDAwMDQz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" alt="">JK Design<span class="chip-pace st good"><svg><use href="#up"/></svg>124%</span></button>
+          <button role="option" aria-selected="false"><img src="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAASABIAAD/4QBMRXhpZgAATU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAA6ABAAMAAAABAAEAAKACAAQAAAABAAAASKADAAQAAAABAAAASAAAAAD/4QnSaHR0cDovL25zLmFkb2JlLmNvbS94YXAvMS4wLwA8P3hwYWNrZXQgYmVnaW49Iu+7vyIgaWQ9Ilc1TTBNcENlaGlIenJlU3pOVGN6a2M5ZCI/PiA8eDp4bXBtZXRhIHhtbG5zOng9ImFkb2JlOm5zOm1ldGEvIiB4OnhtcHRrPSJYTVAgQ29yZSA2LjAuMCI+IDxyZGY6UkRGIHhtbG5zOnJkZj0iaHR0cDovL3d3dy53My5vcmcvMTk5OS8wMi8yMi1yZGYtc3ludGF4LW5zIyI+IDxyZGY6RGVzY3JpcHRpb24gcmRmOmFib3V0PSIiIHhtbG5zOnBob3Rvc2hvcD0iaHR0cDovL25zLmFkb2JlLmNvbS9waG90b3Nob3AvMS4wLyIgcGhvdG9zaG9wOkluc3RydWN0aW9ucz0iRkJNRDBhMDAwYTUxMDIwMDAwNzcyNTAwMDA5NDM1MDAwMDU3M2MwMDAwYjA0NDAwMDBhNzVkMDAwMDI1NzcwMDAwYTg4YTAwMDA3ZDhlMDAwMDZiOTMwMDAwOWNhNDAwMDAiLz4gPC9yZGY6UkRGPiA8L3g6eG1wbWV0YT4gICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA8P3hwYWNrZXQgZW5kPSJ3Ij8+AP/tAK5QaG90b3Nob3AgMy4wADhCSU0EBAAAAAAAdhwBWgADGyVHHAIAAAIAAhwCKABiRkJNRDBhMDAwYTUxMDIwMDAwNzcyNTAwMDA5NDM1MDAwMDU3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" alt="">JUNTAKARN<span class="chip-pace st good"><svg><use href="#up"/></svg>117%</span></button>
+          <button role="option" aria-selected="false"><img src="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAASABIAAD/4QBMRXhpZgAATU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAA6ABAAMAAAABAAEAAKACAAQAAAABAAAASKADAAQAAAABAAAASAAAAAD/4QnSaHR0cDovL25zLmFkb2JlLmNvbS94YXAvMS4wLwA8P3hwYWNrZXQgYmVnaW49Iu+7vyIgaWQ9Ilc1TTBNcENlaGlIenJlU3pOVGN6a2M5ZCI/PiA8eDp4bXBtZXRhIHhtbG5zOng9ImFkb2JlOm5zOm1ldGEvIiB4OnhtcHRrPSJYTVAgQ29yZSA2LjAuMCI+IDxyZGY6UkRGIHhtbG5zOnJkZj0iaHR0cDovL3d3dy53My5vcmcvMTk5OS8wMi8yMi1yZGYtc3ludGF4LW5zIyI+IDxyZGY6RGVzY3JpcHRpb24gcmRmOmFib3V0PSIiIHhtbG5zOnBob3Rvc2hvcD0iaHR0cDovL25zLmFkb2JlLmNvbS9waG90b3Nob3AvMS4wLyIgcGhvdG9zaG9wOkluc3RydWN0aW9ucz0iRkJNRDBhMDAwYWU0MDEwMDAwYmIxMzAwMDA2YzE5MDAwMDc5MTkwMDAwODYxOTAwMDBhMzIyMDAwMGExMmIwMDAwM2IzOTAwMDA0ODM5MDAwMDU1MzkwMDAwOTEzZjAwMDAiLz4gPC9yZGY6UkRGPiA8L3g6eG1wbWV0YT4gICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA8P3hwYWNrZXQgZW5kPSJ3Ij8+AP/tAK5QaG90b3Nob3AgMy4wADhCSU0EBAAAAAAAdhwBWgADGyVHHAIAAAIAAhwCKABiRkJNRDBhMDAwYWU0MDEwMDAwYmIxMzAwMDA2YzE5MDAwMDc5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" alt="">t around<span class="chip-pace st near"><svg><use href="#dot"/></svg>94%</span></button>
+      </div>
+    </div>
+
+    <nav class="nav" aria-label="ระบบ">
+      <div class="nav-group">
+        <div class="nav-title">โฆษณา</div>
+        <a href="#"><svg viewBox="0 0 24 24"><path d="M3 13h4l3-8 4 14 3-6h4"/></svg><span>ภาพรวม</span></a>
+        <a href="#" aria-current="page"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg><span>แคมเปญ</span></a>
+        <a href="#"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-4.5-4.5L6 21"/></svg><span>Creative</span></a>
+        <a href="#" aria-disabled="true" tabindex="-1"><svg viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg><span>Optimize แอด</span><em>เร็วๆ นี้</em></a>
+      </div>
+      <div class="nav-group">
+        <div class="nav-title">การตลาด</div>
+        <a href="#" aria-disabled="true" tabindex="-1"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="18" rx="1.5"/><rect x="14" y="3" width="7" height="11" rx="1.5"/></svg><span>งานคอนเทนต์</span><em>เร็วๆ นี้</em></a>
+        <a href="#" aria-disabled="true" tabindex="-1"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>ปฏิทินแคมเปญ</span><em>เร็วๆ นี้</em></a>
+      </div>
+      <div class="nav-group">
+        <div class="nav-title">เว็บไซต์</div>
+        <a href="#" aria-disabled="true" tabindex="-1"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><span>ภาพรวมเว็บ</span><em>เร็วๆ นี้</em></a>
+        <a href="#" aria-disabled="true" tabindex="-1"><svg viewBox="0 0 24 24"><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 18H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h6.5"/></svg><span>ที่มาคนเข้าเว็บ</span><em>เร็วๆ นี้</em></a>
+      </div>
+      <div class="nav-group">
+        <div class="nav-title">ข้อมูลและบัญชี</div>
+        <a href="#"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16M3 12a9 9 0 0 1 15.5-6.2L21 8M21 3v5h-5M3 21v-5h5"/></svg><span>สถานะ Sync</span></a>
+        <a href="#"><svg viewBox="0 0 24 24"><path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6"/></svg><span>บิลและกระทบยอด</span></a>
+      </div>
+    </nav>
+
+    <div class="side-foot">
+      <div class="fresh"><i></i><span>ค่าแอดล่าสุดถึง 7 ธ.ค.<br>ดึงข้อมูลใหม่ทุกเช้า</span></div>
+      <div class="me"><span class="av">ตะ</span><div><b>คุณตะ</b><span>หัวหน้าทีม</span></div><button class="icon-btn" aria-label="ตั้งค่า"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></button></div>
+    </div>
+  </aside>
+
+  <!-- ═══════════ MAIN ═══════════ -->
+  <main>
+    <header class="head">
+      <div>
+        <h1>แคมเปญ</h1>
+        <p>1–8 ธ.ค. 2569 · 23 แคมเปญ</p>
+      </div>
+      <div class="controls">
+        <button class="ctl"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><b>เดือนนี้</b></button>
+        <button class="ctl">ช่องทาง <b>ทั้งหมด</b><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+        <button class="ctl">เทียบ <b>เดือนก่อน</b><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+        <label class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" type="search" placeholder="ค้นหาแคมเปญ" aria-label="ค้นหาแคมเปญ"></label>
+      </div>
+    </header>
+
+    <section class="panel money" aria-labelledby="money-h">
+      <div class="money-top">
+        <h2 id="money-h">ค่าแอดไปอยู่ไหน</h2>
+        <dl class="totals">
+          <div><dt>ค่าแอด</dt><dd>฿59,140.00<small>▲ 6.12%</small></dd></div>
+          <div><dt>ผลลัพธ์</dt><dd>182</dd></div>
+          <div><dt>CPL เฉลี่ย</dt><dd>฿324.95</dd></div>
+        </dl>
+      </div>
+      <div class="split" id="split" role="group" aria-label="ค่าแอดแบ่งตามสิ่งที่ควรทำ"></div>
+      <ul class="keys" id="keys"></ul>
+    </section>
+
+    <section class="panel list" aria-labelledby="list-h">
+      <div class="list-head">
+        <h2 id="list-h">รายการ<span id="count"></span></h2>
+        <div class="list-tools">
+          <div class="seg" role="group" aria-label="มุมมอง"><button aria-pressed="true">แคมเปญ</button><button aria-pressed="false">กลุ่มเป้าหมาย</button></div>
+          <button class="ctl">เรียง <b>ตามสิ่งที่ต้องทำ</b><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+        </div>
+      </div>
+      <div class="tbl-scroll">
+        <table class="camp">
+          <colgroup><col class="c-name"><col class="c-spend"><col class="c-res"><col class="c-cpl"><col class="c-ctr"><col class="c-frq"><col class="c-bud"></colgroup>
+          <thead><tr>
+            <th scope="col">แคมเปญ</th>
+            <th scope="col" class="r">ค่าแอด</th>
+            <th scope="col" class="r">ผลลัพธ์</th>
+            <th scope="col">CPL เทียบเฉลี่ยแบรนด์</th>
+            <th scope="col" class="r">CTR ลิงก์</th>
+            <th scope="col" class="r">ความถี่</th>
+            <th scope="col">งบเดือน</th>
+          </tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <p class="list-foot"><span><s></s>ควรใช้งบถึงวันนี้ 25.81%</span><span>▲▼ เทียบเดือนก่อน</span></p>
+    </section>
+  </main>
+</div>
+
+<div class="scrim" id="scrim" hidden></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="d-title" hidden>
+  <header class="d-head">
+    <div>
+      <div class="d-meta" id="d-meta"></div>
+      <h2 id="d-title"></h2>
+      <span class="pill" id="d-pill"><i></i><span></span></span>
+    </div>
+    <div class="d-nav">
+      <div class="pager">
+        <button class="rb" id="d-prev" aria-label="แคมเปญก่อนหน้า"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button>
+        <span id="d-pos"></span>
+        <button class="rb" id="d-next" aria-label="แคมเปญถัดไป"><svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></button>
+      </div>
+      <button class="rb close" id="d-close" aria-label="ปิด"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+  </header>
+  <div class="d-body" id="d-body"></div>
+</aside>
+<script>
+const EXPECTED = 8 / 31;
+const GROUPS = [
+  { k: "act",  cls: "g-act",  c: "var(--bad)",  label: "ควรหยุด" },
+  { k: "fix",  cls: "g-fix",  c: "var(--near)", label: "ควรแก้" },
+  { k: "gate", cls: "g-gate", c: "#8C6A2A",     label: "งบติดขัด" },
+  { k: "up",   cls: "g-up",   c: "var(--good)", label: "เพิ่มงบได้" },
+  { k: "ok",   cls: "g-ok",   c: "#4A5468",     label: "ปกติ" },
+  { k: "wait", cls: "g-wait", c: "#4A5468",     label: "รอข้อมูล" },
+];
+/* ตัวเลขกลุ่ม = ทั้ง 23 แคมเปญ · แถวใน mockup แสดงบางส่วน */
+const GSUM = { act: [1, 1450], fix: [3, 4500], gate: [9, 24830], up: [4, 5460], ok: [4, 17920], wait: [2, 4980] };
+const ROWS = [
+  { g: "act",  name: "TikTok — วิดีโอรีวิวลูกค้า", brand: "JK Design", pf: "TikTok", spend: 1450, delta: null, leads: 0, cpl: null, dev: null, ctr: .0041, freq: 1.21, budget: 3000, on: true,
+    why: "ใช้ ฿1,450.00 ยังไม่มีผลลัพธ์", next: "ปิดแคมเปญ แล้วย้ายงบไป Lookalike 1%", roas: null, tired: 0, cre: 3 },
+  { g: "fix",  name: "หว่าน | 30-55", brand: "t around", pf: "Meta", spend: 2410, delta: .1842, leads: 3, cpl: 803.33, dev: .92, ctr: .0082, freq: 2.94, budget: 6000, on: true,
+    why: "CPL แพงกว่าเฉลี่ยแบรนด์ 92.00% · คนเห็นซ้ำ 2.94 ครั้ง", next: "เปลี่ยนครีเอทีฟ 3 ชิ้นที่เริ่มล้า", roas: .84, tired: 3, cre: 4 },
+  { g: "fix",  name: "Carousel — ผลงานบ้านจริง", brand: "JUNTAKARN", pf: "Meta", spend: 1150, delta: -.031, leads: 2, cpl: 575, dev: .51, ctr: .0114, freq: 1.88, budget: 3000, on: true,
+    why: "CPL แพงกว่าเฉลี่ยแบรนด์ 51.00% · กดลิงก์เยอะแต่ทักน้อย", next: "ตรวจข้อความทักอัตโนมัติก่อนเปลี่ยนครีเอทีฟ", roas: 1.12, tired: 0, cre: 5 },
+  { g: "gate", name: "Always-on — คนเคยทัก", brand: "JUNTAKARN", pf: "Meta", spend: 6075, delta: .0497, leads: 16, cpl: 379.68, dev: .0125, ctr: .0179, freq: 1.54, budget: 13500, on: true,
+    why: "ผลดี แต่ใช้งบ 45.00% แล้ว ควรถึง 25.81%", next: "ลดงบต่อวันเหลือ ฿321.43 หรือเพิ่มงบเดือน", roas: 3.38, tired: 2, cre: 5 },
+  { g: "gate", name: "Prospecting — กลุ่มใหม่", brand: "JUNTAKARN", pf: "Meta", spend: 4725, delta: .05, leads: 11, cpl: 429.54, dev: .1454, ctr: .0171, freq: 1.56, budget: 10500, on: true,
+    why: "ใช้งบ 45.00% แล้ว ควรถึง 25.81%", next: "ลดงบต่อวันเหลือ ฿250.00", roas: 3.25, tired: 2, cre: 4 },
+  { g: "gate", name: "Remarketing — คนดูแล้วไม่ทัก", brand: "JUNTAKARN", pf: "Meta", spend: 2700, delta: .0493, leads: 9, cpl: 300, dev: -.20, ctr: .0165, freq: 1.59, budget: 6000, on: true,
+    why: "CPL ถูกกว่าเฉลี่ยแบรนด์ 20.00% แต่งบจะหมดก่อนสิ้นเดือน", next: "เพิ่มงบเดือน แคมเปญนี้คุ้ม", roas: 3.24, tired: 0, cre: 3 },
+  { g: "gate", name: "Always-on — คนเคยทัก", brand: "TEAMDEE", pf: "Google", spend: 2593, delta: .0719, leads: 9, cpl: 288.11, dev: .3505, ctr: .0177, freq: 1.53, budget: 5400, on: true,
+    why: "ใช้งบ 48.02% แล้ว ควรถึง 25.81%", next: "ลดงบต่อวันเหลือ ฿125.78", roas: 3.41, tired: 0, cre: 2 },
+  { g: "up",   name: "Lookalike 1% — ลูกค้าเก่า", brand: "JK Design", pf: "Meta", spend: 1980, delta: .1204, leads: 14, cpl: 141.43, dev: -.38, ctr: .024, freq: 1.31, budget: 9000, on: true,
+    why: "CPL ถูกกว่าเฉลี่ยแบรนด์ 38.00% · งบเหลือ 78.00%", next: "เพิ่มงบต่อวัน 20% แล้วดูอีก 3 วัน", roas: 4.10, tired: 0, cre: 4 },
+  { g: "up",   name: "Interest — แต่งบ้านหลังใหม่", brand: "TEAMDEE", pf: "Meta", spend: 1320, delta: null, leads: 9, cpl: 146.67, dev: -.53, ctr: .0212, freq: 1.18, budget: 6000, on: true,
+    why: "CPL ถูกกว่าเฉลี่ยแบรนด์ 53.00%", next: "เพิ่มงบต่อวัน 20% แล้วดูอีก 3 วัน", roas: 2.95, tired: 0, cre: 3 },
+  { g: "ok",   name: "TD1 | SUB | RE | IB | EN+ทัก-60D | VDO", brand: "TEAMDEE", pf: "Meta", spend: 6027.37, delta: -.0949, leads: 52, cpl: 115.91, dev: .0961, ctr: .0093, freq: 1.28, budget: 10800, on: true,
+    why: "CPL อยู่ในเกณฑ์ · ใช้งบตามจังหวะ", next: "ปล่อยต่อ", roas: null, tired: 1, cre: 8 },
+  { g: "ok",   name: "Prospecting — กลุ่มใหม่", brand: "TEAMDEE", pf: "Meta", spend: 4620, delta: -.0948, leads: 15, cpl: 308, dev: .0797, ctr: .0179, freq: 1.53, budget: 8400, on: true,
+    why: "CPL อยู่ในเกณฑ์", next: "ปล่อยต่อ", roas: 2.87, tired: 0, cre: 4 },
+  { g: "ok",   name: "Remarketing — คนดูแล้วไม่ทัก", brand: "TEAMDEE", pf: "Meta", spend: 2639, delta: -.0943, leads: 9, cpl: 293.22, dev: .0279, ctr: .016, freq: 1.62, budget: 4800, on: false,
+    why: "CPL อยู่ในเกณฑ์", next: "ปล่อยต่อ", roas: 2.70, tired: 0, cre: 3 },
+  { g: "wait", name: "ไม่ระบุแคมเปญ", brand: "TEAMDEE", pf: "Meta", spend: 4200, delta: null, leads: 18, cpl: 233.33, dev: -.1819, ctr: .0179, freq: 1.34, budget: null, on: true,
+    why: "รันมา 1 วัน ต้องครบ 3 วันก่อนตัดสิน", next: "ดูอีกครั้ง 10 ธ.ค.", roas: 11.02, tired: 0, cre: 2 },
+];
+const baht = (v, d = 2) => "฿" + v.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+const pct = (v) => (v * 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + "%";
+const int = (v) => Math.round(v).toLocaleString("en-US");
+const G = Object.fromEntries(GROUPS.map((g) => [g.k, g]));
+let pick = null, query = "", openAt = -1, shown = [], metric = "spend";
+
+function renderMoney() {
+  const split = document.getElementById("split"), keys = document.getElementById("keys");
+  split.classList.toggle("has-pick", !!pick);
+  split.innerHTML = GROUPS.map((g) => `<button class="${g.cls}" style="flex:${GSUM[g.k][1]}" aria-pressed="${pick === g.k}" title="${g.label} ${baht(GSUM[g.k][1])}" aria-label="${g.label} ${GSUM[g.k][0]} แคมเปญ ${baht(GSUM[g.k][1])}" data-k="${g.k}"></button>`).join("");
+  keys.innerHTML = GROUPS.map((g) => `<li><button aria-pressed="${pick === g.k}" data-k="${g.k}"><i class="${g.cls}"></i><b>${g.label}<em>${GSUM[g.k][0]}</em></b><span>${baht(GSUM[g.k][1])}</span></button></li>`).join("");
+  document.querySelectorAll("#split button, #keys button").forEach((b) => b.onclick = () => { pick = pick === b.dataset.k ? null : b.dataset.k; render(); });
+}
+function cplCell(r) {
+  if (r.cpl == null) return `<span class="mute">ยังไม่มีผลลัพธ์</span>`;
+  const x = Math.max(0, Math.min(1, (r.dev + .6) / 1.6)) * 100;
+  const tone = r.dev <= -.2 ? "good" : r.dev >= .5 ? "bad" : "";
+  const word = `${r.dev > 0 ? "แพงกว่า" : "ถูกกว่า"}เฉลี่ยแบรนด์ ${pct(Math.abs(r.dev))}`;
+  return `<div class="cpl"><span class="v">${baht(r.cpl)}</span><span class="dev" role="img" aria-label="${word}" title="${word}"><i class="${tone}" style="--x:${x}%"></i></span><span class="pc ${tone}">${r.dev > 0 ? "+" : "−"}${Math.round(Math.abs(r.dev) * 100)}%</span></div>`;
+}
+function budCell(r) {
+  if (r.budget == null) return `<span class="mute">ยังไม่ตั้งงบ</span>`;
+  const u = r.spend / r.budget;
+  return `<div class="bud"><div class="track" role="img" aria-label="ใช้ ${pct(u)} ของ ${baht(r.budget, 0)} ควรถึง ${pct(EXPECTED)}" title="${baht(r.spend)} / ${baht(r.budget, 0)}"><i style="width:${Math.min(100, u * 100)}%"></i><s style="left:${EXPECTED * 100}%"></s></div><b>${Math.round(u * 100)}%</b></div>`;
+}
+function rowHtml(r, i) {
+  return `<tr class="row" data-i="${i}">
+    <td><div class="nm"><span class="pf" aria-hidden="true">${r.pf[0]}</span>
+      <button class="open-btn" type="button" aria-haspopup="dialog"><b>${r.name}</b></button>
+      <small>${r.brand} · ${r.pf}${r.tired ? ` · <span class="tired">ล้า ${r.tired}/${r.cre}</span>` : ""}</small></div></td>
+    <td class="r" data-l="ค่าแอด"><span class="v">${baht(r.spend)}</span>${r.delta == null ? "" : `<span class="dl">${r.delta >= 0 ? "▲" : "▼"} ${pct(Math.abs(r.delta))}</span>`}</td>
+    <td class="r" data-l="ผลลัพธ์"><span class="v">${r.leads}</span></td>
+    <td class="cpl-cell" data-l="CPL เทียบเฉลี่ยแบรนด์">${cplCell(r)}</td>
+    <td class="r" data-l="CTR ลิงก์"><span class="v">${pct(r.ctr)}</span></td>
+    <td class="r" data-l="ความถี่"><span class="v">${r.freq.toFixed(2)}×</span></td>
+    <td class="bud-cell" data-l="งบเดือน">${budCell(r)}</td>
+  </tr>`;
+}
+function render() {
+  renderMoney();
+  const q = query.trim().toLowerCase();
+  shown = ROWS.filter((r) => (!pick || r.g === pick) && (!q || r.name.toLowerCase().includes(q)));
+  let html = "";
+  for (const g of GROUPS) {
+    const rs = shown.filter((r) => r.g === g.k);
+    if (!rs.length) continue;
+    html += `<tr class="grp"><td colspan="7"><div class="grp-h"><i class="${g.cls}"></i>${g.label}<span>${GSUM[g.k][0]} · ${baht(GSUM[g.k][1])}</span></div></td></tr>`;
+    html += rs.map((r) => rowHtml(r, shown.indexOf(r))).join("");
+  }
+  const tb = document.getElementById("rows");
+  tb.innerHTML = html || `<tr><td colspan="7" class="empty">ไม่พบแคมเปญ</td></tr>`;
+  document.getElementById("count").textContent = pick ? `${G[pick].label} · ${shown.length}` : `${shown.length}`;
+  tb.querySelectorAll("tr.row").forEach((tr) => tr.onclick = () => openDrawer(+tr.dataset.i));
+}
+
+/* ─── แผงรายละเอียด ── */
+function series(r) {
+  const k = [.82, 1.02, 1.08, 1.06, .4, .55, 1.32, 1.3];
+  const spend = k.map((x) => r.spend / 8 * x);
+  let acc = 0; const leads = k.map((x) => { const before = Math.round(acc); acc += r.leads * x / 7.56; return Math.round(acc) - before; });   // รวมแล้วเท่ายอดจริง
+  return {
+    spend, leads,
+    cpl: spend.map((s, i) => leads[i] ? s / leads[i] : null),
+    roas: r.roas == null ? spend.map(() => null) : k.map((x, i) => r.roas * (.85 + (i % 4) * .08)),
+  };
+}
+const METRICS = [["spend", "ค่าแอด"], ["leads", "ผลลัพธ์"], ["cpl", "CPL"], ["roas", "ROAS (Meta)"]];
+const fmtM = (m, v) => v == null ? "—" : m === "leads" ? int(v) : m === "roas" ? v.toFixed(2) + "×" : baht(v);
+function chartSvg(r) {
+  const data = series(r)[metric], W = 820, H = 200, L = 48, B = 26, T = 10;
+  const vals = data.filter((v) => v != null);
+  const plan = metric === "spend" && r.budget ? r.budget / 31 : null;
+  if (!vals.length) return `<p class="mute" style="padding:28px 20px">ยังไม่มีข้อมูล ${METRICS.find((m) => m[0] === metric)[1]}</p>`;
+  const top = Math.max(...vals, plan ?? 0);
+  const step = [1, 2, 2.5, 5, 10].map((s) => s * 10 ** Math.floor(Math.log10(top / 4))).find((s) => s * 4 >= top);
+  const max = step * 4, x = (i) => L + (i * (W - L - 12)) / (data.length - 1), y = (v) => T + (1 - v / max) * (H - T - B);
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${METRICS.find((m) => m[0] === metric)[1]} รายวัน 1–8 ธ.ค."><g class="grid">`;
+  for (let i = 0; i <= 4; i++) { const v = step * i; s += `<line x1="${L}" x2="${W - 12}" y1="${y(v)}" y2="${y(v)}"/><text class="ax" x="${L - 10}" y="${y(v) + 3.5}" text-anchor="end">${metric === "roas" ? v.toFixed(1) : v >= 1000 ? (v / 1000).toFixed(1) + "k" : v}</text>`; }
+  s += `</g>`;
+  data.forEach((_, i) => s += `<text class="ax" x="${x(i)}" y="${H - 6}" text-anchor="middle">${i + 1} ธ.ค.</text>`);
+  if (plan) s += `<line class="plan" x1="${L}" x2="${W - 12}" y1="${y(plan)}" y2="${y(plan)}"/><text class="plan-l" x="${W - 12}" y="${y(plan) - 6}" text-anchor="end">งบต่อวัน ${baht(plan)}</text>`;
+  const pts = data.map((v, i) => v == null ? null : [x(i), y(v)]).filter(Boolean);
+  s += `<path class="ar" d="M${pts[0][0]},${y(0)} ${pts.map((p) => `L${p[0]},${p[1]}`).join(" ")} L${pts.at(-1)[0]},${y(0)}Z"/>`;
+  s += `<path class="ln" d="${pts.map((p, i) => `${i ? "L" : "M"}${p[0]},${p[1]}`).join(" ")}"/>`;
+  s += `<line class="xh" id="xh" y1="${T}" y2="${H - B}" visibility="hidden"/>`;
+  pts.forEach((p) => s += `<circle class="pt" cx="${p[0]}" cy="${p[1]}" r="3.5"/>`);
+  data.forEach((v, i) => s += `<rect x="${x(i) - (W - L) / 16}" y="0" width="${(W - L) / 8}" height="${H}" fill="transparent" data-i="${i}" data-v="${v ?? ""}" data-y="${v == null ? (H - B) / 2 : y(v)}"/>`);
+  return s + `</svg>`;
+}
+function wireChart(r) {
+  const box = document.getElementById("chart"), tip = document.getElementById("tip");
+  box.innerHTML = chartSvg(r) + `<div class="tip" id="tip" hidden></div>`;
+  const svg = box.querySelector("svg"); if (!svg) return;
+  const t = box.querySelector("#tip"), xh = svg.querySelector("#xh");
+  svg.querySelectorAll("rect[data-i]").forEach((rc) => {
+    rc.onmouseenter = () => {
+      const i = +rc.dataset.i, cx = +rc.getAttribute("x") + +rc.getAttribute("width") / 2;
+      const v = rc.dataset.v === "" ? null : +rc.dataset.v;
+      const k = svg.getBoundingClientRect().width / 820;
+      xh.setAttribute("x1", cx); xh.setAttribute("x2", cx); xh.setAttribute("visibility", "visible");
+      t.hidden = false; t.style.left = `${cx * k + 4}px`; t.style.top = `${+rc.dataset.y * k + 8}px`;
+      t.innerHTML = `<span>${i + 1} ธ.ค.</span><b>${v == null ? (metric === "cpl" ? "ไม่มีผลลัพธ์" : "ไม่มีข้อมูล") : fmtM(metric, v)}</b>`;
+    };
+  });
+  svg.onmouseleave = () => { t.hidden = true; xh.setAttribute("visibility", "hidden"); };
+}
+const TH = ["#2A2F3A", "#2E2A27", "#262C33", "#2B2833", "#24302D", "#30292A", "#272B35", "#2C2D28"];
+const CRE = ["รีวิวทีมช่างหน้างาน", "ส่งเร็ว สะดวก", "ลูกค้าเล่าเอง", "ก่อน/หลังติดตั้ง", "โปรเดือนนี้", "ผลงานบ้านจริง", "ทัวร์โชว์รูม", "ถามตอบ 30 วิ"];
+function openDrawer(i) {
+  openAt = i; const r = shown[i], g = G[r.g];
+  document.querySelectorAll("tr.row").forEach((tr) => tr.classList.toggle("open", +tr.dataset.i === i));
+  document.getElementById("d-meta").textContent = `${r.brand} · ${r.pf} Ads`;
+  document.getElementById("d-title").textContent = r.name;
+  const pill = document.getElementById("d-pill");
+  pill.className = `pill${r.on ? "" : " off"}`; pill.querySelector("span").textContent = r.on ? "แคมเปญเปิดอยู่" : "แคมเปญหยุดอยู่";
+  document.getElementById("d-pos").textContent = `${i + 1} / ${shown.length}`;
+  document.getElementById("d-prev").disabled = i <= 0;
+  document.getElementById("d-next").disabled = i >= shown.length - 1;
+  const cpm = 324.96 * (0.8 + (r.freq % 1) * .4), imp = r.spend / cpm * 1000, reach = imp / r.freq, clicks = imp * r.ctr;
+  const used = r.budget ? r.spend / r.budget : null;
+  const dev = r.dev == null ? "" : `<small class="${r.dev <= -.2 ? "good" : r.dev >= .5 ? "bad" : ""}">${r.dev > 0 ? "แพงกว่า" : "ถูกกว่า"}เฉลี่ยแบรนด์ ${pct(Math.abs(r.dev))}</small>`;
+  document.getElementById("d-body").innerHTML = `
+    <div class="advice" style="--c:${g.c}">
+      <p><b>${g.label}</b>${r.why}</p>
+      <p><small>ทำต่อ</small>${r.next}</p>
+    </div>
+    <dl class="kpis">
+      <div class="card"><dt>ค่าแอด</dt><dd>${baht(r.spend)}${r.delta == null ? "" : `<small>${r.delta >= 0 ? "▲" : "▼"} ${pct(Math.abs(r.delta))} เทียบเดือนก่อน</small>`}</dd></div>
+      <div class="card"><dt>ผลลัพธ์</dt><dd>${r.leads}</dd></div>
+      <div class="card"><dt>CPL</dt><dd>${r.cpl == null ? "—" : baht(r.cpl)}${dev}</dd></div>
+      <div class="card"><dt>ความถี่</dt><dd>${r.freq.toFixed(2)}×</dd></div>
+    </dl>
+    <div class="groups">
+      <section class="card"><h3>การใช้เงิน</h3><ul>
+        <li><span>CPM</span><b>${baht(cpm)}</b></li>
+        <li><span>CPC</span><b>${baht(r.spend / (clicks * 2.5))}</b></li>
+        <li><span>สัดส่วนค่าแอด</span><b>${pct(r.spend / 59140)}</b></li>
+        <li><span>งบเดือน</span><b>${r.budget ? baht(r.budget, 0) : "ยังไม่ตั้ง"}</b></li></ul>
+        ${used == null ? "" : `<div class="bud"><div class="track" role="img" aria-label="ใช้ ${pct(used)} ควรถึง ${pct(EXPECTED)}"><i style="width:${Math.min(100, used * 100)}%"></i><s style="left:${EXPECTED * 100}%"></s></div><b>ใช้ ${pct(used)}</b></div>`}</section>
+      <section class="card"><h3>การเข้าถึง</h3><ul>
+        <li><span>การแสดงผล</span><b>${int(imp)}</b></li>
+        <li><span>เข้าถึง (รวมรายวัน)</span><b>${int(reach)}</b></li>
+        <li><span>คลิกลิงก์</span><b>${int(clicks)}</b></li>
+        <li><span>CTR ลิงก์</span><b>${pct(r.ctr)}</b></li>
+        <li><span>CPC ลิงก์</span><b>${baht(r.spend / clicks)}</b></li></ul></section>
+      <section class="card"><h3>ยอดขายที่ Meta เห็น</h3><ul>
+        <li><span>การซื้อ</span><b>${r.roas ? Math.max(1, Math.round(r.spend * r.roas / 12000)) : "—"}</b></li>
+        <li><span>รายได้</span><b>${r.roas ? baht(r.spend * r.roas) : "—"}</b></li>
+        <li><span>ROAS</span><b>${r.roas ? r.roas.toFixed(2) + "×" : "—"}</b></li></ul></section>
+    </div>
+    <section class="card">
+      <div class="c-head"><h3>รายวัน</h3>
+        <div class="seg" role="group" aria-label="ตัวเลขในกราฟ">${METRICS.map(([k, l]) => `<button data-m="${k}" aria-pressed="${metric === k}">${l}</button>`).join("")}</div></div>
+      <div class="chart" id="chart"></div>
+    </section>
+    <section class="card cre">
+      <div class="c-head"><h3>ครีเอทีฟ<span>${r.cre} ชิ้น</span></h3>${r.tired ? `<span class="cre-tag">เริ่มล้า ${r.tired}</span>` : ""}</div>
+      <div class="cre-grid">${Array.from({ length: Math.min(r.cre, 6) }, (_, j) => `
+        <article class="cre-card" tabindex="0" aria-label="${CRE[j]}">
+          <div class="thumb" style="--th:${TH[j]}"><span class="type"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></svg>วิดีโอ</span><span class="play"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg></span></div>
+          <div class="meta"><b>${CRE[j]}</b><small>CTR ${pct(r.ctr * (1.2 - j * .12))} · ${(r.freq * (1.3 - j * .1)).toFixed(2)}×${j < r.tired ? "<em>เริ่มล้า</em>" : ""}</small></div>
+        </article>`).join("")}</div>
+    </section>`;
+  document.querySelectorAll("[data-m]").forEach((b) => b.onclick = () => { metric = b.dataset.m; document.querySelectorAll("[data-m]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); wireChart(r); });
+  wireChart(r);
+  const d = document.getElementById("drawer");
+  const wasOpen = !d.hidden;
+  d.hidden = false; document.getElementById("scrim").hidden = false;
+  document.getElementById("d-body").scrollTop = 0;
+  if (!wasOpen) document.getElementById("d-close").focus();
+}
+function closeDrawer() {
+  document.getElementById("drawer").hidden = true; document.getElementById("scrim").hidden = true;
+  const btn = document.querySelector(`tr.row[data-i="${openAt}"] .open-btn`); openAt = -1;
+  document.querySelectorAll("tr.row.open").forEach((t) => t.classList.remove("open")); btn?.focus();
+}
+document.getElementById("d-close").onclick = closeDrawer;
+document.getElementById("scrim").onclick = closeDrawer;
+document.getElementById("d-prev").onclick = () => openDrawer(openAt - 1);
+document.getElementById("d-next").onclick = () => openDrawer(openAt + 1);
+document.addEventListener("keydown", (e) => {
+  if (openAt < 0) return;
+  if (e.key === "Escape") closeDrawer();
+  if (e.key === "ArrowLeft" && openAt > 0) openDrawer(openAt - 1);
+  if (e.key === "ArrowRight" && openAt < shown.length - 1) openDrawer(openAt + 1);
+});
+document.getElementById("q").oninput = (e) => { query = e.target.value; render(); };
+const sb = document.getElementById("scope-btn"), sp = document.getElementById("scope-pop");
+if (sb && sp) sb.onclick = () => { const o = sp.hidden; sp.hidden = !o; sb.setAttribute("aria-expanded", String(o)); };
+render();
+</script>
+</body>
+</html>

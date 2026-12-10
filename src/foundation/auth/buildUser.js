@@ -1,4 +1,5 @@
 import { permsOf } from "../rbac/can.js";
+import { roleLabelOf } from "./roleLabels.js";
 
 /* buildUser — แปลงผู้ใช้ Supabase Auth + แถวสิทธิ์ เป็น user ของแอป (pure · มีเทสใน tests/authBuildUser.test.js)
    แหล่งสิทธิ์ 3 ทาง รวมกันได้:
@@ -39,7 +40,7 @@ export function buildUser(authUser, roleRows, saleRoleRows, mktProfile = null) {
     initial: (mkt?.display_name || email || "u").slice(0, mkt ? 2 : 1).toUpperCase(),
     role: mkt?.role ?? null,
     mktProfileId: mkt?.id ?? null,
-    roleLabel: allRoleNames.length ? allRoleNames.join(" · ") : "ยังไม่มี role",
+    roleLabel: allRoleNames.length ? allRoleNames.map(roleLabelOf).join(" · ") : "ยังไม่มี role",
     roles,
     saleRoles,
     permissions,

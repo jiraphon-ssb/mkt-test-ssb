@@ -47,7 +47,7 @@ export function jkSourceRow(facts = [], { today, runs = [] } = {}) {
 export const COVERAGE_METRICS = [
   { key: "inquiries", label: "คนทัก (ทีมกรอก)" },
   { key: "qualified_leads", label: "Lead", stage: "qualified" },
-  { key: "deposits", label: "ได้ออเดอร์", stage: "deposits" },
+  { key: "deposits", label: "มัดจำ", stage: "deposits" },
   { key: "orders", label: "ยืนยันออเดอร์" },
   { key: "gross_revenue", label: "ยอดขาย" },
 ];
@@ -115,7 +115,7 @@ export function coverageMatrix(facts = [], { brandIds = [], from, to, today = nu
 }
 
 export const GOAL_FIELDS = [
-  ["sales_target", "เป้ายอดขาย"], ["sales_new_target", "ยอดลูกค้าใหม่"], ["orders_target", "ยืนยันออเดอร์"], ["deposits_target", "ได้ออเดอร์"], ["leads_target", "Lead"], ["inquiry_target", "คนทัก"],
+  ["sales_target", "เป้ายอดขาย"], ["sales_new_target", "ยอดลูกค้าใหม่"], ["orders_target", "ยืนยันออเดอร์"], ["deposits_target", "มัดจำ"], ["leads_target", "Lead"], ["inquiry_target", "คนทัก"],
   ["ad_budget", "งบแอด"], ["cpl", "CPL"], ["roas", "ROAS"], ["pct_ads_new", "%Ads"], ["cac", "CAC"], ["cpi", "ต้นทุนต่อคนทัก"],
 ];
 
@@ -135,7 +135,7 @@ export function goalGaps(goal) {
 
 const INVENTORY = [
   ["goals", "เป้าหมายแบบใหม่ (งบแอด · CPL · ROAS · %Ads)", (d) => d.rowCount > 0 ? `${d.rowCount} เวอร์ชัน` : "ระบบพร้อม แต่ยังไม่มีใครบันทึกเป้าในหน้าเป้าหมาย"],
-  ["legacyTargets", "เป้าแบบเก่า (ยอด · ออเดอร์ · ได้ออเดอร์ · Lead · คนทัก)", (d) => d.rowCount > 0 ? `มีเดือน ${Object.keys(d.summary ?? {}).map((m) => m.slice(0, 7)).join(" · ")}` : "ยังไม่มี"],
+  ["legacyTargets", "เป้าแบบเก่า (ยอด · ออเดอร์ · มัดจำ · Lead · คนทัก)", (d) => d.rowCount > 0 ? `มีเดือน ${Object.keys(d.summary ?? {}).map((m) => m.slice(0, 7)).join(" · ")}` : "ยังไม่มี"],
   ["adSpendCsv", "ค่าแอดที่นำเข้าจากไฟล์ (Google · TikTok)", (d) => d.rowCount > 0 ? `${d.rowCount} แถว` : "ยังไม่มีใครนำเข้า"],
   ["budget", "งบประมาณรายได้ / การตลาด", (d) => d.rowCount > 0 ? `มีเดือน ${Object.keys(d.summary ?? {}).map((m) => m.slice(0, 7)).join(" · ")}` : "ยังไม่มีงบในช่วงนี้"],
   ["marketingPctTarget", "% การตลาดเป้า (โมดูลงบ)", (d) => d.summary?.active > 0 ? `ตั้งไว้ ${d.summary.active} รายการ` : "ยังไม่ได้ตั้ง"],

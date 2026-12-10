@@ -5,9 +5,12 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Film, ImageOff, Images, Image as ImageIcon, Play } from "lucide-react";
 import { clampIndex, mediaView, swipeStep } from "./creativeMedia.js";
+import { FORMAT_LABELS, creativeFormatOf } from "./creativeLibrary.js";
 import "./creativeMedia.css";
 
 const KIND_ICON = { video: Film, carousel: Images, image: ImageIcon, none: ImageOff };
+/* ไม่มีภาพแต่รู้รูปแบบจากชื่อ/Meta → ไอคอนของรูปแบบนั้น (9 ธ.ค. 69) */
+const FORMAT_ICON = { video: Film, image: ImageIcon, album: Images, carousel: Images, dynamic: Images };
 const MAX_DOTS = 10;
 
 /** openLabel = ข้อความของปุ่มบนรูป (หน้าคลังใช้ "เปิดดูชิ้นนี้" → หน้าต่างครีเอทีฟ · สเปก 2026-09-25) */
@@ -86,6 +89,8 @@ export function CreativeMedia({ row, onPreview, openLabel = "ดูตัวอ�
   };
 
   const KindIcon = KIND_ICON[view.kind];
+  const noneFormat = view.kind === "none" && FORMAT_ICON[creativeFormatOf(row)] ? creativeFormatOf(row) : null;
+  const NoneIcon = FORMAT_ICON[noneFormat] ?? ImageOff;
   const badge = multi ? "ชุดภาพ" : view.label;
   const alt = [asset?.copy?.headline || row.creative, multi ? `ภาพที่ ${index + 1} จาก ${view.count}` : null].filter(Boolean).join(" · ");
 
@@ -108,12 +113,13 @@ export function CreativeMedia({ row, onPreview, openLabel = "ดูตัวอ�
     </>}
     {state === "loading" && <span className="cl-media-skeleton" aria-hidden="true" />}
     {(state === "none" || broken) && <span className="cl-media-fallback">
-      <ImageOff size={24} aria-hidden="true" />
+      {!broken && noneFormat ? <><NoneIcon size={22} aria-hidden="true" /><b>{FORMAT_LABELS[noneFormat]}</b></> : <ImageOff size={22} aria-hidden="true" />}
       <strong>{broken ? (multi ? "ภาพนี้หมดอายุ" : "ภาพหมดอายุ") : "ยังไม่มีภาพ"}</strong>
       <small>{broken ? (multi ? "เลื่อนดูภาพอื่นได้ หรือดึงข้อมูลใหม่ในหน้าสถานะ Sync" : "กดดึงข้อมูลใหม่ในหน้าสถานะ Sync") : canPreview ? `กดเพื่อ${openLabel}` : "จะแสดงหลังดึง Creative สำเร็จ"}</small>
     </span>}
     {item?.type === "video" && !broken && <span className="cl-media-play" aria-hidden="true"><Play size={20} fill="currentColor" /></span>}
-    <span className="cl-media-badge"><KindIcon size={12} aria-hidden="true" />{badge}</span>
+    {/* ไม่มีภาพ = ไม่ขึ้นป้าย "ไม่มีภาพ" ซ้ำกับข้อความกลางกรอบ (9 ธ.ค. 69) */}
+    {view.kind !== "none" && <span className="cl-media-badge"><KindIcon size={12} aria-hidden="true" />{badge}</span>}
     {canPreview && <button type="button" className="cl-media-open" onClick={openPreview} aria-label={`${openLabel} ${row.creative} (${view.label})`}>
       <span className="cl-media-hint" aria-hidden="true">{openLabel}</span>
     </button>}

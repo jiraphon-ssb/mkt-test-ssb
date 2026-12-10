@@ -2,6 +2,7 @@
 import { Dropdown } from "./Dropdown.jsx";
 
 export function CompareControl({ period, value, onChange }) {
-  if (period === "mtd") return <span className="aw-fixed-compare" title="ช่วงเดือนนี้เทียบวันเดียวกันของเดือนก่อนทุกตัวเลข">เทียบ · วันเดียวกันเดือนก่อน</span>;
+  /* เดือนนี้ล็อกเทียบวันเดียวกันเดือนก่อน — ไม่ใช่ตัวเลือก ไม่ต้องมีชิปที่กดไม่ได้บนแถบ (อาร์ต 9 ธ.ค. 69 รื้อหัวหน้า) · บอกที่หัว "เทียบเดือนก่อน" แทน */
+  if (period === "mtd") return null;
   return <Dropdown label="เทียบ" options={[["previous", period === "wtd" ? "สัปดาห์ก่อน" : "ช่วงก่อน"], ["lastMonth", "เดือนก่อน"]]} value={value} onChange={onChange} />;
 }

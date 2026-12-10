@@ -1,7 +1,7 @@
 /* Organisation structure — the SSB Group's legal entities and brands.
    This is structural master data (who exists), NOT financial figures.
-   Financial numbers always come through apiClient. The ContextSwitcher and
-   any module that needs entity/brand labels read from here.
+   Financial numbers always come through apiClient. The menu brand picker
+   (shell/useBrandChoice) and any module that needs entity/brand labels read from here.
 
    Legal entities: DD FINIX, SSB, TMK  (3 นิติบุคคล)
    Brands: TEAMDEE, JK Design, t around */

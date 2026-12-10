@@ -1,13 +1,37 @@
 /* Overview ใช้ยอดจริงและเป้าจากระบบขาย (pure) — ค่าแอดยังเป็นของ Meta · ไม่มีข้อมูล = null พร้อมเหตุผล */
 import { describe, it, expect } from "vitest";
 import {
-  cashSummary, goalTargetsByBrand, combineGoalTargets, plansFromSalesGoals, salesFactsByBrand, applySalesToBrands, applySalesToSummary, salesPipeline, campaignSalesSummary, salesTrendValue,
+  cashSummary, goalTargetsByBrand, revenueOf, targetOf, combineGoalTargets, plansFromSalesGoals, salesFactsByBrand, applySalesToBrands, applySalesToSummary, salesPipeline, campaignSalesSummary, salesTrendValue,
 } from "../src/modules/marketing/ads/salesOverview.js";
 
 const goal = (brand_id, patch = {}) => ({ brand_id, month: "2026-09-01", version: 2, goal_source: "sale_goal", sales_target: 1000000, sales_new_target: 600000, ad_budget: 100000,
   platform_budgets: { meta: 80000, google: 20000 }, platform_pct: { meta: 80, google: 20 }, roas: 6, pct_ads_new: 0.16, cpl: 400, caps: { cpl: 420 }, cac: 5000,
   inquiry_target: 2000, leads_target: 300, deposits_target: 120, orders_target: 60, ...patch });
 const legacy = (brand_id) => ({ brand_id, month: "2026-09-01", version: 0, goal_source: "sale_target", sales_target: 3300000, sales_new_target: 2000000, ad_budget: null, platform_budgets: {}, platform_pct: {}, roas: null, pct_ads_new: null, cpl: null, caps: {}, inquiry_target: 1173, leads_target: 344, deposits_target: 206, orders_target: 193 });
+
+/* อาร์ต 9 ธ.ค. 69: แยกได้ ยอดรวม · ลูกค้าใหม่ · ลูกค้าเก่า — ลูกค้าเก่า = รวม − ใหม่ (revenue_new เป็นส่วนหนึ่งของ gross_revenue) */
+describe("ฐานยอด ลูกค้าเก่า (old)", () => {
+  it("revenueOf: รวม · ใหม่ · เก่า = รวม − ใหม่ · ไม่รู้ตัวใดตัวหนึ่ง = null", () => {
+    const x = { revenue: 400000, revenueNew: 150000 };
+    expect(revenueOf(x, "total")).toBe(400000);
+    expect(revenueOf(x, "new")).toBe(150000);
+    expect(revenueOf(x, "old")).toBe(250000);
+    expect(revenueOf({ revenue: 400000, revenueNew: null }, "old")).toBeNull();
+    expect(revenueOf(null, "old")).toBeNull();
+  });
+  it("targetOf: เป้าเก่า = เป้ารวม − เป้าลูกค้าใหม่ · ไม่มีเป้าใหม่ = ไม่มีเป้าเก่า", () => {
+    expect(targetOf(goal("b_td"), "old")).toBe(400000);
+    expect(targetOf(goal("b_td"), "new")).toBe(600000);
+    expect(targetOf(goal("b_td"), "total")).toBe(1000000);
+    expect(targetOf(goal("b_td", { sales_new_target: null }), "old")).toBeNull();
+    expect(targetOf(goal("b_td", { sales_new_target: 1000000 }), "old")).toBeNull();
+  });
+  it("ทุกจุดที่เลือกฐานได้ ใช้ลูกค้าเก่าได้", () => {
+    expect(plansFromSalesGoals({ goals: [goal("b_td")], month: "2026-09", basis: "old" }).salesTargets[0].amount).toBe(400000);
+    const sales = [{ brand_id: "b_td", fact_date: "2026-09-01", gross_revenue: 50000, revenue_new: 20000 }];
+    expect(salesTrendValue({ sales, key: "revenue", brandIds: ["b_td"], basis: "old", from: "2026-09-01", to: "2026-09-01" })).toBe(30000);
+  });
+});
 
 describe("goalTargetsByBrand — เป้าระบบขาย → เป้าที่เส้นเทียบเป้าใช้", () => {
   it("หน้าเป้าหมายแบบใหม่: ROAS · %Ads ต่อยอดใหม่ · CPL ใช้เพดานก่อน · จำนวน funnel", () => {
@@ -411,5 +435,53 @@ describe("plansFromSalesGoals — งบทุกแพลตฟอร์ม ไ
   it("งบรายแพลตฟอร์มรวมกันได้เท่างบรวมของแบรนด์", () => {
     const total = plansFromSalesGoals({ goals: [nov()], month: "2026-11" }).adBudgets.reduce((n, b) => n + b.amount, 0);
     expect(total).toBe(210000);
+  });
+});
+
+/* อาร์ต 10 ธ.ค. 69: JUNTAKARN (b_jt) เป้ามาจาก TMK — มี ROAS (5) แต่ไม่มีเป้า %Ads และไม่มีเป้าลูกค้าใหม่
+   → %Ads ของ JUNTAKARN วัดต่อ "ยอดรวม" ทั้งค่าจริงและเป้า (เพดาน = งบแอด ÷ เป้ายอด = 1/ROAS)
+   แบรนด์อื่นยังวัดต่อยอดลูกค้าใหม่ตามนิยามหน้าเป้าหมายของพี่ทัช */
+describe("%Ads ของ JUNTAKARN วัดต่อยอดรวม", () => {
+  const tmk = { brand_id: "b_jt", month: "2026-12-01", goal_source: "tmk_month", sales_target: 255000, sales_new_target: null, ad_budget: 51000, roas: 5, pct_ads_new: null };
+
+  it("เป้า: ไม่มี pct_ads_new = เพดานคิดจากงบแอด ÷ เป้ายอด (ROAS 5 → ไม่เกิน 20%)", () => {
+    expect(goalTargetsByBrand([tmk], "2026-12-01").get("b_jt").pctAds).toBeCloseTo(0.2);
+  });
+  it("เป้า: มีคนตั้ง pct_ads_new เองแล้ว = ใช้ค่าที่ตั้ง · ไม่มีงบหรือเป้ายอด = ยังไม่มีเพดาน", () => {
+    expect(goalTargetsByBrand([{ ...tmk, pct_ads_new: 0.18 }], "2026-12-01").get("b_jt").pctAds).toBe(0.18);
+    expect(goalTargetsByBrand([{ ...tmk, ad_budget: null }], "2026-12-01").get("b_jt").pctAds).toBeNull();
+  });
+  it("เป้า: แบรนด์อื่นที่ไม่มี pct_ads_new ยังเป็น null — ไม่คิดแทน (ฐานลูกค้าใหม่ต้องมีคนตั้ง)", () => {
+    expect(goalTargetsByBrand([{ ...tmk, brand_id: "b_td" }], "2026-12-01").get("b_td").pctAds).toBeNull();
+  });
+  it("เป้ารวม: JUNTAKARN มีเพดานแล้ว เป้า %Ads ภาพรวมไม่หายอีก", () => {
+    const targets = goalTargetsByBrand([tmk, goal("b_td", { month: "2026-12-01", pct_ads_new: 0.102 })], "2026-12-01");
+    const out = combineGoalTargets([...targets.entries()].map(([id, t]) => ({ targets: t, weights: { revenue: id === "b_jt" ? 255000 : 1000000 } })));
+    expect(out.pctAds).toBeCloseTo((0.2 * 255000 + 0.102 * 1000000) / 1255000);
+  });
+
+  it("ค่าจริง: salesFactsByBrand มี adsBase = ยอดรวมของ JUNTAKARN · ยอดลูกค้าใหม่ของแบรนด์อื่น", () => {
+    const out = salesFactsByBrand([
+      fact("b_jt", "2026-12-01", { gross_revenue: 50000, revenue_new: 20000 }),
+      fact("b_td", "2026-12-01", { gross_revenue: 80000, revenue_new: 30000 }),
+    ], { from: "2026-12-01", to: "2026-12-01" });
+    expect(out.get("b_jt").adsBase).toBe(50000);
+    expect(out.get("b_td").adsBase).toBe(30000);
+  });
+  it("ค่าจริง: การ์ดแบรนด์ · ภาพรวม · funnel · หน้าแคมเปญ · กราฟ หารด้วย adsBase ชุดเดียวกัน", () => {
+    const facts = [
+      fact("b_jt", "2026-12-01", { gross_revenue: 50000, revenue_new: 20000 }),
+      fact("b_td", "2026-12-01", { gross_revenue: 80000, revenue_new: 30000 }),
+    ];
+    const sales = salesFactsByBrand(facts, { from: "2026-12-01", to: "2026-12-01" });
+    const rows = [{ id: "b_jt", name: "JUNTAKARN", spend: 10000, pace: {} }, { id: "b_td", name: "TEAMDEE", spend: 6000, pace: {} }];
+    const brands = applySalesToBrands(rows, { sales, sourceBrandIds: ["b_jt", "b_td"] });
+    expect(brands[0].pctAds).toBeCloseTo(0.2);          // 10,000 ÷ ยอดรวม 50,000 (ไม่ใช่ ÷ ยอดใหม่ 20,000 = 50%)
+    expect(brands[1].pctAds).toBeCloseTo(0.2);          // 6,000 ÷ ยอดใหม่ 30,000
+    expect(applySalesToSummary({ spend: 16000 }, brands, "2026-12-01").pctAds).toBeCloseTo(16000 / 80000);
+    const jt = salesPipeline({ sales: sales.get("b_jt"), spend: 10000 }).items.find((it) => it.key === "pctAds");
+    expect(jt.value).toBeCloseTo(0.2);
+    expect(campaignSalesSummary({ sales: facts, brandIds: ["b_jt", "b_td"], spendByBrand: { b_jt: 10000, b_td: 6000 }, from: "2026-12-01", to: "2026-12-01", sourceBrandIds: ["b_jt", "b_td"] }).pctAds).toBeCloseTo(0.2);
+    expect(salesTrendValue({ sales: facts, key: "pctAds", brandIds: ["b_jt"], spend: 10000, from: "2026-12-01", to: "2026-12-01" })).toBeCloseTo(0.2);
   });
 });

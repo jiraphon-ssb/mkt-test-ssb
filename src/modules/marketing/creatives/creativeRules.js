@@ -8,14 +8,14 @@ import { fmtInt, fmtMoney, fmtNum, trunc2 } from "../dash/charts/theme.js";
 export const CREATIVE_RULE_METRICS = [
   { key: "cpa", label: "ต้นทุนต่อการซื้อ (Meta)", kind: "cost", count: "purchases", noun: "การซื้อ", unit: "money", defaultOp: "lte" },
   // ฟิลด์ leads ใช้ event ที่เลือกใน connection จึงต้องใช้คำกลาง (รายละเอียด event แสดงบนการ์ด)
-  { key: "cpl", label: "ต้นทุนต่อผลลัพธ์จาก Meta", kind: "cost", count: "leads", noun: "ผลลัพธ์", unit: "money", defaultOp: "lte" },
+  { key: "cpl", label: "ต้นทุนต่อแชท", kind: "cost", count: "leads", noun: "แชท", unit: "money", defaultOp: "lte" },
   { key: "cpc", label: "ต้นทุนต่อคลิกทั้งหมด (CPC)", kind: "cost", count: "clicks", noun: "คลิก", unit: "money", defaultOp: "lte" },
   { key: "cpm", label: "ต้นทุนต่อ 1,000 การเห็น (CPM)", kind: "cost", count: "impressions", noun: "การเห็น", per: 1000, unit: "money", defaultOp: "lte" },
   { key: "roas", label: "ROAS จากการซื้อ (Meta)", kind: "ratio", unit: "times", defaultOp: "gte" },
   { key: "ctr", label: "CTR ทั้งหมด", kind: "ratio", unit: "pct", scale: 100, defaultOp: "gte" },
   { key: "frequency", label: "ความถี่เฉลี่ยรายวัน", kind: "ratio", unit: "times", defaultOp: "lte" },
   { key: "purchases", label: "จำนวนการซื้อ", kind: "count", unit: "count", defaultOp: "gte" },
-  { key: "leads", label: "จำนวนผลลัพธ์จาก Meta", kind: "count", unit: "count", defaultOp: "gte" },
+  { key: "leads", label: "จำนวนแชท", kind: "count", unit: "count", defaultOp: "gte" },
   { key: "spend", label: "ค่าแอด", kind: "money", unit: "money", defaultOp: "lte" },
 ];
 const METRIC = Object.fromEntries(CREATIVE_RULE_METRICS.map((m) => [m.key, m]));
@@ -95,7 +95,7 @@ export const ruleTitle = (rule) => {
   const name = String(rule?.name ?? "").trim();
   if (!name || GENERIC_RULE_NAMES.test(name)) return canonicalRuleLabel(rule);
   const normalized = name.replace(/\broas\b/ig, "ROAS").replace(/\bctr\b/ig, "CTR");
-  return rule?.metric === "cpl" ? normalized.replace(/\bcpl\b/ig, "ต้นทุนต่อผลลัพธ์จาก Meta") : normalized;
+  return rule?.metric === "cpl" ? normalized.replace(/\bcpl\b/ig, "ต้นทุนต่อแชท") : normalized;
 };
 
 /** ชื่อผลกฎภาษาไทย — ใช้ร่วมกันทั้งการ์ด ตาราง และหน้าต่างครีเอทีฟ */

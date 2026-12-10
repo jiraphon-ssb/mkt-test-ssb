@@ -4,10 +4,10 @@ import { isoDay } from "../adsScope.js";
 import { REPORT_FILTERS_SESSION_KEY, readReportFilters, sharedFilters, writeReportFilters } from "./reportFilters.js";
 
 /* จำตัวกรองกลางในแท็บนี้ (sessionStorage) — เปิดแบบส่วนตัว/บล็อกไว้ = ไม่จำ ลิงก์ยังใช้ได้ */
-const readSession = () => {
+export const readSession = () => {
   try { return JSON.parse(sessionStorage.getItem(REPORT_FILTERS_SESSION_KEY) ?? "null"); } catch { return null; }
 };
-const saveSession = (value) => {
+export const saveSession = (value) => {
   try { sessionStorage.setItem(REPORT_FILTERS_SESSION_KEY, JSON.stringify(value)); } catch { /* ไม่จำก็ได้ */ }
 };
 

@@ -12,7 +12,7 @@ export const GOAL_EDIT_FIELDS = [
   { key: "sales_new_target", label: "เป้ายอดลูกค้าใหม่", unit: "money", hint: "ใช้ตอนหน้าภาพรวมอยู่โหมด “ยอดใหม่”" },
   { key: "ad_budget", label: "งบแอด", unit: "money", hint: "งบค่าแอด Meta ของเดือนนี้" },
   { key: "orders_target", label: "เป้ายืนยันออเดอร์", unit: "count", hint: "จำนวนออเดอร์ที่รับรู้ยอด" },
-  { key: "deposits_target", label: "เป้าได้ออเดอร์", unit: "count", hint: "เข้าสเตจออกแบบครั้งแรก" },
+  { key: "deposits_target", label: "เป้ามัดจำ", unit: "count", hint: "เข้าสเตจออกแบบครั้งแรก" },
   { key: "leads_target", label: "เป้า Lead", unit: "count", hint: "คนทักที่กลายเป็น Lead" },
   { key: "inquiry_target", label: "เป้าคนทัก", unit: "count", hint: "จำนวนคนทักที่ทีมต้องได้" },
   { key: "cpl", label: "CPL ที่ตั้งไว้", unit: "money", hint: "ค่าแอดต่อ 1 Lead ที่ยอมรับได้" },
@@ -22,7 +22,7 @@ export const GOAL_EDIT_FIELDS = [
   { key: "pct_ads_new", label: "%Ads เป้า", unit: "pct", hint: "ค่าแอด ÷ ยอดลูกค้าใหม่" },
 ];
 
-/* กลุ่มสำหรับหน้าตั้งค่า — เรียงตามเส้นทางลูกค้า (คนทัก → Lead → ได้ออเดอร์ → ยืนยันออเดอร์)
+/* กลุ่มสำหรับหน้าตั้งค่า — เรียงตามเส้นทางลูกค้า (คนทัก → Lead → มัดจำ → ยืนยันออเดอร์)
    44 ช่องเรียงติดกันเป็นตารางเดียวอ่านไม่ออกว่าอะไรเกี่ยวกับอะไร */
 export const GOAL_FIELD_GROUPS = [
   { key: "money", label: "ยอดและงบ", fields: ["sales_target", "sales_new_target", "ad_budget"] },

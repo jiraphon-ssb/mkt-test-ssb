@@ -49,6 +49,29 @@ describe("การ์ดยอดขาย", () => {
     expect(within(side).getByText(/ช้ากว่าแผน ฿1,044,601.00/)).toBeTruthy();
     expect(within(side).getByText(/ต้องทำให้ได้เฉลี่ย ฿252,733.44\/วัน ใน 9 วันที่เหลือ/)).toBeTruthy();
   });
+  /* อาร์ต 9 ธ.ค. 69 "ภาพสองมีที่โล่ง": คอลัมน์หน้าปัดยาวกว่าซ้ายเพราะซ้ำตัวเลข → ฝั่งหน้าปัดเหลือ หน้าปัด + ประโยคตัดสินใจ + คำอธิบาย
+     "ถึงวันนี้ควรได้" กับ "ที่เหลือถึงเป้า" ย้ายไปอยู่ในตัวเลขฝั่งซ้าย (ไม่หาย) */
+  it("ฝั่งหน้าปัด: หัวข้อ + หน้าปัด + ประโยคตัดสินใจ · ควรได้ถึงวันนี้/ที่เหลือถึงเป้า อยู่ในตัวเลขฝั่งซ้าย · h1 คือชื่อสิ่งที่ดู", () => {
+    const { container } = show(model());
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("ภาพรวมทุกแบรนด์");
+    const sideEl = container.querySelector(".aw-hero-side"), side = within(sideEl);
+    expect(side.getByRole("heading", { name: /จังหวะทำยอด/ })).toBeTruthy();
+    expect(sideEl.querySelector("dl")).toBeNull();
+    const facts = within(container.querySelector(".aw-hero-main .aw-facts"));
+    expect(facts.getByText(/ถึงวันนี้ควรได้/)).toBeTruthy();
+    expect(facts.getByText(/ที่เหลือถึงเป้า/)).toBeTruthy();
+    expect(container.querySelectorAll(".aw-hero-main .aw-facts > div")).toHaveLength(6);
+  });
+  /* ตรวจ UI 9 ธ.ค. 69: หัวส่วนเป็น div — มี h1 แล้วกระโดดไป h3 คนใช้โปรแกรมอ่านจอไล่หัวข้อไม่ได้ */
+  it("หัวข้อของแต่ละส่วนเป็น h2 ใต้ h1 · ไม่ข้ามระดับ", () => {
+    show(model());
+    const h2 = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    expect(h2.some((t) => t.startsWith("จังหวะทำยอด"))).toBe(true);
+    expect(h2.some((t) => t.startsWith("ประสิทธิภาพ"))).toBe(true);
+    expect(h2.some((t) => t.startsWith("จากความสนใจ สู่ยอดขาย"))).toBe(true);
+    expect(h2.some((t) => t.startsWith("แบรนด์"))).toBe(true);
+    expect(screen.queryAllByRole("heading", { level: 3 })).toHaveLength(0);
+  });
   it("ป้ายมุมการ์ด: ยอดช้า = ต้องเร่ง · งบใช้เร็ว = เฝ้าระวัง (ระบบป้ายเดียวทั้งหน้า — อาร์ตขอ 21 ก.ย. ค่ำ)", () => {
     const { container } = show(model());
     expect(container.querySelector(".aw-hero .aw-flag").textContent).toBe("ต้องเร่ง");        // ยอดรวม 63.60% = bad
@@ -58,34 +81,32 @@ describe("การ์ดยอดขาย", () => {
 });
 
 describe("หน้าปัดจังหวะ (อาร์ตเคาะ 21 ก.ย. 69)", () => {
-  it("การ์ดหลัก 2 อันขนาดเท่ากัน (ยอดขาย · งบ) และใช้คำของตัวเอง", () => {
+  /* รื้อ UI 9 ธ.ค. 69 (mockup ที่อาร์ตอนุมัติ): หน้าปัดใหญ่เหลืออันเดียว = จังหวะทำยอด
+     งบย้ายเข้าแถบเดียวกับ ROAS/%Ads เป็นหน้าปัดเล็ก — คำของงบต้องยังเป็นของงบ */
+  it("หน้าปัดใหญ่อันเดียว (จังหวะยอด) · งบเป็นหน้าปัดเล็กในแถบประสิทธิภาพและใช้คำของงบ", () => {
     const { container } = show(model());
     const big = [...container.querySelectorAll(".pg:not(.pg--mini)")];
-    expect(big).toHaveLength(2);
-    expect(new Set(big.map((g) => g.querySelector("svg").getAttribute("width"))).size).toBe(1);
-    expect(big[0].textContent).toContain("ช้ากว่าแผน");      // ยอดขาย — คำของจังหวะรายเดือน
-    expect(big[1].textContent).toContain("ใช้เร็วกว่าแผน");   // งบ — คำของงบ
+    expect(big).toHaveLength(1);
+    expect(big[0].closest(".aw-hero-side")).toBeTruthy();
+    expect(big[0].textContent).toContain("ช้ากว่าแผน");
+    const budget = [...container.querySelectorAll(".aw-middle .aw-panel")].find((p) => p.textContent.includes("งบโฆษณา"));
+    expect(budget.querySelectorAll(".pg.pg--mini")).toHaveLength(1);
+    expect(budget.textContent).toContain("ใช้เร็วกว่าแผน");
   });
   /* รื้อ 21 ก.ย. ค่ำ (อาร์ตให้สิทธิ์เต็ม): ฝั่งซ้ายคือ "ตัวเลือกแบรนด์" ไม่ใช่แดชบอร์ดย่อ —
      หน้าปัด 10 อันในราง 250px ทำให้การ์ดสูงจนต้องเลื่อนหาแบรนด์ · เปลี่ยนเป็นการ์ดเตี้ย:
      แถบเป้า + สถานะยอดหนึ่งบรรทัด · ค่าแอดพูดเฉพาะเมื่อมีเรื่อง (แบรนด์ปกติ = เงียบ) */
-  it("ฝั่งซ้าย: การ์ดเตี้ย แถบเป้า + สถานะยอด · ค่าแอดโผล่เฉพาะเมื่อมีปัญหา · ไม่มีหน้าปัดในราง", () => {
+  it("ไม่มีรางแบรนด์ซ้ายแล้ว (เลือกแบรนด์จาก sidebar) — จังหวะรายแบรนด์อยู่ในตาราง · ค่าแอดเกินงบเห็นในตาราง", () => {
     const { container } = show(model());
-    const cards = [...container.querySelectorAll(".aw-brand")];
-    expect(cards).toHaveLength(3);                                    // ภาพรวม + 2 แบรนด์
-    expect(container.querySelectorAll(".aw-brands .pg")).toHaveLength(0);
-    const td = cards.find((card) => card.textContent.includes("TEAMDEE"));
-    expect(td.querySelectorAll(".aw-track")).toHaveLength(1);
-    expect(td.textContent).toContain("จังหวะ");
+    expect(container.querySelector(".aw-brands")).toBeNull();
+    expect(container.querySelectorAll(".aw-brand")).toHaveLength(0);
+    const rows = [...container.querySelectorAll(".aw-brandtable tbody tr")];
+    const td = rows.find((r) => r.textContent.includes("TEAMDEE"));
     expect(td.textContent).toContain("63.70%");
     expect(td.textContent).toContain("ช้ากว่าแผน");
-    expect(td.textContent).not.toContain("ค่าแอด");                    // งบตามแผน = ไม่ต้องพูด
-    const ta = cards.find((card) => card.textContent.includes("t around"));
-    expect(ta.textContent).toContain("ค่าแอด");
-    expect(ta.textContent).toContain("เกินงบ");
+    const ta = rows.find((r) => r.textContent.includes("t around"));
     expect(ta.textContent).toContain("181.07%");
-    const all = cards.find((card) => card.textContent.includes("ภาพรวมทุกแบรนด์"));
-    expect(all.textContent).toContain("ใช้เร็วกว่าแผน");               // 116.43% = เร็วแต่ยังไม่เกินงบ
+    expect(ta.textContent).toContain("เกินงบ");
   });
 });
 
@@ -118,8 +139,21 @@ describe("การ์ดประสิทธิภาพ — กฎ: หนึ
     const tile2 = [...bad.container.querySelectorAll(".aw-efficiency .aw-metric")][1];
     expect(tile2.querySelector(".aw-flag").textContent).toBe("ต้องแก้");
     // เทียบเดือนก่อน (อาร์ตขอ 21 ก.ย. ค่ำ): ROAS มีฐานเทียบ = บอกทิศ · %Ads ไม่มี = บอกตรงๆ
-    expect(within(tiles[0]).getByText(/▲ 9\.75% ดีขึ้น/)).toBeTruthy();       // 8.78 จาก 8.00
+    /* อาร์ต 9 ธ.ค. 69 "ภาพสามแปลกๆ": %Ads ขึ้น "▼ 8.28% ดีขึ้น" ลูกศรลงคู่คำว่าดีขึ้น อ่านขัดกัน → บอกเป็นคำ สูงกว่า/ต่ำกว่า แล้วค่อยตัดสิน */
+    expect(tiles[0].textContent).toContain("สูงกว่าเดือนก่อน 9.75% · ดีขึ้น");   // 8.78 จาก 8.00
+    expect(within(tiles[0]).getByText("ดีขึ้น").className).toContain("ads-good");
+    expect(tiles[0].textContent).not.toMatch(/[▲▼]/);
     expect(within(tiles[1]).getByText("เทียบเดือนก่อนไม่ได้")).toBeTruthy();
+  });
+  /* อาร์ต 10 ธ.ค. 69 "สะเปะสะปะ": กล่องงบใช้โครงเดียวกับกล่อง ROAS/%Ads (หัว → ตัวเลข+หน้าปัด → เส้นคั่น → สถานะ) ทุกแถวจึงตรงกัน */
+  it("%Ads ลดลงจากเดือนก่อน = 'ต่ำกว่าเดือนก่อน · ดีขึ้น' · กล่องงบโครงเดียวกับกล่อง ROAS/%Ads", () => {
+    const { container } = show(model({ overallPipeline: { items: [{ key: "roas", value: 8.78, before: 8.0 }, { key: "pctAds", value: 0.1379, before: 0.15, sense: "lower" }] } }));
+    const tile = [...container.querySelectorAll(".aw-efficiency .aw-metric")][1];
+    expect(tile.textContent).toMatch(/ต่ำกว่าเดือนก่อน 8\.0\d% · ดีขึ้น/);
+    const budget = container.querySelector(".aw-budget .aw-metric");
+    expect(budget.querySelector(".aw-metric-head").textContent).toContain("ค่าแอด");
+    expect(budget.querySelector(".aw-metric-body .aw-metric-num")).toBeTruthy();
+    expect(budget.querySelector(".aw-metric-foot .aw-budget-state")).toBeTruthy();   // สถานะอยู่ใต้เส้นคั่น ระดับเดียวกับ "ทำได้ …% ของเป้า"
   });
 });
 
@@ -152,11 +186,35 @@ describe("ตัวกรองช่วงวันที่บน Overview", (
 
   it("ใช้ภาษาของช่วงที่เลือกและไม่แสดง pace/คาดการณ์รายเดือน", () => {
     const { container } = show(rangeModel());
-    expect(screen.getByText("15 – 21 ก.ย. · ยอดขาย ค่าแอด และประสิทธิภาพตามช่วงที่เลือก")).toBeTruthy();
+    // ช่วงอยู่บนตัวเลือกช่วง + หัวการ์ดยอด — ใต้ชื่อหน้าไม่พูดซ้ำแล้ว (รื้อหัวหน้า 9 ธ.ค. 69)
+    expect(container.querySelector(".aw-header p")).toBeNull();
+    expect(container.querySelector(".aw-hero .aw-eyebrow").textContent).toContain("15 – 21 ก.ย.");
     expect(screen.getAllByText("ช่วงที่เลือก").length).toBeGreaterThan(0);
     expect(screen.queryByText("ควรถึงวันนี้")).toBeNull();
     expect(screen.queryByText("คาดปิดเดือน")).toBeNull();
     expect(container.querySelectorAll(".pg")).toHaveLength(0);
+  });
+
+  /* อาร์ต 9 ธ.ค. 69 "ลบสูตรที่ใช้ · ทำไมไม่เอาแบบหน้าแรก" — ช่วงที่เลือกใช้กล่องประสิทธิภาพ + funnel แบบเดียวกับเดือนนี้ */
+  it("ประสิทธิภาพเป็นกล่อง ROAS/%Ads แบบหน้าเดือน · ไม่มีสูตรที่ใช้ · เทียบช่วงก่อนหน้า ไม่พูดเรื่องเป้า", () => {
+    const { container } = show(rangeModel());
+    expect(container.querySelector(".aw-formula")).toBeNull();
+    expect(container.textContent).not.toContain("สูตรที่ใช้");
+    const boxes = container.querySelectorAll(".aw-efficiency .aw-metric");
+    expect(boxes).toHaveLength(2);
+    expect(boxes[0].querySelector(".aw-metric-num").textContent).toBe("8.78×");
+    expect(boxes[0].querySelector(".aw-metric-head small").textContent).toBe("15 – 21 ก.ย.");
+    const foot = boxes[0].querySelector(".aw-metric-foot").textContent;
+    expect(foot).toContain("สูงกว่าช่วงก่อนหน้า 9.75%");
+    expect(foot).not.toContain("ยังไม่ตั้งเป้า");
+    expect(foot).not.toContain("เดือนก่อน");
+  });
+  it("funnel ใช้การ์ดขั้นแบบหน้าเดือน (ป้าย → บอก % ผ่าน) เทียบช่วงก่อนหน้า", () => {
+    const seen = [];
+    const { container } = render(<MemoryRouter><AdsWorkspace v={rangeModel()} ads={ads()} controls={null}
+      ChannelCard={() => null} SalePipeline={(p) => { seen.push(p); return null; }} settings={{}} updateAdsControl={() => {}} toast={() => {}} /></MemoryRouter>);
+    expect(seen.at(-1)).toMatchObject({ row: true, gauge: true, vsLabel: "ช่วงก่อนหน้า", goals: null });
+    expect(container.querySelector(".aw-journey .aw-section-label").textContent).toContain("ป้าย → คือ % ที่ผ่านจากขั้นก่อน");   // ป้ายอยู่หัวขั้นแล้ว ไม่ได้นั่งบนเส้นคั่น (10 ธ.ค. 69)
   });
 
   it("ตารางแบรนด์เทียบช่วงก่อนหน้าและยังเปิดรายละเอียดแบรนด์ได้", () => {
@@ -189,12 +247,11 @@ describe("ป้ายเปอร์เซ็นต์และคำแนะ�
   const slowSpender = brand("b_jd", "JK Design", 20789, 100000, 3000, 20000);   // งบ 21.42% ของที่ควรใช้ (ตัดไม่ปัด)
   const v = () => model({ brands: [...brands, slowSpender], pipelines: { b_td: { items: [] }, b_ta: { items: [] }, b_jd: { items: [] } } });
 
-  it("การ์ดแบรนด์: % ของเป้าเดือนของแบรนด์นั้น (เดิมเขียน 'ของเป้ารวม' ทั้งที่ไม่ใช่เป้ารวม) · บรรทัดจังหวะขึ้นต้นด้วย 'จังหวะ'", () => {
+  it("ตารางแบรนด์: แถบยอดบอก % ของเป้าเดือนของแบรนด์นั้น (ไม่ใช่เป้ารวม)", () => {
     const { container } = show(v());
-    const card = [...container.querySelectorAll(".aw-brand")].find((b) => b.textContent.includes("TEAMDEE"));
-    expect(card.textContent).toContain("44.59% ของเป้าเดือน");            // 1,560,880 ÷ 3,500,000
-    expect(card.textContent).not.toContain("ของเป้ารวม");
-    expect(card.querySelector(".aw-brand-line").textContent).toMatch(/^จังหวะ 63\.70% · ช้ากว่าแผน$/);
+    const row = [...container.querySelectorAll(".aw-brandtable tbody tr")].find((r) => r.textContent.includes("TEAMDEE"));
+    expect(row.querySelector(".aw-track").getAttribute("aria-label")).toContain("44.59%");   // 1,560,880 ÷ 3,500,000
+    expect(row.textContent).not.toContain("ของเป้ารวม");
   });
   it("หัวการ์ด: 'ของเป้าทั้งเดือน' กับ 'ของที่ควรได้ถึงวันนี้' — คนละตัวหาร อ่านแล้วไม่สับสน", () => {
     const { container } = show(v());
@@ -228,45 +285,16 @@ describe("รีวิว UX 25 ก.ย. ข้อ 10 และ 16", () => {
   });
 });
 
-/* 26 ก.ย. (สเปก overview-cash): กล่องเงินจริงต่อจากงบ · ยกเลิกเฉพาะเมื่อมี · TMK บอกตรงๆ · ตารางมีคอลัมน์เงินเข้า */
-describe("กล่องเงินจริง", () => {
+/* อาร์ตสั่งลบกล่องเงินจริงออกจากหน้า (10 ธ.ค. 69) — เงินเข้ายังเห็นได้ในคอลัมน์ "เงินเข้า" ของตารางแบรนด์ */
+describe("เงินเข้า (ไม่มีกล่องเงินจริงแล้ว)", () => {
   const row = (p) => ({ tracked: true, spend: 100000, revenue: 1131214, cash: 848244, deposits: 130, depositValue: 1140104, gap: -282970, cashPerSpend: 8.48244, cancelled: 0, cancelledValue: 0, refunds: 0, ...p });
   const cash = { overall: { ...row({ cash: 3309446.88, gap: 159156, cashPerSpend: 10.339 }), excluded: ["JUNTAKARN"] },
     byBrand: { b_td: row({ cash: 2461202.88, gap: 442126, revenue: 2019076.88 }), b_ta: row({ tracked: false, cash: null, deposits: null, depositValue: null, gap: null, cashPerSpend: null, cancelled: 2, cancelledValue: 588 }) } };
-  const panel = () => screen.getByRole("group", { name: "เงินจริง" });
 
-  it("ภาพรวม: เงินเข้าแล้วตัวใหญ่ · เกินยอดขาย · มัดจำ · เงินเข้าต่อค่าแอด · ป้ายไม่รวม", () => {
-    show(model({ cash }));
-    const p = panel();
-    expect(p.textContent).toContain("฿3,309,446.88");
-    // ชุด A ข้อ 7: บอกฐานยอดขายที่เทียบ (แบรนด์ที่มีเงินเข้า) — ไม่งั้นลบกับยอดขายใหญ่ด้านบนแล้วได้คนละคำตอบ
-    expect(p.textContent).toContain("เงินเข้าเกินยอดขายของแบรนด์ที่มีข้อมูลเงินเข้า (฿1,131,214.00) อยู่ ฿159,156.00");
-    expect(p.textContent).toMatch(/ได้ออเดอร์ \(จ่ายมัดจำ\)130 ราย/);
-    expect(p.textContent).toContain("10.33×");                                        // เงินเข้าต่อค่าแอด ตัดไม่ปัด
-    expect(p.textContent).toContain("เงินเข้า/มัดจำไม่รวม JUNTAKARN");
-    expect(p.textContent).not.toContain("ยกเลิก");                                   // ไม่มียกเลิก = ไม่ขึ้นบรรทัด
-  });
-  it("เงินเข้าน้อยกว่ายอดขาย = ยังเก็บเงินไม่ครบ", () => {
-    show(model({ cash: { overall: { ...row(), excluded: [] }, byBrand: {} } }));
-    expect(panel().textContent).toContain("ยังเก็บเงินไม่ครบ ฿282,970.00");
-  });
-  it("แบรนด์ที่ระบบขายไม่มีเงินเข้า (TMK) = บอกตรงๆ · บรรทัดยกเลิกขึ้นเมื่อมี", () => {
-    show(model({ cash }));
-    fireEvent.click(screen.getAllByRole("button", { name: /t around/ })[0]);
-    // ทดสอบละเอียด 27 ก.ย.: เดิมเขียน "ระบบ TMK" ทุกแบรนด์ที่ไม่มีเงินเข้า แม้แบรนด์นั้นไม่ได้ใช้ TMK
-    expect(panel().textContent).toContain("ระบบขายของแบรนด์นี้ยังไม่ส่งข้อมูลเงินเข้าและมัดจำ");
-    expect(panel().textContent).not.toContain("TMK");
-    expect(panel().textContent).toContain("ยกเลิก 2 รายการ · ฿588.00");
-  });
-  it("ยกเลิกที่ระบบขายไม่ได้ใส่มูลค่า = บอกแค่จำนวน ไม่ขึ้น ฿0.00 (เห็นจริง 26 ก.ย.)", () => {
-    show(model({ cash: { overall: { ...row({ cancelled: 1, cancelledValue: 0 }), excluded: [] }, byBrand: {} } }));
-    const line = panel().querySelector(".aw-cash-cancel").textContent;
-    expect(line).toBe("ยกเลิก 1 รายการ");
-  });
-  /* รีวิวโค้ด 28 ก.ย.: มีคืนเงินแต่ไม่มียกเลิก เคยขึ้น "ยกเลิก 0 รายการ · คืนเงิน …" */
-  it("คืนเงินอย่างเดียว = บอกแค่คืนเงิน ไม่ขึ้น 'ยกเลิก 0 รายการ'", () => {
-    show(model({ cash: { overall: { ...row({ cancelled: 0, cancelledValue: 0, refunds: 1200 }), excluded: [] }, byBrand: {} } }));
-    expect(panel().querySelector(".aw-cash-cancel").textContent).toBe("คืนเงิน ฿1,200.00");
+  it("มีข้อมูลเงินเข้าก็ไม่ขึ้นกล่องเงินจริง", () => {
+    const { container } = show(model({ cash }));
+    expect(screen.queryByRole("group", { name: "เงินจริง" })).toBeNull();
+    expect(container.textContent).not.toContain("เงินเข้าต่อค่าแอด");
   });
   it("ตารางแบรนด์มีคอลัมน์เงินเข้า (ไม่รู้ = —) · data-label ตรงหัวคอลัมน์", () => {
     const { container } = show(model({ cash }));
@@ -275,9 +303,8 @@ describe("กล่องเงินจริง", () => {
     const cells = [...container.querySelectorAll('.aw-brandtable td[data-label="เงินเข้า"]')].map((td) => td.textContent);
     expect(cells).toEqual(["฿3,309,446.88", "—", "฿2,461,202.88"]);   // แถวแบรนด์เรียงตามความด่วน (27 ก.ย.) — t around (ไม่มีเงินเข้า) มาก่อน TEAMDEE
   });
-  it("ข้อมูลตัวอย่าง (ไม่มี cash) = ไม่มีกล่องและไม่มีคอลัมน์", () => {
+  it("ข้อมูลตัวอย่าง (ไม่มี cash) = ไม่มีคอลัมน์เงินเข้า", () => {
     const { container } = show(model());
-    expect(screen.queryByRole("group", { name: "เงินจริง" })).toBeNull();
     expect(container.querySelector('.aw-brandtable td[data-label="เงินเข้า"]')).toBeNull();
   });
 });
@@ -288,20 +315,18 @@ describe("เชิงอรรถที่เดียว + สถานะโ�
     overallPipeline: { ...model().overallPipeline, excluded: ["JUNTAKARN"] } });
   it("เนื้อหาหลักไม่มีเชิงอรรถ (.aw-key) นอก 'สูตรและที่มา' · ป้ายสั้น 'ไม่รวม' ยังอยู่ข้างตัวเลขรวม", () => {
     const { container } = show(withExcluded());
-    const stray = [...container.querySelectorAll(".aw-layout .aw-key")].filter((n) => !n.closest(".aw-notes") && !n.closest(".aw-trend, .aw-trends, [class*=trend]"));
+    const stray = [...container.querySelectorAll(".aw-layout .aw-key")].filter((n) => !n.closest(".aw-trend, .aw-trends, [class*=trend]"));
     expect(stray.map((n) => n.textContent)).toEqual([]);
     expect(container.querySelector(".aw-hero").textContent).toContain("ไม่รวม JUNTAKARN");
     expect(container.querySelector(".aw-efficiency details")).toBeNull();                        // "สูตรที่ใช้" ย้ายไปรวม
   });
-  it("'สูตรและที่มา' พับไว้ท้ายหน้า รวมขีดบนแถบ · สูตร · แบรนด์ที่ไม่รวมพร้อมเหตุผล", () => {
+  /* อาร์ต 9 ธ.ค. 69: "ลบทิ้งไป" — สูตรและที่มา / อ่านกราฟนี้อย่างไร / ดูข้อมูลเป็นตาราง ไม่อยู่บนหน้านี้แล้ว */
+  it("ไม่มีส่วนพับ 'สูตรและที่มา' · 'อ่านกราฟนี้อย่างไร' · 'ดูข้อมูลเป็นตาราง' บนหน้า", () => {
     const { container } = show(withExcluded());
-    const notes = screen.getByText("สูตรและที่มา").closest("details");
-    expect(notes.open).toBe(false);
-    expect(notes.textContent).toMatch(/ขีดบนแถบ.*ROAS =.*%Ads =.*เงินเข้าต่อค่าแอด =/s);
-    expect(notes.textContent).toContain("รอเชื่อมแหล่งข้อมูลยอดขาย");
-    expect(notes.textContent).toContain("เป้ารวมยังไม่รวม t around");
-    expect(notes.textContent).toMatch(/funnel.*ไม่รวม JUNTAKARN/);
-    expect(container.querySelector(".aw-notes")).toBe(notes);
+    expect(screen.queryByText("สูตรและที่มา")).toBeNull();
+    expect(screen.queryByText("อ่านกราฟนี้อย่างไร")).toBeNull();
+    expect(screen.queryByText("ดูข้อมูลเป็นตาราง")).toBeNull();
+    expect(container.querySelector(".aw-notes")).toBeNull();
   });
   it("ข้อความเตือนสถานะข้อมูลยังอยู่ในกล่อง (ค่าแอดค้าง)", () => {
     const stale = model({ overallPace: { ...model().overallPace, budget: { ...model().overallPace.budget, reason: "stale" } } });
@@ -316,11 +341,6 @@ describe("เชิงอรรถที่เดียว + สถานะโ�
   });
 });
 
-it("ชุด A ข้อ 7: บรรทัดยกเลิกบอกว่านับทุกแบรนด์ เมื่อกล่องไม่รวมบางแบรนด์", () => {
-  const c = { tracked: true, spend: 100, revenue: 1000, cash: 900, deposits: 1, depositValue: 10, gap: -100, cashPerSpend: 9, cancelled: 6, cancelledValue: 588, refunds: 0, excluded: ["JUNTAKARN"] };
-  show(model({ cash: { overall: c, byBrand: {} } }));
-  expect(screen.getByRole("group", { name: "เงินจริง" }).querySelector(".aw-cash-cancel").textContent).toBe("ยกเลิก 6 รายการ · ฿588.00 · นับทุกแบรนด์");
-});
 
 describe("ภาพรวม — โหลดไม่สำเร็จ / มุมช่วงวัน (ชุด A ข้อ 5)", () => {
   it("มุมเดือนโหลดพัง = ไม่โชว์ hero/ตาราง (เดิม ฿0.00 · ยังไม่ตั้งเป้า)", () => {
@@ -349,18 +369,6 @@ describe("ใช้เกินงบ", () => {
 });
 
 
-/* อาร์ตเคาะ 27 ก.ย.: กรอกเงินเข้าไม่ครบทุกวัน = รวมเฉพาะวันที่กรอก + บอกจำนวนวัน */
-describe("เงินจริง — กรอกไม่ครบทุกวัน", () => {
-  const partialCash = { overall: { tracked: true, cash: 3000, revenue: 3000, gap: 0, deposits: 1, depositValue: 100, cashPerSpend: 3, cancelled: 0, cancelledValue: 0, refunds: 0,
-    excluded: [], partial: [{ name: "TEAMDEE", days: 24, total: 27 }] }, byBrand: {} };
-  it("บอกว่านับเฉพาะวันที่กรอก พร้อมจำนวนวันต่อแบรนด์ · ฐานเทียบคือยอดขายของวันเดียวกัน", () => {
-    show(model({ cash: partialCash }));
-    const text = screen.getByRole("group", { name: "เงินจริง" }).textContent;
-    expect(text).toContain("นับเฉพาะวันที่ระบบขายกรอกเงินเข้า · TEAMDEE 24/27 วัน");
-    expect(text).toContain("เท่ายอดขายของวันที่กรอก");
-  });
-});
-
 /* ทดสอบละเอียดรอบ 2: ยอดขาย/เป้าโหลดพัง = บอกตรงๆ + ลองใหม่ ห้ามขึ้น "ยังไม่ตั้งเป้า" (อ่านเป็นว่าทีมขายยังไม่ตั้ง) */
 it("ยอดขายหรือเป้าโหลดไม่สำเร็จ = กล่องแจ้ง + ลองใหม่ · ไม่ขึ้น 'ยังไม่ตั้งเป้า'", () => {
   const broken = { ...ads(), pilot: { ...ads().pilot, salesFailed: true } };
@@ -377,8 +385,7 @@ it("ช่วงที่เลือกเริ่มก่อนวันแ�
   const { container } = show(model({ monthView: false, rangeLabel: "1 – 21 ก.ย.", compareLabel: "ช่วงก่อนหน้า", overallPace: null,
     brands: brands.map((b) => ({ ...b, prevRevenue: b.revenue, prevSpend: b.spend, spendChangePct: 0, pace2: null })) }), early);
   expect(screen.getByRole("alert").textContent).toContain("ระบบมีข้อมูลค่าแอดตั้งแต่ 10 ก.ย.");
-  const facts = [...container.querySelectorAll(".aw-range-facts > div")].map((d) => d.textContent);
-  expect(facts.find((t) => t.startsWith("ROAS"))).toBe("ROAS—");
+  expect(container.querySelector(".aw-efficiency .aw-metric-num").textContent).toBe("—");
 });
 it("มุมมองเดือน: เดือนที่เริ่มก่อนวันแรกที่มีค่าแอด = แจ้ง + ROAS ไม่แสดง", () => {
   const early = { ...ads(), pilot: { ...ads().pilot, summary: { from: "2026-09-10" } } };
@@ -416,26 +423,32 @@ it("มี asOf: ป้ายจังหวะบอกวันที่ใช
 
 /* ทดสอบแบบใช้งานจริง 27 ก.ย. (อาร์ต "แก้เลยตามนี้"): บรรทัดสรุปบนสุด + ตารางแบรนด์เรียงตามความด่วน */
 describe("บรรทัดสรุปผู้บริหาร · ตารางเรียงตามความด่วน", () => {
-  it("ภาพรวมเดือนนี้: คาดขาดเป้า · เกินงบกี่แบรนด์ · เรื่องแรก (กดแล้วเปิดแบรนด์นั้น)", () => {
-    const onSelect = vi.fn();
-    render(<MemoryRouter><AdsWorkspace v={model()} ads={ads()} controls={null} onSelect={onSelect}
-      ChannelCard={() => null} SalePipeline={() => null} settings={{}} updateAdsControl={() => {}} toast={() => {}} /></MemoryRouter>);
-    const line = document.querySelector(".aw-digest");
-    // 1,825,399 × 30 ÷ 21 = 2,607,712.857… แสดง ฿2,607,712.85 → ขาด 4,100,000 − 2,607,712.85 = 1,492,287.15 (บวกกลับได้เท่าเป้า)
-    expect(line.textContent).toBe("คาดขาดเป้า ฿1,492,287.15 · ค่าแอดเกินงบ 1 แบรนด์ · เรื่องแรก: t around — ตรวจแคมเปญ/ครีเอทีฟทันที");   // งบรวม 207,827.08 ยังไม่เกิน 255,000
-    fireEvent.click(within(line).getByRole("button", { name: "t around" }));
-    expect(onSelect).toHaveBeenCalledWith("b_ta");
-  });
-  /* ตรวจรอบ 27 ก.ย. ดึก: มือถือเห็นแถบเลือกแบรนด์ก่อนบรรทัดสรุป → บรรทัดสรุปต้องมาก่อนแถบแบรนด์ในลำดับหน้า */
-  it("บรรทัดสรุปอยู่ก่อนแถบเลือกแบรนด์ (มือถืออ่านบนลงล่าง)", () => {
+  /* อาร์ต 9 ธ.ค. 69 "ไม่เอาแบรนด์ขึ้นมาตรงนี้": หัวหน้าไม่มีบรรทัด "ดูก่อน <แบรนด์>" แล้ว — ตารางแบรนด์ข้างล่างเรียงตามความด่วนอยู่แล้ว */
+  it("หัวหน้าไม่มีบรรทัดสรุปชื่อแบรนด์", () => {
     const { container } = show(model());
-    const digest = container.querySelector(".aw-digest"), rail = container.querySelector(".aw-brands");
-    expect(digest.compareDocumentPosition(rail) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(container.querySelector(".aw-digest")).toBeNull();
+    expect(container.querySelector(".aw-toolbar").textContent).not.toMatch(/ดูก่อน|t around|TEAMDEE/);
   });
-  it("งบรวมเกินแล้ว = บอกก่อนว่าเกินงบรวม แล้วค่อยบอกจำนวนแบรนด์", () => {
-    const over = model({ overallPace: paceSet(1825399, 4100000, 262780.32, 255000) });
-    const { container } = show(over);
-    expect(container.querySelector(".aw-digest").textContent).toContain("ค่าแอดเกินงบรวมแล้ว (เกิน 1 แบรนด์)");
+  it("หัวหน้า: ไม่มีบรรทัดวันที่ซ้ำกับตัวเลือกช่วง · เดือนนี้ไม่มีชิปเทียบที่กดไม่ได้ · ตัวกรองอยู่แถวเดียวกับชื่อ", () => {
+    const { container } = render(<MemoryRouter><AdsWorkspace v={model()} ads={ads()} controls={<button type="button">ช่วง</button>} onSelect={() => {}}
+      ChannelCard={() => null} SalePipeline={() => null} settings={{}} updateAdsControl={() => {}} toast={() => {}} /></MemoryRouter>);
+    const header = container.querySelector(".aw-header");
+    expect(header.querySelector("h1").textContent).toBe("ภาพรวมทุกแบรนด์");
+    expect(header.querySelector("p")).toBeNull();
+    expect(header.querySelector(".aw-controls")).toBeTruthy();
+  });
+  /* อาร์ต 9 ธ.ค. 69: "ลบออก ตั้งค่ามีในปุ่มละหนิ · ตัวกรองย้ายไปริมๆ" — หัวหน้าเหลือ ชื่อ (ซ้าย) · ตัวกรอง (ชิดขวา) */
+  it("หัวหน้าไม่มีป้ายข้อมูลตัวอย่าง/ปุ่มตั้งค่า (อยู่ในปุ่มเมนูแล้ว) · ตัวกรองเป็นตัวสุดท้ายของแถว", () => {
+    const demo = { ...ads(), source: "mock" };
+    for (const v of [model(), model({ monthView: false, rangeLabel: "15 – 21 ก.ย.", overallPace: null, brands: brands.map((b) => ({ ...b, pace2: null })) })]) {
+      const { container } = render(<MemoryRouter><AdsWorkspace v={v} ads={demo} controls={<button type="button">ช่วง</button>} onSelect={() => {}}
+        ChannelCard={() => null} SalePipeline={() => null} settings={{}} updateAdsControl={() => {}} toast={() => {}} /></MemoryRouter>);
+      const header = container.querySelector(".aw-header");
+      expect(within(header).queryByRole("link", { name: /ตั้งค่า/ })).toBeNull();
+      expect(header.querySelector(".aw-demo, .aw-header-actions")).toBeNull();
+      expect(header.lastElementChild.classList.contains("aw-controls")).toBe(true);
+      cleanup();
+    }
   });
   it("ตารางแบรนด์: แถวภาพรวมบนสุด แล้วเรียงแบรนด์ที่ด่วนกว่าก่อน (t around เกินงบ มาก่อน TEAMDEE)", () => {
     const { container } = show(model());
@@ -444,14 +457,34 @@ describe("บรรทัดสรุปผู้บริหาร · ตาร
     expect(names.slice(1).map((n) => ["t around", "TEAMDEE"].find((x) => n.endsWith(x)))).toEqual(["t around", "TEAMDEE"]);
   });
   /* ตรวจรอบ 28 ก.ย.: แถบเลือกแบรนด์เรียงตามลำดับเดิม แต่ตารางเรียงตามความด่วน — สองที่ต้องเรียงเหมือนกัน */
-  it("แถบเลือกแบรนด์เรียงตามความด่วนเหมือนตาราง (ภาพรวมบนสุด)", () => {
-    const { container } = show(model());
-    const names = [...container.querySelectorAll(".aw-brands .aw-brand strong")].map((el) => el.textContent);
-    expect(names).toEqual(["ภาพรวมทุกแบรนด์", "t around", "TEAMDEE"]);
+
+  /* รีวิวท้าย branch: กฎผัง hero 2 คอลัมน์ของเดือนนี้ไปโดน hero มุมช่วงวัน (ซึ่งมีลูกคนละแบบ) จนเนื้อหาเบียดคอลัมน์ขวา
+     → ผัง split ต้องผูกกับคลาสของเดือนนี้เท่านั้น */
+  it("ผัง hero แบบแบ่งซ้าย-ขวาใช้เฉพาะเดือนนี้ · มุมช่วงวันไม่ใช้", () => {
+    const { container, unmount } = show(model());
+    expect(container.querySelector(".aw-hero").classList.contains("aw-hero--split")).toBe(true);
+    expect(container.querySelector(".aw-middle").classList.contains("aw-middle--strip")).toBe(true);
+    unmount();
+    const r = show(model({ monthView: false, overallPace: null, brands: brands.map((b) => ({ ...b, prevRevenue: b.revenue, prevSpend: b.spend, spendChangePct: 0, pace2: null })) }));
+    expect(r.container.querySelector(".aw-hero").classList.contains("aw-hero--split")).toBe(false);
+    expect(r.container.querySelector(".aw-middle--strip")).toBeNull();
   });
-  it("ไม่ใช่เดือนนี้ = ไม่มีบรรทัดสรุป (ไม่มีจังหวะให้คาด)", () => {
-    const { container } = show(model({ monthView: false, overallPace: null, brands: brands.map((b) => ({ ...b, prevRevenue: b.revenue, prevSpend: b.spend, spendChangePct: 0, pace2: null })) }));
-    expect(container.querySelector(".aw-digest")).toBeNull();
+  /* รีวิวท้าย branch: เอารางแบรนด์ออกแล้ว พอเลือกแบรนด์ ตารางแบรนด์หาย — ไม่มีทางกลับภาพรวมในหน้า (มือถือต้องเปิดลิ้นชักก่อน) */
+  it("ดูแบรนด์เดียวอยู่: หัวหน้ามีปุ่มกลับภาพรวมทุกแบรนด์", () => {
+    const onSelect = vi.fn();
+    render(<MemoryRouter><AdsWorkspace v={model()} ads={ads()} controls={null} ChannelCard={() => null} SalePipeline={() => null}
+      settings={{}} updateAdsControl={() => {}} toast={() => {}} selected="b_td" onSelect={onSelect} /></MemoryRouter>);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("TEAMDEE");
+    fireEvent.click(screen.getByRole("button", { name: /ภาพรวมทุกแบรนด์/ }));
+    expect(onSelect).toHaveBeenCalledWith(null);
+  });
+  it("ช่วงวัน: ไม่มีรางแบรนด์ — กดแถวตารางเพื่อเลือกแบรนด์", () => {
+    const onSelect = vi.fn();
+    const { container } = render(<MemoryRouter><AdsWorkspace v={model({ monthView: false, overallPace: null, brands: brands.map((b) => ({ ...b, prevRevenue: b.revenue, prevSpend: b.spend, spendChangePct: 0, pace2: null })) })}
+      ads={ads()} controls={null} ChannelCard={() => null} SalePipeline={() => null} settings={{}} updateAdsControl={() => {}} toast={() => {}} selected={null} onSelect={onSelect} /></MemoryRouter>);
+    expect(container.querySelector(".aw-brands")).toBeNull();
+    fireEvent.click([...container.querySelectorAll(".aw-brandtable tbody tr")].find((r) => r.textContent.includes("t around")));
+    expect(onSelect).toHaveBeenCalledWith("b_ta");
   });
 });
 
@@ -512,16 +545,16 @@ it("ไม่มีช่องทางที่ไฟล์ค้าง = ไ�
   expect(container.querySelector(".aw-file-stale")).toBeNull();
 });
 
-/* อาร์ตเคาะ 10 พ.ย.: ไม่ตั้งเป้าช่อง LINE — เป้า JK = เป้าช่อง Facebook อย่างเดียว ขณะที่ยอดขายนับ Facebook + LINE ต้องบอกไว้ */
-describe("เชิงอรรถฐานยอด/เป้าของ JUNTAKARN", () => {
-  const jk = brand("b_jt", "JUNTAKARN", 174764.5, 350000, 30000, 87500);
-  it("มี JUNTAKARN ในหน้า = บอกว่ายอดนับ Facebook + LINE แต่เป้าเป็นของ Facebook", () => {
-    const { container } = show(model({ brands: [...brands, jk] }));
-    const note = [...container.querySelectorAll(".aw-notes li")].map((li) => li.textContent).find((t) => t.startsWith("JUNTAKARN"));
-    expect(note).toBe("JUNTAKARN: ยอดขาย · คนทัก นับออเดอร์ช่อง Facebook + LINE · เป้ายอดใช้เป้าช่อง Facebook ในระบบ TMK (ไม่ได้ตั้งเป้าช่อง LINE)");
-  });
-  it("ไม่มี JUNTAKARN = ไม่มีเชิงอรรถนี้", () => {
-    const { container } = show(model());
-    expect([...container.querySelectorAll(".aw-notes li")].some((li) => li.textContent.startsWith("JUNTAKARN"))).toBe(false);
-  });
+/* อาร์ต 9 ธ.ค. 69 "ลบอันนี้ออก": หน้าแบรนด์เลิกแท็บ "รายละเอียดแผน" (ตัวเลขซ้ำกับการ์ดยอด/งบด้านบน)
+   เหลือส่วนแพลตฟอร์มอย่างเดียว ไม่ต้องมีแถบแท็บ */
+it("หน้าแบรนด์: ไม่มีแท็บรายละเอียดแผน · การ์ดแพลตฟอร์มแสดงเลย ไม่ต้องกดแท็บ", () => {
+  const ch = { key: "Meta Ads" };
+  const td = { ...brands[0], channels: [ch] };
+  const Card = ({ c }) => <div data-testid="chan">{c.key}</div>;
+  render(<MemoryRouter><AdsWorkspace v={model({ brands: [td, brands[1]] })} ads={ads()} controls={null} selected="b_td" onSelect={() => {}}
+    ChannelCard={Card} SalePipeline={() => null} settings={{}} updateAdsControl={() => {}} toast={() => {}} /></MemoryRouter>);
+  expect(screen.queryByRole("tab", { name: "รายละเอียดแผน" })).toBeNull();
+  expect(screen.queryByText("รายละเอียดแผน")).toBeNull();
+  expect(document.querySelector(".aw-plan")).toBeNull();
+  expect(screen.getAllByTestId("chan").map((e) => e.textContent)).toEqual(["Meta Ads"]);
 });

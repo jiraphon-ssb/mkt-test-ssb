@@ -48,12 +48,13 @@ export function ReceiptList({ items, known = true, markFor, onOpen, emptyText })
   if (!items.length) return <p className="aw-key bl-empty">{emptyText}</p>;
   return <>
     <ul className="bl-list" aria-label="รายการบิล">
-      {shown.map((i) => {
+      {shown.map((i, idx) => {
         const tag = tagOf(i, known);
+        const cont = idx > 0 && shown[idx - 1].date === i.date;   // วันเดียวกันติดกัน = ไม่พิมพ์วันซ้ำ (ชื่อปุ่มยังบอกวัน)
         const name = i.brandName || i.accountName;
         return <li key={i.key} className={i.kind === "charge" ? "" : "is-problem"}>
           <button type="button" className="bl-item" onClick={() => onOpen(i)} aria-label={`ดูรายละเอียดบิล ${dayTh(i.date)} ${name} ${money(i.amount)}`}>
-            <span className="bl-item-date"><b>{dayTh(i.date)}</b>{timeTh(i.eventTime) && <small>{timeTh(i.eventTime)} น.</small>}</span>
+            <span className={`bl-item-date${cont ? " is-cont" : ""}`}><b>{dayTh(i.date)}</b>{timeTh(i.eventTime) && <small>{timeTh(i.eventTime)} น.</small>}</span>
             <span className="bl-item-acc">{markFor(i)}<span><b>{name}</b>{i.brandName && <small>{i.accountName}</small>}</span></span>
             <span className="bl-item-tag">{tag && <span className={`aw-flag aw-flag--${tag[0]}`}>{tag[1]}</span>}</span>
             <b className="bl-item-amt">{money(i.amount)}</b>
@@ -67,16 +68,42 @@ export function ReceiptList({ items, known = true, markFor, onOpen, emptyText })
   </>;
 }
 
-/* ---------- หน้าต่างรายละเอียดบิล ---------- */
+/* ---------- หน้าต่างรายละเอียดบิล (รื้อ 10 ธ.ค. 69) ----------
+   หัว: แบรนด์ซ้าย ยอดขวา · แถวเลขรายการ+คัดลอก+Billing hub · ยอดบิลแตกเป็นส่วนประกอบ · ค่าแอดรายวัน · แคมเปญ/โฆษณา
+   สีกลาง (หมึก) ทั้งหน้าต่าง — น้ำเงินสงวนให้แผน · เหลืองเฉพาะส่วนที่ยังไม่มีค่าแอดรองรับ */
+
+/** ค่าแอดรายวันที่บิลนี้จ่าย — แท่งเต็มความกว้าง ป้ายวันทุกแท่ง · ≤ 7 วันพิมพ์ยอดบนแท่ง (มากกว่านั้นดูยอดตอนชี้) */
 function DayBars({ days }) {
   const max = Math.max(...days.map((d) => d.amount), 0);
-  const label = days.map((d) => `${dayTh(d.day)} ${money(d.amount)}${d.whole ? "" : " (บางส่วนของวัน)"}`).join(" · ");
-  return <div className="bs-days">
-    <div className="bs-days-bars" role="img" aria-label={`ค่าแอดรายวันที่บิลนี้จ่าย: ${label}`}>
-      {days.map((d) => <span key={d.day} className={d.whole ? "" : "is-part"} style={{ height: `${max > 0 ? Math.max(6, (d.amount / max) * 100) : 0}%` }}
-        title={`${dayTh(d.day)} · ${money(d.amount)}${d.whole ? "" : ` จาก ${money(d.daySpend)}`}`} />)}
-    </div>
-    <div className="bs-days-axis" aria-hidden="true"><span>{dayTh(days[0].day)}</span>{days.length > 1 && <span>{dayTh(days[days.length - 1].day)}</span>}</div>
+  const dense = days.length > 7;
+  const tick = (i) => !dense || i === 0 || i === days.length - 1 || i % 5 === 0;
+  return <ol className={`bs-days${dense ? " is-dense" : ""}`} aria-label="ค่าแอดรายวันที่บิลนี้จ่าย" style={{ "--n": days.length }}>
+    {days.map((d, i) => <li key={d.day} data-day={d.day} className={`bs-day${d.whole ? "" : " is-part"}`}
+      title={`${dayTh(d.day)} · ${money(d.amount)}${d.whole ? "" : ` จาก ${money(d.daySpend)} (ตัดบัตรกลางวัน)`}`}>
+      <span className={`bs-day-amt${dense ? " ads-sr-only" : ""}`}>{money(d.amount)}</span>
+      <span className="bs-day-col" aria-hidden="true"><i style={{ height: `${max > 0 ? Math.max(4, (d.amount / max) * 100) : 0}%` }} /></span>
+      <span className={`bs-day-lbl${tick(i) ? "" : " ads-sr-only"}`}>{dayTh(d.day)}{!d.whole && <small> บางส่วน</small>}</span>
+    </li>)}
+  </ol>;
+}
+
+/** ยอดบิลนี้ประกอบด้วยอะไร — ส่วนต่างๆ บวกกันได้ยอดบิลพอดี (แถบเดียว + รายการมีป้าย ไม่ใช้สีอย่างเดียว) */
+function BillParts({ item, b }) {
+  const parts = [
+    { key: "spend", label: `ค่าแอด ${b.days.length} วัน`, value: b.covered, tone: "spend" },
+    { key: "vat", label: "VAT ที่ Meta เก็บ", value: b.vat, tone: "vat" },
+    { key: "round", label: "จับคู่กับค่าแอดรายวันไม่ได้", hint: "อยู่ในเกณฑ์ปัดเศษ/เวลาตัดบัตร (≤ 0.5% หรือค่าแอดของวันที่ตัด) — ไม่ใช่ตัดเกิน", value: b.unallocated, tone: "round" },
+    { key: "uncovered", label: item.coverStatus === "pending" ? "รอค่าแอดวันนั้นเข้าระบบ" : "ไม่มีค่าแอดที่ระบบเห็นรองรับ", value: b.uncovered, tone: "warn" },
+  ].filter((p) => p.value > 0.004);
+  const total = parts.reduce((n, p) => n + p.value, 0);
+  return <div className="bs-parts">
+    <div className="bs-parts-bar" aria-hidden="true">{parts.map((p) => <i key={p.key} className={p.tone} style={{ flexGrow: p.value }} />)}</div>
+    <ul aria-label="ยอดบิลนี้ประกอบด้วย">{parts.map((p) => <li key={p.key} className={p.tone} title={p.hint}>
+      <span className="bs-part-key" aria-hidden="true" />
+      <span className="bs-part-label">{p.label}{p.hint && <small>{p.hint}</small>}</span>
+      <span className="bs-part-pct">{total > 0 ? `${fmtNum((p.value / total) * 100, 1)}%` : ""}</span>
+      <b data-amount={p.value.toFixed(2)}>{money(p.value)}</b>
+    </li>)}</ul>
   </div>;
 }
 
@@ -91,56 +118,62 @@ function CampaignBlock({ c }) {
   const top = c.ads.slice(0, 3), rest = c.ads.slice(3);
   const Ad = ({ ad }) => <li>
     <Thumb ad={ad} />
-    <span><b>{ad.name}</b>{ad.adSet && <small className="zinc">{ad.adSet}</small>}</span>
+    <span><b title={ad.name}>{ad.name}</b>{ad.adSet && <small>{ad.adSet}</small>}</span>
     <span className="num">{money(ad.amount)}</span>
   </li>;
   return <div className="bs-camp">
     <div className="bs-camp-head"><b>{c.name}</b><span className="num">{money(c.amount)}</span><small className="zinc num">{fmtNum(c.share * 100, 2)}%</small></div>
     <div className="bs-share" aria-hidden="true"><i style={{ width: `${c.share * 100}%` }} /></div>
     <ul className="bs-ads">{top.map((ad) => <Ad key={ad.key} ad={ad} />)}</ul>
-    {rest.length > 0 && <details className="bs-more"><summary>อีก {rest.length} โฆษณา</summary><ul className="bs-ads">{rest.map((ad) => <Ad key={ad.key} ad={ad} />)}</ul></details>}
+    {rest.length > 0 && <details className="bs-more"><summary>อีก {rest.length} โฆษณา · {money(rest.reduce((n, ad) => n + Math.round(ad.amount * 100), 0) / 100)}</summary><ul className="bs-ads">{rest.map((ad) => <Ad key={ad.key} ad={ad} />)}</ul></details>}
   </div>;
 }
 
-export function BillSheet({ item, cards, spendKnown, dataFrom, onClose }) {
+export function BillSheet({ item, cards, spendKnown, dataFrom, mark, onClose }) {
   const b = useMemo(() => billBreakdown({ item, cards: cards ?? [] }), [item, cards]);
   const name = item.brandName || item.accountName;
   const time = timeTh(item.eventTime);
   const partial = b.days.some((d) => !d.whole);
   const cover = coverText(item);
+  const ok = item.kind === "charge";
   let body;
-  if (item.kind !== "charge") body = <p className="bs-note">{KIND_NOTE[item.kind] ?? "รายการนี้ไม่ใช่การตัดบัตรที่สำเร็จ"}</p>;
-  else if (!item.connected) body = <p className="bs-note">บัญชีนี้ยังไม่ได้เชื่อมเข้าระบบ — ระบบไม่เห็นค่าแอดรายวันของบัญชีนี้ จึงบอกไม่ได้ว่าเงินก้อนนี้จ่ายค่าแคมเปญอะไร ดูได้ที่ Billing hub หรือเชื่อมบัญชีเข้าระบบ</p>;
+  if (!ok) body = <p className="bs-note">{KIND_NOTE[item.kind] ?? "รายการนี้ไม่ใช่การตัดบัตรที่สำเร็จ"}</p>;
+  else if (!item.connected) body = <p className="bs-note">บัญชีนี้ยังไม่ได้เชื่อมเข้าระบบ — ระบบไม่เห็นค่าแอดรายวันของบัญชีนี้ จึงแตกบิลเป็นแคมเปญ/โฆษณาไม่ได้ เชื่อมบัญชีในหน้าตั้งค่าโฆษณาก่อน</p>;
   else if (!spendKnown) body = <p className="bs-note">ค่าแอดยังโหลดไม่เสร็จ (หรือหน้าหลักแสดงข้อมูลจำลอง) — ยังแตกบิลเป็นแคมเปญไม่ได้</p>;
-  else if (!b.days.length) body = <p className="bs-note">ข้อมูลค่าแอดย้อนไม่ถึงช่วงที่บิลนี้จ่าย{dataFrom ? ` (ระบบมีค่าแอดตั้งแต่ ${dayTh(dataFrom)})` : ""} — บอกไม่ได้ว่าจ่ายค่าแคมเปญอะไร</p>;
+  else if (!b.days.length) body = <p className="bs-note">ข้อมูลค่าแอดย้อนไม่ถึงช่วงที่บิลนี้จ่าย{dataFrom ? ` (ระบบมีค่าแอดตั้งแต่ ${dayTh(dataFrom)})` : ""} — แตกบิลเป็นแคมเปญไม่ได้</p>;
   else body = <>
-    <section className="bs-sec" aria-label="บิลนี้จ่ายอะไร">
-      <h3>บิลนี้จ่ายค่าแอด {b.days.length} วัน{cover ? ` · ${cover}` : ""}</h3>
-      <dl className="bs-split">
-        <div><dt>ค่าแอด</dt><dd>{money(b.covered)}</dd></div>
-        {b.vat > 0 && <div><dt>VAT ที่ Meta เก็บ</dt><dd>{money(b.vat)}</dd></div>}
-        {b.unallocated > 0.004 && <div title="อยู่ในเกณฑ์ปัดเศษของการจับคู่ (≤ 0.5% หรือค่าแอดของวันที่ตัด) — ไม่ใช่ตัดเกิน"><dt>จับคู่กับค่าแอดรายวันไม่ได้ (ปัดเศษ/เวลาตัด)</dt><dd>{money(b.unallocated)}</dd></div>}
-        {b.uncovered > 0.004 && <div className="amber"><dt>{item.coverStatus === "pending" ? "รอค่าแอดวันนั้นเข้าระบบ" : "ไม่มีค่าแอดที่ระบบเห็นรองรับ"}</dt><dd>{money(b.uncovered)}</dd></div>}
-      </dl>
+    <section className="bs-sec" aria-labelledby="bs-pay-title">
+      <h3 id="bs-pay-title">บิลนี้จ่ายค่าแอด {b.days.length} วัน{cover ? <span> · {cover}</span> : ""}</h3>
+      <BillParts item={item} b={b} />
       <DayBars days={b.days} />
+      {partial && <p className="bs-foot">วันที่บิลจ่ายแค่บางส่วน (ตัดบัตรกลางวัน) แบ่งให้โฆษณาตามสัดส่วนค่าแอดของวันนั้น</p>}
     </section>
-    <section className="bs-sec" aria-label="แยกตามแคมเปญ">
-      <h3>แยกตามแคมเปญ · โฆษณา</h3>
+    <section className="bs-sec" aria-labelledby="bs-camp-title">
+      <h3 id="bs-camp-title">แยกตามแคมเปญ · โฆษณา <span>{b.campaigns.length} แคมเปญ</span></h3>
       {/* 5 แคมเปญแรกพอให้เห็นภาพ — ที่เหลือพับไว้ (บิลใหญ่ของ JD1 ครอบคลุม 20 แคมเปญ) */}
       {b.campaigns.slice(0, 5).map((c) => <CampaignBlock key={c.name} c={c} />)}
-      {b.campaigns.length > 5 && <details className="bs-more bs-more--camp"><summary>อีก {b.campaigns.length - 5} แคมเปญ · {money(b.campaigns.slice(5).reduce((n, c) => n + Math.round(c.amount * 100), 0) / 100) /* บวกเป็นสตางค์ — กันเศษ float ถูกตัดทศนิยม */}</summary>
+      {b.campaigns.length > 5 && <details className="bs-more bs-more--camp"><summary>อีก {b.campaigns.length - 5} แคมเปญ · {money(b.campaigns.slice(5).reduce((n, c) => n + Math.round(c.amount * 100), 0) / 100) /* บวกเป็นสตางค์ */}</summary>
         {b.campaigns.slice(5).map((c) => <CampaignBlock key={c.name} c={c} />)}</details>}
-      {partial && <p className="bs-foot">วันที่บิลจ่ายแค่บางส่วน (ตัดบัตรกลางวัน) แบ่งให้โฆษณาตามสัดส่วนค่าแอดของวันนั้น — เป็นค่าประมาณ</p>}
     </section>
   </>;
 
-  return <Sheet eyebrow={`ใบเสร็จ Meta · ${dayTh(item.date)}${time ? ` ${time} น.` : ""}`} title={`${name} · ${money(item.amount)}`} onClose={onClose}>
-    <dl className="bs-facts">
-      <div><dt>บัญชี</dt><dd>{item.accountName} <span className="zinc">…{item.accountId.slice(-4)}</span>{!item.connected && <span className="aw-flag aw-flag--rose">นอกระบบ</span>}</dd></div>
-      <div><dt>สถานะ</dt><dd className={item.kind === "charge" ? "" : "rose"}>{BILL_KIND_TEXT[item.kind] ?? item.kind}</dd></div>
-      <div><dt>เลขรายการ</dt><dd className="bs-ref">{item.transactionId ? <>{item.transactionId}<CopyRef value={item.transactionId} /></> : "—"}</dd></div>
-      <div><dt>ใบเสร็จตัวจริง</dt><dd><a href={billingHubUrl(item.accountId)} target="_blank" rel="noreferrer">เปิดใน Billing hub <ExternalLink size={12} aria-hidden="true" /></a></dd></div>
-    </dl>
+  const head = <div className="bs-head">
+    {mark}
+    <div className="bs-who">
+      <b>{name}</b>
+      <span>{item.accountName} <span className="zinc">…{item.accountId.slice(-4)}</span>{!item.connected && <span className="aw-flag aw-flag--rose">นอกระบบ</span>}</span>
+    </div>
+    <div className="bs-total">
+      <b className={`bs-amount${ok ? "" : " is-void"}`}>{money(item.amount)}</b>
+      <span className={ok ? "" : "rose"}>{BILL_KIND_TEXT[item.kind] ?? item.kind} · {dayTh(item.date)}{time ? ` ${time} น.` : ""}</span>
+    </div>
+  </div>;
+  const actions = <div className="bs-actions">
+    <span className="bs-ref"><small>เลขรายการ</small>{item.transactionId ? <><code title={item.transactionId}>{item.transactionId}</code><CopyRef value={item.transactionId} /></> : <code>—</code>}</span>
+    <a className="bs-hub" href={billingHubUrl(item.accountId)} target="_blank" rel="noreferrer">ใบเสร็จตัวจริงใน Billing hub <ExternalLink size={13} aria-hidden="true" /></a>
+  </div>;
+
+  return <Sheet className="bs-sheet" title={`${name} · ${money(item.amount)}`} head={head} subhead={actions} onClose={onClose}>
     {body}
   </Sheet>;
 }

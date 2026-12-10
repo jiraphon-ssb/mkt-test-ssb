@@ -17,7 +17,7 @@ describe("HistoryList", () => {
   it("หน้าละ 20 · แสดง 1–20 จาก 45 · ไปหน้า 2 ได้", () => {
     render(<HistoryList items={items} filter="all" onFilter={() => {}} />);
     expect(screen.getAllByRole("listitem").filter((li) => li.closest(".sy-timeline"))).toHaveLength(20);
-    expect(document.querySelector(".pg-count").textContent).toContain("1–20");
+    expect(document.querySelector(".pgn-count").textContent).toContain("1–20");
     fireEvent.click(screen.getByRole("button", { name: "หน้า 2" }));
     expect(screen.getByText("งาน 21")).toBeTruthy();
     expect(screen.queryByText("งาน 1")).toBeNull();
@@ -26,6 +26,7 @@ describe("HistoryList", () => {
     render(<HistoryList items={items} filter="all" onFilter={() => {}} />);
     const heads = screen.getAllByRole("heading", { level: 4 }).map((h) => h.textContent);
     expect(heads[0]).toContain("17 ก.ย.");
+    expect(heads[0]).toMatch(/\d+ รายการ/);   // หัววันบอกจำนวนรายการของวันนั้น
     expect(heads.some((h) => h.includes("16 ก.ย."))).toBe(true);
     expect(within(screen.getByText("งาน 1").closest("li")).getByText("09:00")).toBeTruthy();
   });
@@ -34,7 +35,7 @@ describe("HistoryList", () => {
     fireEvent.click(screen.getByRole("button", { name: "หน้า 2" }));
     const sales = items.filter((item) => item.kind === "sales");
     rerender(<HistoryList items={sales} filter="sales" onFilter={() => {}} />);
-    expect(document.querySelector(".pg-count").textContent).toContain("1–20");
+    expect(document.querySelector(".pgn-count").textContent).toContain("1–20");
   });
   it("บอกว่าประวัติที่แสดงเริ่มตั้งแต่เมื่อไร (โหลดมาจำนวนจำกัด ไม่ใช่ทั้ง 90 วัน)", () => {
     render(<HistoryList items={items} filter="all" onFilter={() => {}} />);

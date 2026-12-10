@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>ปุ่มเมนู — 4 แบบให้เลือก (9 ธ.ค. 69)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#12161F; --surface:#1B212E; --line:#2A3142; --ink:#E9EDF5; --soft:#AAB2C3; --faint:#8A93A6; --plan:#5B93F5;
+    --light:#E4E8F0; --light-hi:#F4F6FA; --dark:#121722; --ease:cubic-bezier(.23,1,.32,1); }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#0C0F15; color:var(--ink); font:14px/1.5 "IBM Plex Sans Thai","Noto Sans Thai",system-ui,sans-serif; padding:32px; }
+  h1 { font-size:20px; font-weight:600; margin:0 0 4px; }
+  .lead { color:var(--soft); margin:0 0 20px; font-size:13px; }
+  .bar { display:flex; gap:8px; align-items:center; margin-bottom:22px; font-size:13px; color:var(--soft); }
+  .bar button { height:32px; padding:0 12px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--ink); font:inherit; cursor:pointer; }
+  .bar button[aria-pressed="true"] { background:#2A3142; border-color:#47506A; }
+  .grid { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:22px; }
+  figure { margin:0; }
+  figcaption { display:flex; align-items:baseline; gap:10px; margin:10px 2px 0; }
+  figcaption b { font-size:15px; font-weight:600; }
+  figcaption span { color:var(--soft); font-size:12.5px; }
+  .tag { font:600 11px/1 system-ui; padding:4px 7px; border-radius:6px; background:#262D3D; color:var(--soft); }
+
+  /* หน้าจำลอง */
+  .frame { position:relative; height:400px; overflow:hidden; border:1px solid var(--line); border-radius:14px; background:var(--bg); }
+  .page { position:absolute; inset:16px; display:grid; grid-template-rows:44px 150px 1fr; gap:12px; }
+  .blk { background:var(--surface); border:1px solid #222939; border-radius:10px; }
+  .row2 { display:grid; grid-template-columns:1.1fr 1fr; gap:12px; }
+  .tbl { padding:12px 14px; display:grid; gap:9px; align-content:start; }
+  .tbl i { display:block; height:8px; border-radius:4px; background:#262D3D; }
+  .tbl i:nth-child(odd) { width:92%; } .tbl i:nth-child(3n) { width:78%; }
+  .lbl { position:absolute; left:16px; top:16px; font-size:12px; color:var(--faint); padding:14px; }
+  svg.ic { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  .swap { display:inline-grid; place-items:center; animation:swap 260ms var(--ease); }
+  @keyframes swap { from { opacity:0; transform:translateY(6px) scale(.9); filter:blur(3px); } }
+  .kbd { font:600 11px/1 ui-monospace,monospace; padding:4px 6px; border-radius:5px; border:1px solid currentColor; }
+  .mark { display:inline-grid; place-items:center; width:16px; height:16px; border-radius:4px; background:#CDD4DF; color:#3B4354; font:700 9px/1 system-ui; }
+
+  /* A — แคปซูลไอคอนหน้า */
+  .a { position:absolute; right:18px; bottom:18px; display:flex; align-items:center; gap:12px; height:56px; padding:0 14px 0 8px; border-radius:999px;
+    background:var(--light); color:var(--dark); box-shadow:0 1px 2px rgba(0,0,0,.5),0 14px 34px -10px rgba(0,0,0,.75); }
+  .a .ico { display:grid; place-items:center; width:40px; height:40px; border-radius:50%; background:#1B212E; color:#E9EDF5; }
+  .a .ico .dot { position:absolute; }
+  .a .t { display:grid; line-height:1.25; } .a .t b { font-size:15px; } .a .t small { display:flex; gap:6px; align-items:center; color:#535C6F; font-size:12px; }
+  .a .kbd { margin-left:4px; color:#3B4354; border-color:#9AA3B3; }
+
+  /* B — ปุ่มกลมลอย */
+  .b { position:absolute; right:20px; bottom:20px; }
+  .b .fab { position:relative; display:grid; place-items:center; width:60px; height:60px; border-radius:50%; background:var(--light); color:var(--dark);
+    box-shadow:0 1px 2px rgba(0,0,0,.5),0 16px 36px -10px rgba(0,0,0,.8); transition:transform 160ms var(--ease); }
+  .b .fab svg.ic { width:26px; height:26px; }
+  .b .fab .badge { position:absolute; right:-2px; bottom:-2px; width:20px; height:20px; border-radius:6px; border:2px solid var(--bg); background:#CDD4DF; color:#3B4354; display:grid; place-items:center; font:700 9px/1 system-ui; }
+  .b .tip { position:absolute; right:72px; top:50%; translate:0 -50%; white-space:nowrap; padding:7px 11px; border-radius:9px; background:#262D3D; color:var(--ink); font-size:12.5px;
+    display:flex; gap:8px; align-items:center; opacity:0; transform:translateX(6px); transition:opacity 160ms ease, transform 200ms var(--ease); pointer-events:none; }
+  .b:hover .tip, .b.show .tip { opacity:1; transform:none; }
+  .b:hover .fab { transform:scale(1.04); }
+
+  /* C — แท็บชิดขอบขวากลาง */
+  .c { position:absolute; right:0; top:50%; translate:0 -50%; display:flex; flex-direction:column; align-items:center; gap:12px; width:52px; padding:14px 0 12px;
+    border-radius:16px 0 0 16px; background:var(--light); color:var(--dark); box-shadow:-10px 0 30px -12px rgba(0,0,0,.8); transition:width 220ms var(--ease); }
+  .c .ico { display:grid; place-items:center; width:36px; height:36px; border-radius:50%; background:#1B212E; color:#E9EDF5; }
+  .c .ico svg.ic { width:19px; height:19px; }
+  .c .v { writing-mode:vertical-rl; font-weight:600; font-size:14px; letter-spacing:.02em; }
+  .c .rule { width:18px; height:1px; background:#B8C0CE; }
+  .c:hover { width:58px; }
+
+  /* D — แถบคำสั่งล่างกลาง */
+  .d { position:absolute; left:50%; bottom:18px; translate:-50% 0; display:flex; align-items:center; gap:12px; height:52px; width:min(440px, calc(100% - 40px)); padding:0 10px 0 6px;
+    border-radius:16px; background:rgba(228,232,240,.96); color:var(--dark); box-shadow:0 1px 2px rgba(0,0,0,.5),0 18px 40px -12px rgba(0,0,0,.8); }
+  .d .ico { display:grid; place-items:center; width:40px; height:40px; border-radius:11px; background:#1B212E; color:#E9EDF5; flex:none; }
+  .d .where { display:grid; line-height:1.2; flex:none; } .d .where b { font-size:14px; } .d .where small { color:#535C6F; font-size:11.5px; display:flex; gap:5px; align-items:center; }
+  .d .sep { width:1px; height:24px; background:#B8C0CE; flex:none; }
+  .d .q { flex:1; display:flex; gap:8px; align-items:center; color:#4A5468; font-size:13px; min-width:0; }
+  .d .q svg.ic { width:16px; height:16px; }
+  .d .kbd { color:#3B4354; border-color:#9AA3B3; }
+
+  /* หน้าจริงที่ปุ่มจะบัง — แถวท้ายตารางมีคอลัมน์ "ควรทำ" ขวาสุด */
+  .hint { position:absolute; right:30px; bottom:84px; font-size:11px; color:#6E778A; }
+  @media (prefers-reduced-motion: reduce) { .swap { animation:none; } .b .tip, .c, .b .fab { transition:none; } }
+</style>
+</head>
+<body>
+  <h1>ปุ่มเมนู — 4 แบบ ใช้ไอคอนของหน้าแทนแถบจังหวะ</h1>
+  <p class="lead">ไอคอนในปุ่ม = หน้าที่อยู่ (ภาพรวม = หน้าปัด · แคมเปญ = รายการ · Creative = รูป) · กดปุ่มด้านล่างเพื่อดูตอนเปลี่ยนหน้า · ชี้เมาส์บนแบบ B และ C เพื่อดูสถานะชี้</p>
+  <div class="bar">เปลี่ยนหน้า:
+    <button type="button" data-page="ads" aria-pressed="true">ภาพรวม</button>
+    <button type="button" data-page="campaigns" aria-pressed="false">แคมเปญ</button>
+    <button type="button" data-page="creatives" aria-pressed="false">Creative</button>
+  </div>
+
+  <div class="grid">
+    <figure>
+      <div class="frame"><div class="page"><div class="blk"></div><div class="row2"><div class="blk"></div><div class="blk"></div></div><div class="blk tbl"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+        <div class="a"><span class="ico" data-ico></span><span class="t"><b data-label></b><small><span class="mark">▦</span>ทุกแบรนด์</small></span><span class="kbd">⌘K</span></div>
+      </div>
+      <figcaption><span class="tag">A</span><b>แคปซูลไอคอนหน้า</b><span>ของเดิมที่คุ้นมือ เปลี่ยนแถบเป็นไอคอนหน้า + บอกคีย์ลัด · ยังบังมุมขวาล่าง (ย่อตอนเลื่อนลง)</span></figcaption>
+    </figure>
+
+    <figure>
+      <div class="frame"><div class="page"><div class="blk"></div><div class="row2"><div class="blk"></div><div class="blk"></div></div><div class="blk tbl"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+        <div class="b show"><span class="tip"><b data-label></b> · ทุกแบรนด์ <span class="kbd">⌘K</span></span><span class="fab"><span data-ico></span><span class="badge">▦</span></span></div>
+      </div>
+      <figcaption><span class="tag">B</span><b>ปุ่มกลมลอย</b><span>เด่นแต่กินที่น้อยสุด · ชื่อหน้าโผล่ตอนชี้ · มุมแบรนด์บอกว่ากรองแบรนด์อยู่</span></figcaption>
+    </figure>
+
+    <figure>
+      <div class="frame"><div class="page" style="right:70px"><div class="blk"></div><div class="row2"><div class="blk"></div><div class="blk"></div></div><div class="blk tbl"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+        <div class="c"><span class="ico" data-ico></span><span class="rule"></span><span class="v" data-label></span><span class="rule"></span><span class="mark">▦</span></div>
+      </div>
+      <figcaption><span class="tag">C</span><b>แท็บชิดขอบขวากลาง</b><span>ติดขอบจอ ไม่บังตารางล่างขวาเลย · อ่านชื่อหน้าแนวตั้ง · ดูต่างจากเว็บทั่วไป</span></figcaption>
+    </figure>
+
+    <figure>
+      <div class="frame"><div class="page"><div class="blk"></div><div class="row2"><div class="blk"></div><div class="blk"></div></div><div class="blk tbl"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+        <div class="d"><span class="ico" data-ico></span><span class="where"><b data-label></b><small><span class="mark">▦</span>ทุกแบรนด์</small></span><span class="sep"></span>
+          <span class="q"><svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>ไปหน้าอื่น หรือค้นหาแบรนด์…</span><span class="kbd">⌘K</span></div>
+      </div>
+      <figcaption><span class="tag">D</span><b>แถบคำสั่งล่างกลาง</b><span>ทรงเดียวกับช่องค้นหาที่เปิดออก · เห็นชัดว่ากดแล้วค้นหาได้ · กินที่กลางจอล่าง</span></figcaption>
+    </figure>
+  </div>
+
+<script>
+  const ICONS = {
+    ads: '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
+    campaigns: '<rect x="3" y="14" width="7" height="7" rx="1"/><rect x="3" y="3" width="7" height="7" rx="1"/><path d="M14 4h7"/><path d="M14 9h7"/><path d="M14 15h7"/><path d="M14 20h7"/>',
+    creatives: '<path d="M18 22H4a2 2 0 0 1-2-2V6"/><path d="m22 13-1.296-1.296a2.41 2.41 0 0 0-3.408 0L11 18"/><circle cx="12" cy="8" r="2"/><rect x="6" y="2" width="16" height="16" rx="2"/>',
+  };
+  const LABEL = { ads: "ภาพรวม", campaigns: "แคมเปญ", creatives: "Creative" };
+  function show(page) {
+    document.querySelectorAll("[data-ico]").forEach((el) => { el.innerHTML = `<span class="swap"><svg class="ic" viewBox="0 0 24 24">${ICONS[page]}</svg></span>`; });
+    document.querySelectorAll("[data-label]").forEach((el) => { el.innerHTML = `<span class="swap">${LABEL[page]}</span>`; });
+    document.querySelectorAll(".bar button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.page === page)));
+  }
+  document.querySelectorAll(".bar button").forEach((b) => b.addEventListener("click", () => show(b.dataset.page)));
+  show("ads");
+</script>
+</body>
+</html>

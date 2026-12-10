@@ -19,21 +19,19 @@ const build = (filters = {}, ads = {}) => buildCampaignsModel({
   filters: { period: "custom", from: "2026-09-01", to: "2026-09-26", compare: "none", channel: "all", brand: "all", status: "all", q: "", ...filters },
 });
 
-describe("buildCampaignsModel — กลุ่มเป้าหมาย / สถานะ / โหลด", () => {
-  it("คืนแถวกลุ่มเป้าหมายจากแคมเปญชุดเดียวกัน", () => {
-    const v = build();
-    expect(v.audiences.map((a) => [a.name, a.spend, a.campaigns.length])).toEqual([["หว่าน | 30-55", 5000, 2], ["RETARGET", 4000, 1]]);
+describe("buildCampaignsModel — สถานะ / ค้นหา / โหลด", () => {
+  /* อาร์ต 9 ธ.ค. 69 "ลบกลุ่มเป้าหมายออก" — model ไม่คำนวณมุมนี้แล้ว */
+  it("ไม่มีแถวกลุ่มเป้าหมายใน model", () => {
+    expect(build()).not.toHaveProperty("audiences");
   });
   it("ตัวกรองสถานะใช้สถานะเดียวกับที่ขึ้นในแถว (รวมแบบตามชื่อ) · กลุ่มเป้าหมายตามแคมเปญที่ผ่านตัวกรอง", () => {
     const v = build({ status: "paused" });
     expect(v.rows.map((r) => r.name)).toEqual(["JD1 | หว่าน | PIC | CLS"]);
-    expect(v.audiences.map((a) => [a.name, a.spend])).toEqual([["หว่าน | 30-55", 2000]]);
     expect(v.statuses).toEqual(["active", "paused"]);
   });
-  it("ค้นหาชื่อแคมเปญ กรองทั้งสองมุม", () => {
+  it("ค้นหาชื่อแคมเปญ", () => {
     const v = build({ q: "RE |" });
     expect(v.rows).toHaveLength(1);
-    expect(v.audiences.map((a) => a.name)).toEqual(["RETARGET"]);
   });
   /* ชุด A ข้อ 2: ปุ่ม "คิดจาก ยอดใหม่/ยอดรวม" อยู่หน้าภาพรวม แต่ค่าติดข้ามหน้ามาทาง URL/session — หน้าแคมเปญไม่มีปุ่มนี้ จึงต้องไม่รับ */
   it("เลือกคิดจากยอดใหม่มาจากหน้าอื่น → หน้าแคมเปญไม่เปลี่ยน (ไม่กลายเป็นรอข้อมูลทั้งหน้า)", () => {

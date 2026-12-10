@@ -2,7 +2,8 @@ import { lazy, Suspense } from "react";
 import { useLocation } from "react-router-dom";
 import { useApp } from "./useMkt.jsx";
 import { MktStyles, Toaster } from "./mktUi.jsx";
-import { AdsSectionTabs } from "./ads/AdsSectionTabs.jsx";
+/* แท็บส่วนของโฆษณาย้ายไปเป็นเมนูใน เมนูปุ่มลอย แล้ว (รื้อ UI 9 ธ.ค. 69) — สไตล์หัวหน้า/ตัวกรองร่วมยังอยู่ในไฟล์นี้ */
+import "./ads/adsSectionTabs.css";
 import "./mktStyles.css";
 
 const AdsView = lazy(() => import("./ads/AdsView.jsx").then((m) => ({ default: m.AdsView })));
@@ -19,7 +20,6 @@ export default function MarketingModule({ view = "ads" }) {
     <div className="mkt-root">
       <MktStyles />
       <div className={settingsOpen ? "" : "ads-suite"}>
-        {!settingsOpen && <AdsSectionTabs />}
         <Suspense fallback={<div className="empty">กำลังโหลด…</div>}>
           {view === "campaigns" ? <CampaignsView /> : view === "creatives" ? <CreativeLibraryView /> : view === "sync" ? <SyncStatusView /> : view === "billing" ? <BillingView /> : <AdsView />}
         </Suspense>

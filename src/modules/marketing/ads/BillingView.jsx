@@ -4,7 +4,7 @@
    ของสำหรับฝ่ายบัญชี (เทียบกับค่าแอด · ตารางรายบัญชี · บันทึกผลตรวจ) พับไว้ในหัวข้อเดียวด้านล่าง
    team_lead เท่านั้น (RLS คุมฝั่งฐานอีกชั้น) · ตัวเลข 2 ตำแหน่งไม่ปัด */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, CheckCircle2, Download, ExternalLink } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Download, ExternalLink } from "lucide-react";
 import { useApp } from "../useMkt.jsx";
 import { useAuth } from "../../../foundation/auth/AuthContext.jsx";
 import { useAdsData } from "./useAdsData.js";
@@ -60,6 +60,75 @@ function issuesOf(model) {
       text: `${nameOf(r)}: มีบิลที่เกินค่าแอดถ้ายอดตัดไม่รวม VAT — เช็กใบกำกับใน Billing hub` });
   }
   return out;
+}
+
+const LEVEL = { rose: ["bad", "ต้องแก้"], amber: ["warn", "เตือน"] };   // คำเดียวกับหน้า Sync — ระดับเป็นคำ ไม่ใช่สีอย่างเดียว
+const cents = (n) => Math.round(Number(n) * 100);
+
+/** ตัดบัตรรายวันทั้งเดือน (รื้อ 10 ธ.ค. 69) — ช่องละวัน สูงตามยอดที่ตัดสำเร็จ · เลือกบัญชีแล้วส่วนของบัญชีนั้นเข้ม วันอื่นจาง
+    ตัวเลขจริงอยู่ในรายการใบเสร็จด้านล่าง (กราฟนี้คือภาพรวมจังหวะการตัดบัตร ไม่ใช่ที่อ่านยอด) */
+function ChargeDays({ month, items, scope, scopeName, today }) {
+  const ym = month.slice(0, 7);
+  const [y, m] = ym.split("-").map(Number);
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const byDay = new Map();
+  for (const i of items) {
+    if (i.kind !== "charge" || !String(i.date).startsWith(ym)) continue;
+    const d = byDay.get(i.date) ?? { total: 0, count: 0, picked: 0 };
+    d.total += cents(i.amount); d.count += 1;
+    if (scope && i.accountId === scope) d.picked += cents(i.amount);
+    byDay.set(i.date, d);
+  }
+  const max = Math.max(0, ...[...byDay.values()].map((d) => d.total));
+  const peak = [...byDay.entries()].sort((a, b) => b[1].total - a[1].total)[0];
+  const days = Array.from({ length: last }, (_, k) => `${ym}-${String(k + 1).padStart(2, "0")}`);
+  const ticks = [1, 8, 15, 22, last];
+  return <figure className="bl-days-wrap">
+    <figcaption><span>ตัดบัตรรายวัน</span>{peak && <span>มากสุด {dayTh(peak[0])} · <b>{money(peak[1].total / 100)}</b></span>}</figcaption>
+    <div className="bl-days" role="img" aria-label={`ตัดบัตรรายวัน ${byDay.size} วันใน ${monthTh(month)}${peak ? ` · มากสุด ${dayTh(peak[0])} ${money(peak[1].total / 100)}` : ""}`}>
+      {days.map((day) => {
+        const d = byDay.get(day);
+        const future = Boolean(today) && day > today;
+        const cls = ["bl-day", future ? "is-future" : "", day === today ? "is-today" : "", scope && d && !d.picked ? "is-dim" : ""].filter(Boolean).join(" ");
+        const title = d ? `${dayTh(day)} · ${money(d.total / 100)} · ${d.count} ใบ${scope && d.picked ? ` · ${scopeName} ${money(d.picked / 100)}` : ""}`
+          : `${dayTh(day)} · ${future ? "ยังไม่ถึงวันนี้" : "ไม่มีการตัดบัตร"}`;
+        return <span key={day} data-day={day} className={cls} title={title}>
+          {d && <i className="bl-bar" style={{ height: `${Math.max(4, (d.total / max) * 100)}%` }} />}
+          {d && scope && d.picked > 0 && <i className="bl-bar bl-bar-pick" style={{ height: `${Math.max(4, (d.picked / max) * 100)}%` }} />}
+        </span>;
+      })}
+    </div>
+    <div className="bl-days-axis" aria-hidden="true">
+      {ticks.map((t) => <span key={t} style={{ left: `${((t - 0.5) / last) * 100}%` }}>{t === 1 ? `1 ${monthTh(month)}` : t}</span>)}
+    </div>
+  </figure>;
+}
+
+/** รางบัญชี = ตัวกรองใบเสร็จ + ยอดแยกบัญชีในที่เดียว (เดิมเป็นปุ่มเม็ดยาที่ยอดตัวเล็กจนอ่านไม่ออก) */
+function AccountRail({ chips, scope, onPick, totals, markFor, known }) {
+  const all = [...totals.values()].reduce((acc, t) => ({ cents: acc.cents + t.cents, count: acc.count + t.count }), { cents: 0, count: 0 });
+  const max = Math.max(0, ...[...totals.values()].map((t) => t.cents));
+  const railRef = useRef(null);
+  /* จอแคบรางเป็นแถวเลื่อนข้าง — บัญชีที่ถูกเลือก (เช่นกดจากเรื่องที่ต้องดู) ต้องเลื่อนมาให้เห็น */
+  useEffect(() => { railRef.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" }); }, [scope]);
+  return <div className="bl-rail" role="group" aria-label="เลือกบัญชี" ref={railRef}>
+    <button type="button" className="bl-rail-all" aria-pressed={!scope} onClick={() => onPick("all")}>
+      <b>ทั้งหมด</b><span className="bl-rail-amt">{all.count ? money(all.cents / 100) : "—"}</span>
+      <small>{all.count ? `${all.count} ใบ · ${chips.length} บัญชี` : `${chips.length} บัญชี`}</small>
+    </button>
+    {chips.map((a) => {
+      const t = totals.get(a.id);
+      const off = known && !a.connected;
+      return <button key={a.id} type="button" aria-pressed={scope === a.id} onClick={() => onPick(a.id)}
+        aria-label={`${a.name}${off ? " (นอกระบบ)" : ""} ${t ? `${money(t.cents / 100)} ${t.count} ใบ` : "ยังไม่มีบิล"}`}>
+        {markFor(a.id, a.name)}
+        <span className="bl-rail-name"><b>{a.name}</b><small>{[a.account !== a.name ? a.account : null, t ? `${t.count} ใบ` : "ยังไม่มีบิล"].filter(Boolean).join(" · ")}</small></span>
+        <span className="bl-rail-amt">{t ? money(t.cents / 100) : "—"}</span>
+        {off && <span className="bl-rail-off">นอกระบบ</span>}
+        <i className="bl-rail-bar" aria-hidden="true"><i style={{ width: t && max ? `${(t.cents / max) * 100}%` : 0 }} /></i>
+      </button>;
+    })}
+  </div>;
 }
 
 function ConfirmForm({ row, month, onSaved, onCancel }) {
@@ -186,8 +255,8 @@ export function BillingView({ month: initialMonth }) {
     [month, remote.charges, remote.snapshots, model.rows]);
   /* ปุ่มกรอง = ทุกบัญชีของเดือน (แถวกระทบยอด + บัญชีที่มีบิล) — เดือนที่ยังไม่มีบิลก็ต้องเลือกบัญชีไปบันทึกผลตรวจได้ */
   const chips = useMemo(() => {
-    const map = new Map(model.rows.map((r) => [r.external_account_id, { id: r.external_account_id, name: nameOf(r), connected: r.connected }]));
-    for (const a of allBills.accounts) if (!map.has(a.id)) map.set(a.id, { id: a.id, name: a.brandName || a.name, connected: a.connected });
+    const map = new Map(model.rows.map((r) => [r.external_account_id, { id: r.external_account_id, name: nameOf(r), account: r.accountName || nameOf(r), connected: r.connected }]));
+    for (const a of allBills.accounts) if (!map.has(a.id)) map.set(a.id, { id: a.id, name: a.brandName || a.name, account: a.name, connected: a.connected });
     return [...map.values()];
   }, [model.rows, allBills.accounts]);
   /* บัญชีที่เลือกไม่มีในเดือนนี้ (เปลี่ยนเดือน) = กลับไปทุกบัญชี */
@@ -200,10 +269,13 @@ export function BillingView({ month: initialMonth }) {
     return (row?.brandId && brands.find((b) => b.id === row.brandId)) || { id: null, name: fallbackName };
   };
   const markFor = (i) => <BrandMark brand={brandFor(i.accountId, i.brandName || i.accountName)} size={28} />;
-  /* ยอดตัดสำเร็จต่อบัญชี — ป้ายบนปุ่มกรอง (บวกเป็นสตางค์) */
+  /* ยอดตัดสำเร็จ + จำนวนใบต่อบัญชี — รางบัญชี (บวกเป็นสตางค์) */
   const chargedBy = useMemo(() => {
     const map = new Map();
-    for (const i of allBills.items) if (i.kind === "charge") map.set(i.accountId, (map.get(i.accountId) ?? 0) + Math.round(i.amount * 100));
+    for (const i of allBills.items) if (i.kind === "charge") {
+      const t = map.get(i.accountId) ?? { cents: 0, count: 0 };
+      map.set(i.accountId, { cents: t.cents + cents(i.amount), count: t.count + 1 });
+    }
     return map;
   }, [allBills]);
   const spendThrough = month.slice(0, 7) === today.slice(0, 7)
@@ -219,119 +291,140 @@ export function BillingView({ month: initialMonth }) {
   const csvName = `meta-bills-${month.slice(0, 7)}${scope ? `-${scope}` : ""}.csv`;
   const whyOf = picked ? picked.bridge : model.bridge;
 
+  const scopeName = scope ? chips.find((a) => a.id === scope)?.name : null;
+  const pickAccount = (id) => {
+    setAccount(id);
+    /* กดจากเรื่องที่ต้องดู = พาไปที่ใบเสร็จของบัญชีนั้น (โฟกัสก่อน แล้วค่อยเลื่อน — โฟกัสหลังเลื่อนจะตัดการเลื่อนทิ้ง) */
+    const head = document.getElementById("bl-receipts-title");
+    head?.focus?.({ preventScroll: true });
+    head?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+  };
+  const notes = [
+    outOfWindow && `ข้อมูลค่าแอดของเดือนนี้ไม่ครบ — ${windowFrom === loadFrom ? `เกินช่วงข้อมูลที่ระบบเก็บไว้ (${FACTS_WINDOW_DAYS} วันล่าสุด ตั้งแต่ ${dayTh(windowFrom)})` : `ระบบมีข้อมูลค่าแอดตั้งแต่ ${dayTh(windowFrom)}`} ตัวเลขค่าแอดจึงไม่แสดง ไม่ได้แปลว่าเดือนนั้นไม่ได้ยิงแอด`,
+    spendState === "loading" && "กำลังโหลดค่าแอด…",
+    remote.status === "loading" && "กำลังโหลดข้อมูลบิล…",
+  ].filter(Boolean);
+
   return <main className="aw bl">
-    <section className="aw-toolbar" aria-label="เลือกรอบบิล">
+    {/* หัวหน้าเดียวกับหน้า Sync / คลัง Creative (รื้อ 10 ธ.ค. 69): ไม่มีกรอบ · ชื่อซ้าย ตัวเลือกเดือนขวา */}
+    <section className="aw-toolbar aw-toolbar--bare" aria-label="เลือกรอบบิล">
       <header className="aw-header">
-        <div>
+        <div className="bl-title">
           <h1>บิลค่าแอด</h1>
-          <p>ยอดที่ Meta ตัดบัตรจริง · ดึงใหม่ทุกเช้า {DAILY_RUN_LABEL}</p>
           {/* ตั้งแต่มีค่าแอด Google/ChatGPT ในระบบ ต้องบอกว่าหน้านี้ไม่ได้รวม ไม่งั้นคนอ่านจะนึกว่าครบทั้งบัตร
               เขียนเป็นภาษาคน ไม่พูดถึงวิธีที่ข้อมูลเข้าระบบ — กติกาเดิมของหน้านี้คือห้ามมีศัพท์ระบบ (billingView.component.test.jsx) */}
-          <p className="bl-scope">นับเฉพาะ <b>Meta</b> — ค่าแอด Google Ads และ ChatGPT Ads ไม่รวมอยู่ในหน้านี้</p>
+          <p className="bl-scope">ยอดที่ Meta ตัดบัตรจริง ดึงใหม่ทุกเช้า {DAILY_RUN_LABEL} · นับเฉพาะ <b>Meta</b> — ค่าแอด Google Ads และ ChatGPT Ads ไม่รวมอยู่ในหน้านี้</p>
         </div>
-        <div className="aw-header-actions">
-          <div className="aw-presets bl-month" role="group" aria-label="เลือกรอบเดือน">
-            <button type="button" aria-label="เดือนก่อนหน้า" onClick={() => setMonth((x) => shiftMonth(x, -1))}>‹</button>
-            <b>{model.rangeLabel}</b>
+        <div className="aw-controls bl-head-actions">
+          {!atLatestMonth && <button type="button" className="bl-btn" onClick={() => setMonth(thisMonth)}>เดือนนี้</button>}
+          <div className="bl-month" role="group" aria-label="เลือกรอบเดือน">
+            <button type="button" aria-label="เดือนก่อนหน้า" onClick={() => setMonth((x) => shiftMonth(x, -1))}><ChevronLeft size={16} aria-hidden="true" /></button>
+            <b aria-live="polite">{model.rangeLabel}</b>
             <button type="button" aria-label="เดือนถัดไป" disabled={atLatestMonth} title={atLatestMonth ? "เดือนปัจจุบันคือรอบล่าสุด" : undefined}
-              onClick={() => setMonth((x) => shiftMonth(x, 1))}>›</button>
+              onClick={() => setMonth((x) => shiftMonth(x, 1))}><ChevronRight size={16} aria-hidden="true" /></button>
           </div>
         </div>
       </header>
     </section>
 
-    {outOfWindow && <p className="aw-key">ข้อมูลค่าแอดของเดือนนี้ไม่ครบ — {windowFrom === loadFrom ? `เกินช่วงข้อมูลที่ระบบเก็บไว้ (${FACTS_WINDOW_DAYS} วันล่าสุด ตั้งแต่ ${dayTh(windowFrom)})` : `ระบบมีข้อมูลค่าแอดตั้งแต่ ${dayTh(windowFrom)}`} ตัวเลขค่าแอดจึงไม่แสดง ไม่ได้แปลว่าเดือนนั้นไม่ได้ยิงแอด</p>}
+    {notes.map((text) => <p key={text} className="aw-key bl-note">{text}</p>)}
     {spendState === "error" && <div className="bl-alert" role="alert">
+      <AlertTriangle size={16} aria-hidden="true" />
       <span><b>โหลดค่าแอดไม่สำเร็จ</b> — ตัวเลขจึงยังไม่แสดง ไม่ได้แปลว่าเดือนนี้ไม่มีค่าแอด</span>
       <button type="button" onClick={() => ads.reload?.()}>ลองใหม่</button>
     </div>}
-    {spendState === "loading" && <p className="aw-key">กำลังโหลดค่าแอด…</p>}
     {spendState === "mock" && <p className="bl-notice" role="status">หน้าหลักกำลังแสดงข้อมูลจำลอง — หน้าบิลไม่เอาตัวเลขจำลองมากระทบยอด สลับเป็นข้อมูลจริงก่อนจึงจะเห็นตัวเลข</p>}
-    {remote.status === "loading" && <p className="aw-key">กำลังโหลดข้อมูลบิล…</p>}
     {remote.status === "error" && <div className="bl-alert" role="alert">
+      <AlertTriangle size={16} aria-hidden="true" />
       <span><b>ยอดค้างและผลตรวจโหลดไม่สำเร็จ</b>{spendKnown ? " — ตัวเลขค่าแอดยังถูกต้อง" : ""}</span>
       <button type="button" onClick={() => setReloadKey((k) => k + 1)}>ลองใหม่</button>
     </div>}
     <p className="bl-saved" role="status" aria-label="ผลการบันทึก">{savedName ? `บันทึกผลตรวจ ${savedName} แล้ว` : ""}</p>
 
-    {/* 1) เดือนนี้จ่ายไปเท่าไหร่ + ปกติไหม */}
-    <section className="aw-panel bl-sum" aria-labelledby="bl-sum-title">
-      <div className="bl-sum-main">
-        <span id="bl-sum-title">จ่ายค่าแอด {model.rangeLabel}</span>
-        <b className="bl-paid">{money(paid)}</b>
-        <small>{paid == null ? (remote.status === "error" ? "โหลดไม่สำเร็จ" : `ยังไม่มีรายการตัดบัตร · ดึงทุกเช้า ${DAILY_RUN_LABEL}`)
-          : <>{allBills.totals.chargedCount} ใบเสร็จ · VAT ที่ต้องยื่น ภ.พ.36 ประมาณ <b>{money(allBills.totals.vat36)}</b></>}</small>
+    {/* 1) เดือนนี้จ่ายไปเท่าไหร่ + ปกติไหม — ยอดซ้าย · จังหวะการตัดบัตรรายวันขวา · เรื่องที่ต้องดูต่อท้ายในการ์ดเดียวกัน */}
+    <section className={`bl-card bl-sum${paid != null ? " has-chart" : ""}`} aria-labelledby="bl-sum-title">
+      <h2 id="bl-sum-title" className="ads-sr-only">จ่ายค่าแอด {model.rangeLabel}</h2>
+      <div className="bl-sum-top">
+        <div className="bl-sum-main">
+          <b className="bl-paid">{money(paid)}</b>
+          {paid == null ? <p>{remote.status === "error" ? "โหลดไม่สำเร็จ" : `ยังไม่มีรายการตัดบัตร · ดึงทุกเช้า ${DAILY_RUN_LABEL}`}</p>
+            : <p>Meta ตัดบัตร {model.rangeLabel} · {allBills.totals.chargedCount} ใบเสร็จ<br />VAT ที่ต้องยื่น ภ.พ.36 ประมาณ <b>{money(allBills.totals.vat36)}</b></p>}
+          {ready && paid != null && <div className={`bl-sum-status ${issues.length ? "warn" : "ok"}`} role="status">
+            {issues.length ? <AlertTriangle size={15} aria-hidden="true" /> : <CheckCircle2 size={15} aria-hidden="true" />}
+            <span>{issues.length ? `มี ${issues.length} เรื่องต้องดู` : "ทุกอย่างปกติ"}</span>
+          </div>}
+        </div>
+        {ready && paid != null && <ChargeDays month={month} items={allBills.items} scope={scope} scopeName={scopeName} today={model.current ? today : null} />}
       </div>
-      {ready && paid != null && <div className={`bl-sum-status ${issues.length ? "warn" : "ok"}`} role="status">
-        {issues.length ? <AlertTriangle size={18} aria-hidden="true" /> : <CheckCircle2 size={18} aria-hidden="true" />}
-        <span>{issues.length ? `มี ${issues.length} เรื่องต้องดู` : "ทุกอย่างปกติ"}</span>
+      {/* 2) เรื่องที่ต้องดู — ขึ้นเฉพาะเมื่อมี · ระดับเป็นคำ */}
+      {issues.length > 0 && <div className="bl-issues" role="region" aria-label="เรื่องที่ต้องดู">
+        <ul>{issues.map((x) => <li key={x.key}>
+          <span className={`bl-level ${LEVEL[x.tone]?.[0] ?? "warn"}`}>{LEVEL[x.tone]?.[1] ?? "เตือน"}</span>
+          <span className="bl-issue-text">{x.text}</span>
+          {x.account ? <button type="button" className="bl-btn" onClick={() => pickAccount(x.account)}>ดูใบเสร็จ</button> : <span />}
+        </li>)}</ul>
       </div>}
     </section>
 
-    {/* 2) เรื่องที่ต้องดู — ขึ้นเฉพาะเมื่อมี */}
-    {issues.length > 0 && <section className="aw-panel bl-issues" aria-label="เรื่องที่ต้องดู">
-      <ul>{issues.map((x) => <li key={x.key} className={x.tone}>
-        <AlertTriangle size={16} aria-hidden="true" />
-        <span>{x.text}</span>
-        {x.account && <button type="button" onClick={() => setAccount(x.account)}>ดูใบเสร็จ</button>}
-      </li>)}</ul>
-    </section>}
-
-    {/* 3) ใบเสร็จ — กรองบัญชีด้วยปุ่มด้านบน · กดแถวดูว่าบิลนั้นจ่ายค่าอะไร */}
-    <section className="aw-panel bl-receipts" aria-labelledby="bl-receipts-title">
-      <div className="bl-receipts-head">
-        <h2 id="bl-receipts-title">ใบเสร็จ</h2>
+    {/* 3) ใบเสร็จ — รางบัญชีซ้าย (ยอด · จำนวนใบ · กรอง) · รายการขวา · กดแถวดูว่าบิลนั้นจ่ายค่าอะไร */}
+    <section className="bl-card bl-receipts" aria-labelledby="bl-receipts-title">
+      <header className="bl-card-head">
+        <h2 id="bl-receipts-title" tabIndex={-1}>ใบเสร็จ{scopeName && <span> · {scopeName}</span>}</h2>
         <div className="bl-receipts-actions">
           <a className="bl-link" href={scope ? billingHubUrl(scope) : HUB} target="_blank" rel="noreferrer">Billing hub <ExternalLink size={13} aria-hidden="true" /></a>
           <button type="button" className="bl-btn" disabled={!items.length} onClick={() => downloadText(csvName, billListCsv(items))}>
             <Download size={14} aria-hidden="true" /> ดาวน์โหลด CSV</button>
         </div>
+      </header>
+      <div className={`bl-receipts-body${chips.length ? " has-rail" : ""}`}>
+        {chips.length > 0 && <AccountRail chips={chips} scope={scope} onPick={setAccount} totals={chargedBy} known={spendKnown}
+          markFor={(id, name) => <BrandMark brand={brandFor(id, name)} size={28} />} />}
+        <div className="bl-receipts-main">
+          {ready ? <ReceiptList key={`${month}|${scope ?? "all"}`} items={items} known={spendKnown} markFor={markFor} onOpen={sheet.show}
+            emptyText={scope && allBills.items.length ? `${scopeName} ยังไม่มีบิลใน ${model.rangeLabel} — บัญชีอื่นมี ${allBills.items.length} รายการ (กด "ทั้งหมด" เพื่อดู)` : `เดือนนี้ยังไม่มีรายการตัดบัตร — ระบบดึงจาก Meta ทุกวันตอน ${DAILY_RUN_LABEL} น. (หรือกด "ดึงยอดค้างบัญชีแอด" ในหน้าสถานะ Sync เพื่อดึงเดี๋ยวนี้)`} />
+            : <p className="aw-key bl-empty">{remote.status === "error" ? "โหลดรายการใบเสร็จไม่สำเร็จ" : "กำลังโหลดใบเสร็จ…"}</p>}
+          {ready && items.length > 0 && <p className="bl-total"><span>รวมที่ตัดสำเร็จ {items.filter((i) => i.kind === "charge").length} ใบ</span><b>{money(listTotal)}</b></p>}
+        </div>
       </div>
-      {chips.length > 0 && <div className="bl-chips" role="group" aria-label="เลือกบัญชี">
-        <button type="button" aria-pressed={!scope} onClick={() => setAccount("all")}>ทั้งหมด</button>
-        {chips.map((a) => <button key={a.id} type="button" aria-pressed={scope === a.id} onClick={() => setAccount(a.id)}>
-          {a.name}{spendKnown && !a.connected ? " (นอกระบบ)" : ""}
-          {chargedBy.has(a.id) && <small>{money(chargedBy.get(a.id) / 100)}</small>}
-        </button>)}
-      </div>}
-      {ready && <ReceiptList key={`${month}|${scope ?? "all"}`} items={items} known={spendKnown} markFor={markFor} onOpen={sheet.show}
-        emptyText={`เดือนนี้ยังไม่มีรายการตัดบัตร — ระบบดึงจาก Meta ทุกวันตอน ${DAILY_RUN_LABEL} น. (หรือกด "ดึงยอดค้างบัญชีแอด" ในหน้าสถานะ Sync เพื่อดึงเดี๋ยวนี้)`} />}
-      {ready && items.length > 0 && <p className="bl-total">รวมที่ตัดสำเร็จ {items.filter((i) => i.kind === "charge").length} ใบ <b>{money(listTotal)}</b></p>}
     </section>
 
-    {/* ของฝ่ายบัญชี — พับไว้ ไม่ต้องเห็นทุกครั้ง */}
-    {ready && <details className="aw-panel bl-acct">
-      <summary>เทียบกับค่าแอด และบันทึกผลตรวจ <small>สำหรับฝ่ายบัญชี</small></summary>
+    {/* ของฝ่ายบัญชี — พับไว้ ไม่ต้องเห็นทุกครั้ง (อาร์ตเคาะ 29 ก.ย.) · เปิดแล้ว: ตารางรายบัญชีเต็มกว้าง · สมการ + ผลตรวจคู่กัน */}
+    {ready && <details className="bl-card bl-acct">
+      <summary><span className="bl-acct-title">เทียบกับค่าแอด และบันทึกผลตรวจ <small>สำหรับฝ่ายบัญชี</small></span><ChevronDown size={16} aria-hidden="true" /></summary>
       <div className="bl-acct-body">
-        {whyOf && whyOf.spend != null && whyOf.charged > 0 && <Why b={whyOf} month={month} current={model.current} />}
-        {spendKnown && model.rows.length > 0 && <div className="aw-table-scroll"><table className="aw-comparison bl-accounts" aria-label="กระทบยอดรายบัญชี">
-          <thead><tr><th>บัญชี</th><th>ค่าแอด</th><th>ตัดบัตร</th>{model.current && <th>ยอดค้างใน Meta</th>}<th>สถานะ</th></tr></thead>
-          <tbody>{model.rows.map((r) => <tr key={r.external_account_id} data-row>
-            <th>{nameOf(r)}<small>{r.connected ? ` …${r.external_account_id.slice(-4)}` : " ยังไม่ได้เชื่อมเข้าระบบ"}</small></th>
-            <td className={r.spend == null ? "zinc" : ""}>{r.spend == null ? "ไม่รู้" : money(r.spend)}</td>
-            <td className={r.charge ? "" : "zinc"}>{r.charge ? money(r.charge.charged) : "—"}</td>
-            {model.current && <td className={r.balance == null ? "zinc" : ""}>{money(r.balance)}</td>}
-            <td data-col="status" className={r.action.tone}>{r.action.text}</td>
+        {spendKnown && model.rows.length > 0 && <div className="aw-table-scroll"><table className="bl-accounts" aria-label="กระทบยอดรายบัญชี">
+          <thead><tr><th scope="col">บัญชี</th><th scope="col" className="num">ค่าแอด</th><th scope="col" className="num">ตัดบัตร</th>{model.current && <th scope="col" className="num">ยอดค้างใน Meta</th>}<th scope="col">สถานะ</th></tr></thead>
+          <tbody>{model.rows.map((r) => <tr key={r.external_account_id} data-row className={scope === r.external_account_id ? "is-picked" : undefined}>
+            <th scope="row">{nameOf(r)}<small>{r.connected ? ` …${r.external_account_id.slice(-4)}` : " ยังไม่ได้เชื่อมเข้าระบบ"}</small></th>
+            <td className={`num${r.spend == null ? " zinc" : ""}`}>{r.spend == null ? "ไม่รู้" : money(r.spend)}</td>
+            <td className={`num${r.charge ? "" : " zinc"}`}>{r.charge ? money(r.charge.charged) : "—"}</td>
+            {model.current && <td className={`num${r.balance == null ? " zinc" : ""}`}>{money(r.balance)}</td>}
+            <td data-col="status" className={r.action.tone}><span className={`bl-tone ${r.action.tone}`}>{r.action.text}</span></td>
           </tr>)}</tbody>
         </table></div>}
-        {model.offSystemIdle.length > 0 && <p className="aw-key">บัญชีนอกระบบที่เดือนนี้ไม่ได้ใช้เงิน {model.offSystemIdle.length} บัญชี · {model.offSystemIdle.map((a) => a.accountName).join(" · ")}</p>}
-        {model.offSystemUnknown?.length > 0 && <p className="aw-key">บัญชีนอกระบบที่เดือนนี้ไม่มียอดและไม่ถูกตัดบัตร {model.offSystemUnknown.length} บัญชี · {model.offSystemUnknown.map((a) => a.accountName).join(" · ")}</p>}
-        {spendThrough && spendThrough < today && <p className="aw-key">ค่าแอดเดือนนี้นับถึง {dayTh(spendThrough)} (ดึงวันละครั้งตอนเช้า)</p>}
+        {(model.offSystemIdle.length > 0 || model.offSystemUnknown?.length > 0 || (spendThrough && spendThrough < today)) && <div className="bl-acct-notes">
+          {model.offSystemIdle.length > 0 && <p className="aw-key">บัญชีนอกระบบที่เดือนนี้ไม่ได้ใช้เงิน {model.offSystemIdle.length} บัญชี · {model.offSystemIdle.map((a) => a.accountName).join(" · ")}</p>}
+          {model.offSystemUnknown?.length > 0 && <p className="aw-key">บัญชีนอกระบบที่เดือนนี้ไม่มียอดและไม่ถูกตัดบัตร {model.offSystemUnknown.length} บัญชี · {model.offSystemUnknown.map((a) => a.accountName).join(" · ")}</p>}
+          {spendThrough && spendThrough < today && <p className="aw-key">ค่าแอดเดือนนี้นับถึง {dayTh(spendThrough)} (ดึงวันละครั้งตอนเช้า)</p>}
+        </div>}
 
-        {/* ผลตรวจรายบัญชี (อาร์ตเคาะ 29 ก.ย.) · เลือกบัญชีจากปุ่มด้านบนก่อน · append-only ใช้ผลใหม่สุด */}
-        <div className="bl-review">
-          <h3>บันทึกผลตรวจ{picked ? ` · ${nameOf(picked)}` : ""}</h3>
-          {!picked ? <p className="aw-key">เลือกบัญชีจากปุ่มในส่วนใบเสร็จก่อน แล้วค่อยบันทึกผลตรวจของบัญชีนั้น</p> : <>
-            <p className="aw-key">{picked.review ? `ล่าสุด: ${picked.review.verdict === "match" ? "ตรง" : "มีหมายเหตุ"} · ${picked.review.reviewer}` : "ยังไม่ได้ตรวจเดือนนี้"}
-              {picked.statement != null && ` · ใบแจ้งยอด ${money(picked.statement)} ${STATUS_TEXT[picked.status] ?? ""}${picked.diff != null ? ` (${signed(picked.diff)} · ${fmtNum((picked.diffPct ?? 0) * 100, 2)}%)` : ""}`}</p>
-            <ConfirmForm key={formKey} row={picked} month={month} onCancel={() => setFormKey((k) => k + 1)}
-              onSaved={() => { setSavedName(nameOf(picked)); setFormKey((k) => k + 1); setReloadKey((k) => k + 1); }} />
-          </>}
+        <div className="bl-acct-grid">
+          {whyOf && whyOf.spend != null && whyOf.charged > 0 && <Why b={whyOf} month={month} current={model.current} />}
+          {/* ผลตรวจรายบัญชี (อาร์ตเคาะ 29 ก.ย.) · เลือกบัญชีจากรางบัญชีก่อน · append-only ใช้ผลใหม่สุด */}
+          <div className="bl-review">
+            <h3>บันทึกผลตรวจ{picked ? ` · ${nameOf(picked)}` : ""}</h3>
+            {!picked ? <p className="aw-key">เลือกบัญชีจากปุ่มในส่วนใบเสร็จก่อน แล้วค่อยบันทึกผลตรวจของบัญชีนั้น</p> : <>
+              <p className="aw-key">{picked.review ? `ล่าสุด: ${picked.review.verdict === "match" ? "ตรง" : "มีหมายเหตุ"} · ${picked.review.reviewer}` : "ยังไม่ได้ตรวจเดือนนี้"}
+                {picked.statement != null && ` · ใบแจ้งยอด ${money(picked.statement)} ${STATUS_TEXT[picked.status] ?? ""}${picked.diff != null ? ` (${signed(picked.diff)} · ${fmtNum((picked.diffPct ?? 0) * 100, 2)}%)` : ""}`}</p>
+              <ConfirmForm key={formKey} row={picked} month={month} onCancel={() => setFormKey((k) => k + 1)}
+                onSaved={() => { setSavedName(nameOf(picked)); setFormKey((k) => k + 1); setReloadKey((k) => k + 1); }} />
+            </>}
+          </div>
         </div>
-        <p className="aw-key">VAT ภ.พ.36 = 7% ของยอดที่จ่าย (ไม่นับบัญชีที่ Meta เก็บ VAT แล้ว) เป็นค่าประมาณ · ระบบไม่รู้ว่า Meta ตัดบัตรตอนไหนของวัน การแบ่งยอดตามวันจึงเป็นค่าประมาณ · เทียบใบแจ้งยอด ≤ 0.50% ตรงกัน · ≤ 2.00% ต่างเล็กน้อย · ผลตรวจแก้ย้อนหลังไม่ได้</p>
+        <p className="aw-key bl-foot">VAT ภ.พ.36 = 7% ของยอดที่จ่าย (ไม่นับบัญชีที่ Meta เก็บ VAT แล้ว) เป็นค่าประมาณ · ระบบไม่รู้ว่า Meta ตัดบัตรตอนไหนของวัน การแบ่งยอดตามวันจึงเป็นค่าประมาณ · เทียบใบแจ้งยอด ≤ 0.50% ตรงกัน · ≤ 2.00% ต่างเล็กน้อย · ผลตรวจแก้ย้อนหลังไม่ได้</p>
       </div>
     </details>}
 
-    {sheet.open && <BillSheet item={sheet.open} cards={spendKnown ? ads.cards : []} spendKnown={spendKnown} dataFrom={dataFrom} onClose={sheet.close} />}
+    {sheet.open && <BillSheet item={sheet.open} cards={spendKnown ? ads.cards : []} spendKnown={spendKnown} dataFrom={dataFrom} mark={<BrandMark brand={brandFor(sheet.open.accountId, sheet.open.brandName || sheet.open.accountName)} size={40} />} onClose={sheet.close} />}
   </main>;
 }

@@ -6,31 +6,28 @@
 .mkt-root .aw.acc { max-width:none; margin:0; }
 /* ── หัวหน้าเดียวกันทุกแท็บ (ต้นแบบ = .cp-command ของหน้าแคมเปญ): การ์ด → แถวชื่อหน้า+ปุ่ม → แถบตัวกรองสีเข้มกว่าคั่นด้วยเส้น
    ใช้ specificity (0,3,0)+ เพื่อชนะทั้ง reset ของ mkt-root และกฎเดิมใน adsWorkspace.css/creativeLibrary.css/syncStatus.css */
-.mkt-root .ads-suite .aw-toolbar,.mkt-root .ads-suite .cl-command,.mkt-root .ads-suite .sy-header { position:static; margin:0 0 16px; padding:0; overflow:visible; border:1px solid var(--line); border-bottom:1px solid var(--line); border-radius:14px; background:var(--surface); }
-.mkt-root .ads-suite .aw-header,.mkt-root .ads-suite .cl-command>header,.mkt-root .ads-suite .sy-header { display:flex; align-items:center; justify-content:space-between; gap:20px; margin:0; padding:18px 20px 14px; border:0; background:transparent; }
+.mkt-root .ads-suite .aw-toolbar,.mkt-root .ads-suite .sy-header { position:static; margin:0 0 16px; padding:0; overflow:visible; border:1px solid var(--line); border-bottom:1px solid var(--line); border-radius:14px; background:var(--surface); }
+.mkt-root .ads-suite .aw-header,.mkt-root .ads-suite .sy-header { display:flex; align-items:center; justify-content:space-between; gap:20px; margin:0; padding:18px 20px 14px; border:0; background:transparent; }
 .mkt-root .ads-suite .sy-header { padding:18px 20px; border:1px solid var(--line); background:var(--surface); }
-.mkt-root .ads-suite .aw-header h1,.mkt-root .ads-suite .cl-command h1,.mkt-root .ads-suite .sy-header h1 { margin:0; font-size:24px; line-height:1.15; letter-spacing:-.025em; }
-.mkt-root .ads-suite .aw-header p,.mkt-root .ads-suite .cl-command>header p,.mkt-root .ads-suite .sy-header p { margin:5px 0 0; color:var(--ink-soft); font-size:11px; }
-.mkt-root .ads-suite .aw-header-actions,.mkt-root .ads-suite .cl-head-actions,.mkt-root .ads-suite .sy-header>div:last-child { display:flex; align-items:center; gap:14px; }
-.mkt-root .ads-suite .aw-header-actions .aw-demo,.mkt-root .ads-suite .cl-head-actions .aw-demo { margin-left:0; }
-.mkt-root .ads-suite .aw-controls,.mkt-root .ads-suite .cl-filters { display:flex; flex-wrap:wrap; align-items:center; gap:9px; margin:0; padding:10px 14px; border:0; border-top:1px solid var(--line); border-radius:0 0 14px 14px; background:var(--surface-2); }
-.mkt-root .ads-suite .aw-controls label,.mkt-root .ads-suite .cl-filters>label { display:flex; align-items:center; gap:6px; flex-shrink:0; color:var(--ink-soft); font-size:10px; white-space:nowrap; }
-.mkt-root .ads-suite .cl-filters>label>span { font-size:10px; }
-.mkt-root .ads-suite .aw-controls select,.mkt-root .ads-suite .aw-controls input,.mkt-root .ads-suite .cl-filters select,.mkt-root .ads-suite .cl-filters input { height:32px; border:1px solid var(--line); border-radius:7px; background:var(--surface); color:var(--ink); padding:0 9px; font:inherit; font-size:11px; }
+.mkt-root .ads-suite .aw-header h1,.mkt-root .ads-suite .sy-header h1 { margin:0; font-family:var(--font-display); font-size:24px; font-weight:600; line-height:1.2; letter-spacing:-.01em; }
+.mkt-root .ads-suite .aw-header p,.mkt-root .ads-suite .sy-header p { margin:4px 0 0; color:var(--ink-soft); font-size:12.5px; }
+.mkt-root .ads-suite .aw-header-actions,.mkt-root .ads-suite .sy-header>div:last-child { display:flex; align-items:center; gap:14px; }
+.mkt-root .ads-suite .aw-controls { display:flex; flex-wrap:wrap; align-items:center; gap:9px; margin:0; padding:10px 14px; border:0; border-top:1px solid var(--line); border-radius:0 0 14px 14px; background:var(--surface-2); }
+.mkt-root .ads-suite .aw-controls label { display:flex; align-items:center; gap:6px; flex-shrink:0; color:var(--ink-soft); font-size:10px; white-space:nowrap; }
+.mkt-root .ads-suite .aw-controls select,.mkt-root .ads-suite .aw-controls input { height:32px; border:1px solid var(--line); border-radius:7px; background:var(--surface); color:var(--ink); padding:0 9px; font:inherit; font-size:11px; }
 .mkt-root .ads-suite .aw-controls .aw-date-range input { padding-left:37px; }
-.mkt-root .ads-suite .cl-filters .aw-date-range input { padding-left:37px; }
 /* ช่องค้นหาแบบเดียวกันทุกหน้า: ไอคอนซ้าย · ชิดขวา · กว้าง 240px */
 .mkt-root .ads-suite .ads-search { position:relative; display:flex; align-items:center; flex:0 1 240px; min-width:170px; max-width:240px; margin-left:auto; }
 .mkt-root .ads-suite .ads-search>svg { position:absolute; left:9px; top:50%; transform:translateY(-50%); color:var(--ink-soft); pointer-events:none; }
 .mkt-root .ads-suite .ads-search input { box-sizing:border-box; width:100%; height:32px; min-width:0; padding:0 9px 0 29px; border:1px solid var(--line); border-radius:7px; background:var(--surface); color:var(--ink); font:inherit; font-size:11px; }
-.mkt-root .ads-suite .ads-search input:focus-visible { outline:none; border-color:var(--aw-accent,var(--accent)); box-shadow:0 0 0 3px color-mix(in srgb,var(--aw-accent,var(--accent)) 22%,transparent); }
+.mkt-root .ads-suite .ads-search input:focus-visible { outline:none; border-color:var(--focus); box-shadow:0 0 0 1px var(--focus); }
 @media(max-width:760px){.mkt-root .ads-suite .ads-search { flex:1 1 100%; max-width:none; margin-left:0; }}
-@media(max-width:760px){.mkt-root .ads-suite .aw-header,.mkt-root .ads-suite .cl-command>header,.mkt-root .ads-suite .sy-header { align-items:flex-start; padding:14px 14px 10px; }.mkt-root .ads-suite .aw-header p,.mkt-root .ads-suite .cl-command>header p,.mkt-root .ads-suite .sy-header p { display:none; }.mkt-root .ads-suite .aw-controls,.mkt-root .ads-suite .cl-filters { padding:10px 12px; }}
+@media(max-width:760px){.mkt-root .ads-suite .aw-header,.mkt-root .ads-suite .sy-header { align-items:flex-start; padding:14px 14px 10px; }.mkt-root .ads-suite .aw-header h1,.mkt-root .ads-suite .sy-header h1 { font-size:20px; }.mkt-root .ads-suite .aw-header p,.mkt-root .ads-suite .sy-header p { font-size:11.5px; }.mkt-root .ads-suite .aw-controls { padding:10px 12px; }}
 /* ── กลุ่มปุ่มเลือก (segmented) ทุกตัวใช้สูตรเดียวกับ .cp-basis ของหน้าแคมเปญ:
    กล่องพื้น --surface + ขอบ --line · ปุ่มที่เลือก = พื้น accent 12% ตัวหนังสือ --ink ไม่มีขอบ · สูงรวม 32px เท่า select */
 .mkt-root .ads-suite .aw-presets,.mkt-root .ads-suite .aw-basis,.mkt-root .ads-suite .cp-basis { display:flex; align-items:center; gap:2px; padding:2px; border:1px solid var(--line); border-radius:7px; background:var(--surface); }
-.mkt-root .ads-suite .aw-basis>span { padding:0 4px 0 7px; color:var(--ink-soft); font-size:11px; font-weight:500; }
-.mkt-root .ads-suite .aw-presets button,.mkt-root .ads-suite .aw-basis button,.mkt-root .ads-suite .cp-basis button { min-height:26px; padding:0 9px; border:0; border-radius:5px; background:transparent; color:var(--ink-soft); font:inherit; font-size:11px; font-weight:500; box-shadow:none; cursor:pointer; }
+.mkt-root .ads-suite .aw-basis>span { padding:0 4px 0 7px; color:var(--ink-soft); font-size:12px; font-weight:500; }
+.mkt-root .ads-suite .aw-presets button,.mkt-root .ads-suite .aw-basis button,.mkt-root .ads-suite .cp-basis button { min-height:26px; padding:0 9px; border:0; border-radius:5px; background:transparent; color:var(--ink-soft); font:inherit; font-size:12px; font-weight:500; box-shadow:none; cursor:pointer; }
 .mkt-root .ads-suite .aw-presets button:hover,.mkt-root .ads-suite .aw-basis button:hover,.mkt-root .ads-suite .cp-basis button:hover { color:var(--ink); }
 .mkt-root .ads-suite .aw-presets button.active,.mkt-root .ads-suite .aw-basis button.active,.mkt-root .ads-suite .cp-basis button.active { border:0; background:color-mix(in srgb,var(--aw-accent,var(--accent)) 12%,var(--surface)); color:var(--ink); font-weight:700; box-shadow:0 1px 2px #00000012; }
 /* ── dropdown ทุกตัว (select + ปุ่ม "ตัวกรอง") = กล่องเดียวกัน ลูกศรเดียวกัน focus สี accent (ไม่ใช่ฟ้าของเบราว์เซอร์) */
@@ -38,7 +35,8 @@
 .mkt-root .ads-suite .cp-more-filters>summary { display:flex; align-items:center; list-style:none; }
 .mkt-root .ads-suite .cp-more-filters>summary::after { content:none; }
 .mkt-root .ads-suite select:hover,.mkt-root .ads-suite .cp-more-filters>summary:hover { border-color:var(--line-strong,var(--ink-faint)); }
-.mkt-root .ads-suite select:focus,.mkt-root .ads-suite select:focus-visible,.mkt-root .ads-suite .cp-more-filters>summary:focus,.mkt-root .ads-suite .cp-more-filters>summary:focus-visible,.mkt-root .ads-suite .cp-more-filters[open]>summary { outline:none; border-color:var(--aw-accent,var(--accent)); box-shadow:0 0 0 3px color-mix(in srgb,var(--aw-accent,var(--accent)) 22%,transparent); }
+.mkt-root .ads-suite .cp-more-filters[open]>summary { outline:none; border-color:var(--aw-accent,var(--accent)); box-shadow:0 0 0 3px color-mix(in srgb,var(--aw-accent,var(--accent)) 22%,transparent); }
+.mkt-root .ads-suite select:focus,.mkt-root .ads-suite select:focus-visible,.mkt-root .ads-suite .cp-more-filters>summary:focus,.mkt-root .ads-suite .cp-more-filters>summary:focus-visible { outline:none; border-color:var(--focus); box-shadow:0 0 0 1px var(--focus); }
 .mkt-root .ads-suite .cp-more-filters>div select { width:100%; }
 /* แผงตัวกรองเปิดชิดซ้ายของปุ่ม (เดิม right:0 → ปุ่มอยู่ต้นแถวเมื่อจอแคบแล้วแผงหลุดออกนอกจอด้านซ้าย) */
 .mkt-root .ads-suite .cp-more-filters>div { left:0; right:auto; }
@@ -48,8 +46,6 @@
    ปุ่มแท็บสูง 34 = ข้อความกึ่งกลางใน 32 + เส้นใต้ 2 · dropdown 32 ชิดบน → กึ่งกลางที่ 16px เท่ากัน */
 .mkt-root .ads-suite .aw-trend-controls .aw-tabs { align-items:flex-start; }
 .mkt-root .ads-suite .aw-trend-controls .aw-tabs>button { display:inline-flex; align-items:center; box-sizing:border-box; height:34px; padding:0; }
-.mkt-root .ads-suite .aw-trend-controls .aw-tabs .dd { align-self:flex-start; margin:0; }
-.mkt-root .ads-suite .aw-trend-controls .aw-tabs .dd .dd-trigger>span { font-size:12px; margin-left:0; }
 /* หน้าตั้งค่า: กลุ่มช่องเป้าในการ์ดแบรนด์ */
 
 /* เป้าบนหน้า Overview/แคมเปญ: "เป้า X · ทำได้ Y% · สถานะ" + แถบความคืบหน้า */
@@ -68,11 +64,7 @@
 
 /* รื้อ 21 ก.ย. ค่ำ: .aw-middle เป็นแถบเต็มกว้างซ้อนกัน (งบ → ประสิทธิภาพ) — กฎ 2 คอลัมน์เดิมลบแล้ว
    ห้ามเพิ่ม override .aw-middle ที่นี่อีก (specificity ชนะไฟล์หลัก ทำให้แก้ adsWorkspace.css แล้วไม่เห็นผล) */
-.ads-section-tabs-wrap { width:100%; margin:0; padding:0; }
-.ads-section-tabs { display:flex; align-items:center; gap:3px; width:max-content; max-width:100%; padding:4px; overflow-x:auto; border:1px solid var(--line); border-radius:9px; background:var(--surface); scrollbar-width:none; }.ads-section-tabs::-webkit-scrollbar{display:none}
-/* สีลิงก์: ต้องใช้ specificity สูงกว่า rule ลิงก์ของแพลตฟอร์ม ไม่งั้นแท็บที่ไม่ active กลายเป็นสีม่วงของลิงก์ทั่วไป */
-.mkt-root .ads-section-tabs-wrap .ads-section-tabs a { display:inline-flex; align-items:center; gap:7px; min-height:32px; padding:0 11px; border:1px solid transparent; border-radius:6px; color:var(--ink-soft); font-size:11px; font-weight:650; text-decoration:none; white-space:nowrap; }.mkt-root .ads-section-tabs-wrap .ads-section-tabs a svg { color:var(--ink-soft); }.mkt-root .ads-section-tabs-wrap .ads-section-tabs a:hover { color:var(--ink); background:var(--surface-2); }.mkt-root .ads-section-tabs-wrap .ads-section-tabs a:hover svg { color:var(--ink); }.mkt-root .ads-section-tabs-wrap .ads-section-tabs a.active { border-color:var(--accent-line); background:var(--accent-soft); color:var(--accent-text); }.mkt-root .ads-section-tabs-wrap .ads-section-tabs a.active svg { color:var(--accent); }
-@media(max-width:760px){.mkt-root .ads-suite{padding:12px 16px 24px}.mkt-root .ads-suite>.aw{padding-top:12px}.ads-section-tabs{width:100%}.ads-section-tabs a{flex:0 0 auto;justify-content:center;padding-inline:8px}}
+@media(max-width:760px){.mkt-root .ads-suite{padding:12px 16px 24px}.mkt-root .ads-suite>.aw{padding-top:12px}}
 /* ── แถบที่มาของตัวเลข: อยู่ในการ์ดหัวหน้า ระหว่างแถวชื่อหน้าและแถบตัวกรอง
    สามชั้น — สรุปหนึ่งบรรทัด · ป้ายความสดรายแหล่ง · ที่มาของตัวเลขพับเก็บ
    สถานะบอกด้วยคำเสมอ สีเป็นตัวช่วยอ่านเท่านั้น (ok = สีปกติ ไม่ย้อมเขียวทั้งแถว) */
@@ -116,7 +108,7 @@
 .mkt-root .ads-suite div.ads-source-note.warn>svg { color:var(--warn-text); }
 .mkt-root .ads-suite div.ads-source-note.bad>svg,.mkt-root .ads-suite div.ads-source-note.bad b { color:var(--bad-text); }
 .mkt-root .ads-suite div.ads-source-note button,.mkt-root .ads-suite div.ads-source-note a { display:inline-flex; align-items:center; gap:5px; margin-left:auto; height:26px; padding:0 10px; border:1px solid var(--line); border-radius:7px; background:var(--surface-2); color:var(--ink); font:inherit; font-size:11px; text-decoration:none; cursor:pointer; }
-.mkt-root .ads-suite .ads-source-note :is(button,summary):focus-visible { outline:2px solid var(--aw-accent,var(--accent)); outline-offset:2px; }
+.mkt-root .ads-suite .ads-source-note :is(button,summary):focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
 @media(max-width:760px){
   .mkt-root .ads-suite .ads-source-note { padding:10px 14px; }
   .mkt-root .ads-suite .ads-source-chips li { flex:1 1 100%; justify-content:space-between; }
@@ -129,8 +121,17 @@
 .mkt-root .acc-reconcile-actions { display:flex; align-items:center; gap:10px; }
 .mkt-root .acc-reconcile-run { display:inline-flex; align-items:center; gap:6px; height:32px; padding:0 12px; border:1px solid var(--line); border-radius:8px; background:var(--surface-2); color:var(--ink); font:inherit; font-size:11px; font-weight:650; cursor:pointer; }
 .mkt-root .acc-reconcile-run:disabled { opacity:.55; cursor:wait; }
-.mkt-root .acc-reconcile-run:focus-visible { outline:2px solid var(--aw-accent,var(--accent)); outline-offset:2px; }
+.mkt-root .acc-reconcile-run:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
 /* ── แจ้งให้เชื่อม Meta ใหม่ (สิทธิ์อ่านเพจ) */
 .mkt-root .acc-callout--action { align-items:center; gap:10px; }
 .mkt-root .acc-callout--action>span { flex:1; }
 .mkt-root .acc-callout--action b { font-weight:650; }
+
+/* มือถือ: แท็บตัวชี้วัด 15 ตัวเป็นแถวเดียวปัดซ้าย-ขวา (อาร์ต 9 ธ.ค. 69 "เลื่อนแถวเดียว") — เดิมตัดเป็น 3 แถวกินที่หัวกราฟ
+   ขอบขวาจางบอกว่ายังมีต่อ · เว้นท้ายแถว + scroll-padding ให้แท็บที่เลื่อนเข้ามาหยุดพ้นส่วนจาง (เดิม "ความถี่" ไปจมอยู่ใต้ส่วนจาง) · กดแท็บแล้ว JS เลื่อนแท็บนั้นเข้ามาในแถว */
+@media (max-width:760px) {
+  .mkt-root .ads-suite .aw-trend-controls .aw-tabs { flex-wrap:nowrap; width:100%; min-width:0; overflow-x:auto; overscroll-behavior-x:contain; scrollbar-width:none; padding-right:40px; scroll-padding-inline:0 40px; box-sizing:border-box;
+    -webkit-mask-image:linear-gradient(to right,#000 calc(100% - 32px),transparent); mask-image:linear-gradient(to right,#000 calc(100% - 32px),transparent); }
+  .mkt-root .ads-suite .aw-trend-controls .aw-tabs::-webkit-scrollbar { display:none; }
+  .mkt-root .ads-suite .aw-trend-controls .aw-tabs>button { flex:none; white-space:nowrap; }
+}

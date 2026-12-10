@@ -28,16 +28,17 @@ describe("CreativeCard", () => {
     render(<CreativeCard row={row({ asset: { status: null } })} onOpen={() => {}} />);
     expect(screen.queryByText("ไม่ทราบสถานะ")).toBeNull();
   });
-  it("คลิกการ์ดหรือรูป = onOpen · ลิงก์และช่องเทียบไม่เปิดหน้าต่าง", () => {
-    const onOpen = vi.fn(), onToggle = vi.fn();
-    render(<CreativeCard row={row()} onOpen={onOpen} selectable checked={false} onToggle={onToggle} />);
+  /* อาร์ต 9 ธ.ค. 69 "เอาออก" — ช่องติ๊ก "เทียบ" ถอดจากการ์ด */
+  it("คลิกการ์ดหรือรูป = onOpen · ลิงก์ไม่เปิดหน้าต่าง · ไม่มีช่องติ๊กเทียบ", () => {
+    const onOpen = vi.fn();
+    render(<CreativeCard row={row()} onOpen={onOpen} />);
     fireEvent.click(screen.getByTestId("media"));
     fireEvent.click(screen.getByText("Album_TD_กำลังวางแผน"));
     expect(onOpen).toHaveBeenCalledTimes(2);
-    fireEvent.click(screen.getByRole("checkbox", { name: "เทียบ Album_TD_กำลังวางแผน" }));
     fireEvent.click(screen.getByRole("link", { name: /Facebook/ }));
-    expect(onToggle).toHaveBeenCalledTimes(1);
     expect(onOpen).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.queryByText("เทียบ")).toBeNull();
   });
 });
 
@@ -46,7 +47,7 @@ describe("CreativeCard — ตัวเลขที่ใช้คัดชิ�
   const facts = () => [...document.querySelectorAll(".cc-facts > div")].map((d) => [d.querySelector("dt").textContent, d.querySelector("dd")]);
   it("4 ช่อง: ค่าแอด · ต่อผลลัพธ์ · CTR ลิงก์ · ROAS · ไม่มีแคปชั่นบนการ์ด", () => {
     render(<CreativeCard row={row({ cpl: 43.67, linkCtr: 0.0123, roas: null })} onOpen={() => {}} />);
-    expect(facts().map(([k]) => k)).toEqual(["ค่าแอด", "ต่อผลลัพธ์", "CTR ลิงก์", "ROAS (Meta)"]);
+    expect(facts().map(([k]) => k)).toEqual(["ค่าแอด", "ต้นทุนต่อแชท", "CTR ลิงก์", "ROAS (Meta)"])   // อาร์ต 9 ธ.ค. 69 "เอาเป็นต้นทุนต่อแชท";
     expect(facts().map(([, v]) => v.textContent)).toEqual(["฿7,186.01", "฿43.67", "1.23%", "—"]);
     expect(screen.queryByText("กำลังวางแผนจัดงานอีเวนท์")).toBeNull();
     expect(document.querySelector(".cc-copy")).toBeNull();
@@ -108,4 +109,23 @@ it("ชื่อชิ้นงานเป็นปุ่มเปิดหน�
   render(<CreativeCard row={row()} onOpen={onOpen} />);
   fireEvent.click(screen.getByRole("button", { name: "ดูรายละเอียด Album_TD_กำลังวางแผน" }));
   expect(onOpen).toHaveBeenCalledTimes(1);   // ไม่เรียกซ้ำจากคลิกของการ์ด
+});
+
+/* รื้อการ์ด 9 ธ.ค. 69 (อาร์ต "ทำดีๆหน่อย ไม่เอา ui slop"): คำตัดสินออกจากแถวชื่อ → บรรทัดคำตัดสินพร้อมเหตุผล
+   (ป้ายลอยคำเดียวไม่บอกว่าทำไม) · สถานะเปิด/ปิดย้ายลงท้ายการ์ดคู่จำนวนแคมเปญ */
+describe("CreativeCard — คำตัดสินพร้อมเหตุผล", () => {
+  it("ชื่อได้เต็มแถว · คำตัดสินอยู่บรรทัดของตัวเองพร้อมเหตุผลของระบบ · สถานะอยู่ท้ายการ์ด", () => {
+    render(<CreativeCard row={row({ action: "Monitor", tone: "zinc", why: "ผลอยู่ในช่วงปกติ" })} onOpen={() => {}} />);
+    expect(document.querySelector(".cc-title .cc-action")).toBeNull();
+    const verdict = document.querySelector(".cc-verdict");
+    expect(verdict.querySelector(".cc-action")).toBeTruthy();
+    expect(verdict.textContent).toContain("ผลอยู่ในช่วงปกติ");
+    expect(document.querySelector(".cc-foot").textContent).toContain("ปิด · แคมเปญหยุด");
+    expect(document.querySelector(".cc-foot").textContent).toContain("อยู่ใน 1 แคมเปญ");
+  });
+  it("ไม่ผ่านกฎ = เหตุผลมาจากกฎบรรทัดถัดไป ไม่เอาเหตุผลของระบบมาปนบรรทัดคำตัดสิน", () => {
+    render(<CreativeCard row={row({ action: "Monitor", tone: "zinc", why: "ผลอยู่ในช่วงปกติ" })} onOpen={() => {}} ruleText={{ fail: "ไม่ผ่านกฎ" }} ruleResult={{ status: "fail", text: "CPA เกินเพดาน" }} />);
+    expect(document.querySelector(".cc-verdict").textContent).not.toContain("ผลอยู่ในช่วงปกติ");
+    expect(document.querySelector(".cc-rule").textContent).toBe("CPA เกินเพดาน");
+  });
 });

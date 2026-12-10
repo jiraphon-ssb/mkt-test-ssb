@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 
-vi.mock("../src/modules/marketing/dash/charts/ChartBox.jsx", () => ({ ChartBox: ({ ariaLabel }) => <div data-testid="chart" aria-label={ariaLabel} /> }));
+vi.mock("../src/modules/marketing/dash/charts/ChartBox.jsx", () => ({ ChartBox: ({ ariaLabel, data }) => <div data-testid="chart" aria-label={ariaLabel} data-sets={data?.datasets?.map((d) => `${d.label}:${d.borderColor}${d.borderDash ? ":dash" : ""}`).join("|")} data-fill={String(data?.datasets?.some((d) => d.fill))} /> }));
 vi.mock("../src/modules/marketing/creatives/CreativeMedia.jsx", () => ({ CreativeMedia: () => <div data-testid="media" /> }));
 const { CampaignDetail } = await import("../src/modules/marketing/campaigns/CampaignDetail.jsx");
 const { campaignRows, campaignDecision } = await import("../src/modules/marketing/adsCampaigns.js");
@@ -23,13 +23,14 @@ const show = () => render(<MemoryRouter><CampaignDetail row={rows[0]} compareLab
 
 /* รื้อรอบ 2 (26 ก.ย. อาร์ต: "อ่านยาก") — ตัวเลขหลัก 4 ช่องใหญ่ · คำแนะนำแถบเดียว · ตัวเลขรองเป็นรายการ ป้าย—ค่า · ไม่โชว์ค่าที่ไม่รู้ */
 describe("CampaignDetail (รื้อรอบ 2)", () => {
-  it("ตัวเลขหลัก 4 ช่อง: ค่าแอด · ผลลัพธ์ · CPL · ความถี่ พร้อมเทียบช่วงก่อนใต้ตัวเลข · ตัดไม่ปัด (อาร์ตเคาะช่อง 4 = ความถี่ 26 ก.ย.)", () => {
+  it("ตัวเลขหลัก 4 ช่อง: ค่าแอด · แชท · ต้นทุนต่อแชท · ความถี่ พร้อมเทียบช่วงก่อนใต้ตัวเลข · ตัดไม่ปัด (อาร์ตเคาะช่อง 4 = ความถี่ 26 ก.ย.)", () => {
     show();
     const kpi = screen.getByRole("group", { name: "ตัวเลขหลัก" });
     const tiles = [...kpi.querySelectorAll(".cd-kpi")].map((t) => t.textContent);
     expect(tiles[0]).toMatch(/ค่าแอด.*฿3,000\.00.*▲ 500\.00%/);
-    expect(tiles[1]).toMatch(/ผลลัพธ์.*12/);
-    expect(tiles[2]).toMatch(/CPL.*฿250\.00.*(ดีขึ้น|แย่ลง)/);
+    expect(tiles[1]).toMatch(/แชท.*12/);   // 9 ธ.ค. 69 อาร์ต: ผลลัพธ์ → แชท · CPL → ต้นทุนต่อแชท (คำเดียวกับตาราง)
+    expect(tiles[2]).toMatch(/ต้นทุนต่อแชท.*฿250\.00.*(ดีขึ้น|แย่ลง)/);
+    expect(kpi.textContent).not.toMatch(/ผลลัพธ์|CPL/);
     expect(tiles[3]).toMatch(/ความถี่.*2\.00×/);
     expect(kpi.textContent).not.toContain("ROAS");
   });
@@ -48,7 +49,7 @@ describe("CampaignDetail (รื้อรอบ 2)", () => {
     expect([...reach.querySelectorAll("li")].map((li) => li.textContent)).toEqual(["การแสดงผล60,000", "เข้าถึง (รวมรายวัน)30,000", "CTR ทั้งหมด1.50%"]);
     const spend = screen.getByRole("group", { name: "การใช้เงิน" });
     expect(spend.textContent).not.toMatch(/งบเดือน|ยังไม่ตั้ง/);
-    expect(screen.getByRole("group", { name: "ผลลัพธ์" }).textContent).toMatch(/รายได้ที่ Meta เห็น฿9,000\.00.*ROAS \(Meta\)3\.00×.*%Ads \(Meta\)33\.33%/);
+    expect(screen.getByRole("group", { name: "ยอดขาย (Meta)" }).textContent).toMatch(/รายได้ที่ Meta เห็น฿9,000\.00.*ROAS \(Meta\)3\.00×.*%Ads \(Meta\)33\.33%/);
   });
   it("การ์ดครีเอทีฟแบบเดิม (อาร์ตบอกดีมาก) ยังอยู่", () => {
     const { container } = show();
@@ -75,11 +76,11 @@ describe("CampaignDetail — ตัวเลขชุดเดียวกับ
   });
   it("Meta ไม่เห็นยอด = ROAS (Meta) '—' ไม่ใช่ 0.00×", () => {
     render2({ roas: null, revenue: 0 });
-    expect(screen.getByRole("group", { name: "ผลลัพธ์" }).textContent).toContain("ROAS (Meta)—");
+    expect(screen.getByRole("group", { name: "ยอดขาย (Meta)" }).textContent).toContain("ROAS (Meta)—");
   });
   it("ยังตัดสินไม่ได้ = บอกสิ่งที่ยังรอเป็นภาษาคน", () => {
     const { container } = render2({ days: 1, leads: 2 });
-    expect(container.querySelector(".cd-advice-ready").textContent).toBe("ยังตัดสินไม่ได้ · รออีก 2 วัน · รอผลลัพธ์อีก 3");
+    expect(container.querySelector(".cd-advice-ready").textContent).toBe("ยังตัดสินไม่ได้ · รออีก 2 วัน · รอแชทอีก 3");
   });
   it("ไม่มีป้าย 'รอ Creative API' / 'มีสื่อ' · ที่มาไม่มีบรรทัดงบเมื่อไม่มีงบ", () => {
     const { container } = render2({});
@@ -114,4 +115,35 @@ it("แพงแต่ขายได้ = มีลิงก์ไปดูย�
 it("ไม่รู้สถานะแคมเปญ = หัวส่วนครีเอทีฟไม่ขึ้น 'ไม่ทราบสถานะ' (เหมือนหัวแผง)", () => {
   show();
   expect(document.body.textContent).not.toContain("ไม่ทราบสถานะ");
+});
+
+/* รื้อ UI 9 ธ.ค. 69: สีน้ำเงิน = แผนเท่านั้น — เส้นค่าจริงเป็นสีตัวหนังสือ · มีงบ = เส้นประน้ำเงิน "งบต่อวัน" (งบเดือน ÷ จำนวนวันของเดือน) */
+describe("CampaignDetail — กราฟรายวัน", () => {
+  const sets = () => screen.getByTestId("chart").getAttribute("data-sets");
+  it("ค่าจริงสีอ่อน ไม่ใช่น้ำเงิน · ไม่มีงบ = ไม่มีเส้นงบ", () => {
+    show();
+    expect(sets()).toBe("ค่าแอด:#DCE1EA");
+  });
+  it("มีงบเดือน = เส้นประน้ำเงินงบต่อวัน", () => {
+    render(<MemoryRouter><CampaignDetail row={{ ...rows[0], budget: 31_000 }} compareLabel="ช่วงก่อนหน้า" /></MemoryRouter>);
+    expect(sets()).toBe("ค่าแอด:#DCE1EA|งบต่อวัน ฿1,000.00:#5B93F5:dash");
+  });
+  /* อาร์ต 9 ธ.ค. 69 กราฟแนวโน้มหน้าค่าแอด "ถ้าไม่เอาคือไม่เอาเลย" — กราฟในแผงแคมเปญก็ไม่มีพื้นใต้เส้น
+     เส้นประน้ำเงินต้องมีคำบอกบนจอ ไม่ใช่สีอย่างเดียว */
+  it("ไม่มีพื้นใต้เส้น · มีงบ = มีคำบอกเส้นงบต่อวันบนหัวกราฟ · ไม่มีงบ = ไม่มีคำบอก", () => {
+    const { container, unmount } = show();
+    expect(screen.getByTestId("chart").getAttribute("data-fill")).toBe("false");
+    expect(container.querySelector(".cp-trend-key")).toBeNull();
+    unmount();
+    const r = render(<MemoryRouter><CampaignDetail row={{ ...rows[0], budget: 31_000 }} compareLabel="ช่วงก่อนหน้า" /></MemoryRouter>);
+    expect(r.container.querySelector(".cp-trend .cp-trend-key").textContent).toBe("งบต่อวัน ฿1,000.00");
+  });
+});
+
+it("แท็บกราฟรายวันใช้คำ แชท · ต้นทุนต่อแชท (9 ธ.ค. 69)", () => {
+  show();
+  const text = screen.getByRole("tablist", { name: "เลือกตัวชี้วัด" }).textContent;
+  expect(text).toContain("แชท");
+  expect(text).toContain("ต้นทุนต่อแชท");
+  expect(text).not.toMatch(/ผลลัพธ์|CPL/);
 });

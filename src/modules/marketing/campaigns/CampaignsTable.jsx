@@ -1,94 +1,106 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Dot } from "../creatives/CreativeViewer.jsx";
 import { campaignDeliveryOf } from "../creatives/creativeStatus.js";
-import { SAVED_VIEWS, applyView, openKeyFor, sortCampaigns } from "../adsCampaigns.js";
+import { campaignTotals, openKeyFor, sortCampaigns } from "../adsCampaigns.js";
+import { FATIGUE_LABEL, METRIC_LABEL } from "../ads/glossary.js";
 import { PlatformIcon, platformMeta } from "../ads/PlatformIcon.jsx";
-import { ChartBox } from "../dash/charts/ChartBox.jsx";
-import { baseOpts, chartColor, dayLabel, fmtCompact, fmtInt, fmtMoney, fmtPct, lineSeries, SERIES, fmtNum } from "../dash/charts/theme.js";
+import { fmtInt, fmtMoney, fmtPct, fmtNum } from "../dash/charts/theme.js";
 import { Icon } from "../mktIcon.jsx";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { Dropdown } from "../ui/Dropdown.jsx";
-
-const fmtRoas = (x) => (x == null ? "—" : `${fmtNum(x, 2)}×`);
-const SORTS = [
-  ["spend", "desc", "ค่าแอดมากสุด"], ["spend", "asc", "ค่าแอดน้อยสุด"],
-  ["leads", "desc", "ผลลัพธ์มากสุด"], ["cpl", "asc", "CPL ต่ำสุด"],
-  ["roas", "desc", "ROAS (Meta) สูงสุด"], ["name", "asc", "ชื่อ A–Z"],
-];
-const TREND_METRICS = [["spend", "ค่าแอด"], ["leads", "ผลลัพธ์"], ["cpl", "CPL"], ["roas", "ROAS (Meta)"]];
-
-function DecisionBadge({ d }) {
-  return <span className={`ads-badge ads-badge--${d.tone}`} title={`${d.why} → ${d.next}`}>{d.label}</span>;
-}
-
-function Delta({ row, compareLabel }) {
-  const value = row.delta.spend;
-  if (value == null) return null;   // ไม่มีช่วงเทียบ (แคมเปญใหม่) = ไม่ขึ้น "เทียบไม่ได้" ซ้ำทุกแถว (26 ก.ย.)
-  return <small className={`cp-delta ${value > 0 ? "up" : value < 0 ? "down" : ""}`}>ค่าแอด {value > 0 ? "▲" : value < 0 ? "▼" : "•"}{fmtNum(Math.abs(value), 2)}% <span>เทียบ{compareLabel}</span></small>;
-}
-
-function BudgetPace({ row }) {
-  if (row.budget == null) return <span className="cp-no-value">ยังไม่ตั้งงบ</span>;
-  if (row.monthSpend == null) return <div className="cp-budget-stack"><b className="mono">{fmtMoney(row.budget)}</b><small className="ads-muted">ไม่มีข้อมูลเดือนนี้</small></div>;
-  const fast = row.pace.used > row.pace.expected + 0.1;
-  return <div className="cp-budget-stack">
-    <div><b className="mono">{fmtMoney(row.monthSpend)}</b><small> / {fmtMoney(row.budget)}</small></div>
-    <div className="cp-pace-line"><div className="ads-brand-bar" role="img" aria-label={`ใช้ไป ${fmtPct(row.pace.used, 0)} ของงบ · ควรถึง ${fmtPct(row.pace.expected, 0)}`}><i style={{ width: `${Math.min(100, Math.round(row.pace.used * 100))}%`, background: fast ? "var(--warn)" : "var(--ok)" }} /><span className="ads-brand-bar-tick" style={{ left: `${Math.round(row.pace.expected * 100)}%` }} /></div><small className={fast ? "amber" : "ads-muted"}>{fmtPct(row.pace.used, 0)}</small></div>
-  </div>;
-}
-
-/* CPL เทียบค่าเฉลี่ยแบรนด์ (อาร์ตเคาะ 26 ก.ย.) — เกณฑ์เดียวกับ campaignDecision: ≥ 1.5 เท่า แพง · ≤ 0.8 เท่า ถูก */
-/* คำเดียว หน่วยเดียวทุกระดับ (ทดสอบแบบผู้ใช้จริง 27 ก.ย.: เดิม "แพงกว่า 1.92 เท่า" · "สูงกว่า 21.37%" · "ถูกกว่า 45.12%" สลับหน่วยกลางคอลัมน์
-   และ "1.92 เท่า" อ่านได้สองแบบ) — สีบอกระดับ (≥ 1.5 แดง · ≤ 0.8 เขียว) */
-export function cplCompare(ratio) {
-  if (ratio == null) return null;
-  if (ratio === 1) return { text: "เท่าค่าเฉลี่ย", tone: "" };
-  const tone = ratio >= 1.5 ? "bad" : ratio <= 0.8 ? "good" : "";
-  return ratio > 1 ? { text: `แพงกว่าเฉลี่ย ${fmtPct(ratio - 1)}`, tone } : { text: `ถูกกว่าเฉลี่ย ${fmtPct(1 - ratio)}`, tone };
-}
-
-/* CTR ลิงก์ + ความถี่ — คอลัมน์เดียวกันทั้งมุมแคมเปญและกลุ่มเป้าหมาย */
-function ReachCell({ r }) {
-  return <div className="cp-metric" data-label="CTR ลิงก์ · ความถี่"><b className="mono">{r.linkCtr != null ? fmtPct(r.linkCtr) : "—"}</b><small>ความถี่ {r.frequency != null ? `${fmtNum(r.frequency, 2)}×` : "—"}</small></div>;
-}
-
-/* แถวกลุ่มเป้าหมาย: ตัวเลขรวมข้ามแคมเปญที่ใช้ชุดโฆษณาชื่อเดียวกัน · กางดูแคมเปญข้างใน · กดชื่อแคมเปญ = เปิดแผงแคมเปญนั้น */
-function AudienceRow({ a, open, onToggle, onCampaign }) {
-  const meta = platformMeta(a.platform);
-  const cmp = cplCompare(a.cplRatio);
-  const d = a.decision;
-  return <article className={`cp-campaign ${open ? "open" : ""}`} style={{ "--platform": meta.color }}>
-    <div className="cp-campaign-row" onClick={onToggle}>
-      <div className="cp-campaign-name"><PlatformIcon channel={a.platform} size={18} /><div><h3 title={a.name}>{a.name}</h3><p>{a.brand} · {a.platform} · {a.campaigns.length} แคมเปญ</p></div></div>
-      <div className="cp-metric" data-label="ค่าแอด"><b className="mono">{fmtMoney(a.spend)}</b>{a.spendShare != null && <><span className="cp-share" aria-hidden="true"><i style={{ width: `${Math.min(100, a.spendShare * 100)}%` }} /></span><small>{fmtPct(a.spendShare)} ของค่าแอดทั้งหมด</small></>}</div>
-      <div className="cp-metric" data-label="ผลลัพธ์"><b className="mono">{fmtInt(a.leads)}</b></div>
-      <div className="cp-metric" data-label="CPL" title={a.brandCpl != null ? `CPL เฉลี่ย ${a.brand} ${fmtMoney(a.brandCpl)}` : undefined}><b className="mono">{a.cpl != null ? fmtMoney(a.cpl) : "—"}</b>{cmp && <small className={`cp-cmp ${cmp.tone}`}>{cmp.text}</small>}</div>
-      <ReachCell r={a} />
-      <div className="cp-decision" data-label="ควรทำต่อ">{d.tag === "watch" ? <span className="cp-decision-quiet" title={d.why}>ปกติ</span> : <><DecisionBadge d={d} /><small title={d.basis === "average" ? d.next : d.why}>{d.basis === "average" ? d.next : d.why}</small></>}</div>
-      <button type="button" className="cp-expand" aria-expanded={open} aria-label={`${open ? "ซ่อน" : "ดู"}แคมเปญใน ${a.name}`} onClick={(e) => { e.stopPropagation(); onToggle(); }}><Icon name="chevron" size={14} /></button>
-    </div>
-    {open && <ul className="cp-aud-list">{a.campaigns.map((c) => <li key={c.name}>
-      <button type="button" title={c.name} onClick={() => onCampaign(c.name)}>{c.name}</button>
-      <span className="mono">{fmtMoney(c.spend)}</span><span className="mono">CPL {c.cpl != null ? fmtMoney(c.cpl) : "—"}</span>
-    </li>)}</ul>}
-  </article>;
-}
-
 import { Pagination } from "../ui/Pagination.jsx";
 import { scrollToList } from "../ui/pagination.js";
 import { usePagination } from "../ui/usePagination.js";
 import { useDialogFocus } from "../ui/useDialogFocus.js";
+import { actionGroupOf, groupByAction } from "./actionGroups.js";
 
+/* รื้อ UI 9 ธ.ค. 69 (mockup docs/mockups/campaigns-2026-12-09 · อาร์ต: "ไม่เอาคำเยอะๆ")
+   แถบ "ค่าแอดไปอยู่ไหน" แทนแท็บกลุ่ม 8 อัน · ตารางเรียงตามสิ่งที่ต้องทำมีหัวกลุ่ม · แถวละบรรทัด
+   คอลัมน์ "ควรทำต่อ" ถอด (หัวกลุ่มบอกแล้ว เหตุผลอยู่ในแผง) · กราฟรวมถอด (ดูรายแคมเปญในแผง) */
+const SORTS = [
+  ["action", "", "ตามสิ่งที่ต้องทำ"],
+  ["spend", "desc", "ค่าแอดมากสุด"], ["spend", "asc", "ค่าแอดน้อยสุด"],
+  ["leads", "desc", "แชทมากสุด"], ["cpl", "asc", "ต้นทุนต่อแชทต่ำสุด"],
+  ["roas", "desc", "ROAS (Meta) สูงสุด"], ["name", "asc", "ชื่อ A–Z"],
+];
 const PAGE_SIZES = [10, 20, 50];
 
-export function CampaignsTable({ rows, audiences = [], loading = false, loadError = false, onRetry, compareLabel, renderDetail, scopeEmpty, initialOpenName = "", onOpenHandled, loadErrorText = null }) {
-  const [view, setView] = useState("all");
-  const [sortValue, setSortValue] = useState("spend:desc");
-  /* มุมมอง (สเปก 2026-09-26): แคมเปญ | กลุ่มเป้าหมาย (ชุดโฆษณาที่ใช้ซ้ำข้ามแคมเปญ) — แทนปุ่มงานวันนี้/ตัวเลขละเอียด */
-  const [mode, setMode] = useState("campaign");
-  const [openAudience, setOpenAudience] = useState(null);
-  const base = mode === "audience" ? audiences : rows;
-  const [trendMetric, setTrendMetric] = useState("spend");
+/* 9 ธ.ค. 69 อาร์ต: เอาเส้นเทียบเฉลี่ยแบรนด์ (จุด + %) ออก → ตัวเลขตรงๆ แชท · ต้นทุนต่อแชท · ROAS (%Ads เอาออกตามอาร์ต) */
+
+function SpendCell({ r, compareLabel }) {
+  const d = r.delta?.spend;
+  return <div className="cp-metric cp-num" data-label="ค่าแอด"><b className="mono">{fmtMoney(r.spend)}</b>
+    {d != null && <small className="cp-delta" title={`เทียบ${compareLabel ?? "ช่วงก่อน"}`}>{d > 0 ? "▲" : d < 0 ? "▼" : "•"} {fmtNum(Math.abs(d), 2)}%</small>}</div>;
+}
+
+/* งบเดือน: แถบใช้ไป + ขีดน้ำเงิน = ควรถึงวันนี้ (ภาษาเดียวกับหน้าภาพรวม) */
+function BudgetCell({ r }) {
+  if (r.budget == null) return <div className="cp-metric cp-bud" data-label="งบเดือน"><span className="cp-no-value">ยังไม่ตั้งงบ</span></div>;
+  if (r.monthSpend == null || r.pace?.used == null) return <div className="cp-metric cp-bud" data-label="งบเดือน"><span className="cp-no-value" title={`งบ ${fmtMoney(r.budget)}`}>ไม่มีข้อมูลเดือนนี้</span></div>;
+  return <div className="cp-metric cp-bud" data-label="งบเดือน" title={`${fmtMoney(r.monthSpend)} / ${fmtMoney(r.budget)}`}>
+    <div className="cp-bud-line"><span className="cp-track" role="img" aria-label={`ใช้ไป ${fmtPct(r.pace.used)} ของงบ ${fmtMoney(r.budget)} · ควรถึง ${fmtPct(r.pace.expected)}`}><i style={{ width: `${Math.min(100, r.pace.used * 100)}%` }} /><s style={{ left: `${Math.min(100, r.pace.expected * 100)}%` }} /></span><b className="mono">{Math.round(r.pace.used * 100)}%</b></div>
+  </div>;
+}
+
+function NumCell({ label, value }) {
+  return <div className="cp-metric cp-num" data-label={label}><b className="mono">{value}</b></div>;
+}
+
+/* บรรทัดใต้ชื่อ: แบรนด์ · ช่องทาง · สถานะ · ROAS ที่ Meta เห็น (≥ 1 เท่านั้น) · ครีเอทีฟล้า · ป้ายคำตัดสิน (ถ้าหัวกลุ่มไม่ได้บอก) */
+function NameCell({ r, extra, tag }) {
+  const delivery = r.creatives ? campaignDeliveryOf(r) : { key: "unknown" };
+  const tired = (r.creatives ?? []).filter((c) => c.fatigue).length;
+  return <div className="cp-campaign-name"><PlatformIcon channel={r.platform} size={18} /><div><h3 title={r.name}>{r.name}</h3>
+    <p>{[r.brand, r.platform, extra].filter(Boolean).join(" · ")}
+      {delivery.key !== "unknown" && <> · <Dot status={delivery} /></>}
+      {tired > 0 && <> · <span className="cp-tired">{FATIGUE_LABEL} {tired}</span></>}
+      {tag && <> <span className={`cp-tag cp-tag--${actionGroupOf(r)}`} title={r.decision.why}>{tag}</span></>}</p></div></div>;
+}
+
+/* ป้ายในแถว: โหมดกลุ่ม = เฉพาะป้ายที่ถูกรวมใน "ปกติ" (ต้นทุนดี · แพงแต่ขายได้ ...) · โหมดเรียงอื่น = ทุกป้ายยกเว้นติดตาม */
+const tagOf = (r, grouped) => {
+  const tag = r.decision?.tag;
+  if (!tag || tag === "watch") return null;
+  return grouped && actionGroupOf(r) !== "ok" ? null : r.decision.label;
+};
+
+function Cells({ r, compareLabel, hasBudget }) {
+  return <>
+    <SpendCell r={r} compareLabel={compareLabel} />
+    <NumCell label={METRIC_LABEL.chats} value={fmtInt(r.leads)} />
+    <NumCell label={METRIC_LABEL.costPerChat} value={r.cpl != null ? fmtMoney(r.cpl) : "—"} />
+    {/* Meta ไม่เห็นยอดขาย (แคมเปญทักแชท) = "—" ไม่ใช่ 0 */}
+    <NumCell label={METRIC_LABEL.roasMeta} value={r.roas != null ? `${fmtNum(r.roas, 2)}×` : "—"} />
+    <NumCell label="CTR ลิงก์" value={r.linkCtr != null ? fmtPct(r.linkCtr) : "—"} />
+    <NumCell label="ความถี่" value={r.frequency != null ? `${fmtNum(r.frequency, 2)}×` : "—"} />
+    {hasBudget && <BudgetCell r={r} />}
+  </>;
+}
+
+/* ค่าแอดไปอยู่ไหน — แท่งเดียวแบ่งตามสิ่งที่ควรทำ · กดแท่งหรือป้าย = กรองตาราง (กดซ้ำ = ทั้งหมด) */
+function MoneySplit({ groups, totals, pick, onPick, unit }) {
+  const shownGroups = groups.filter((g) => g.count > 0);
+  return <section className="cp-money" aria-labelledby="cp-money-h">
+    <header><h2 id="cp-money-h">ค่าแอดไปอยู่ไหน</h2>
+      <dl className="cp-totals">
+        <div><dt>ค่าแอด</dt><dd className="mono">{fmtMoney(totals.spend)}</dd></div>
+        <div><dt>{METRIC_LABEL.chats}</dt><dd className="mono">{fmtInt(totals.leads)}</dd></div>
+        <div><dt>{METRIC_LABEL.costPerChat}</dt><dd className="mono">{totals.cpl != null ? fmtMoney(totals.cpl) : "—"}</dd></div>
+      </dl></header>
+    <div className={`cp-split${pick ? " has-pick" : ""}`} role="group" aria-label="ค่าแอดแบ่งตามสิ่งที่ควรทำ">
+      {shownGroups.map((g) => <button key={g.key} type="button" className={`cp-g cp-g--${g.key}`} style={{ flexGrow: g.spend }} aria-pressed={pick === g.key} aria-label={`${g.label} ${g.count} ${unit} ค่าแอด ${fmtMoney(g.spend)}`} title={`${g.label} · ${fmtMoney(g.spend)}`} onClick={() => onPick(g.key)} />)}
+    </div>
+    <div className="cp-keys">{shownGroups.map((g) => <button key={g.key} type="button" className="cp-key" aria-pressed={pick === g.key} onClick={() => onPick(g.key)}>
+      <i className={`cp-g cp-g--${g.key}`} aria-hidden="true" /><b>{g.label}<em className="mono">{g.count}</em></b><span className="mono">{fmtMoney(g.spend)}</span>
+    </button>)}</div>
+  </section>;
+}
+
+export function CampaignsTable({ search = null, rows, loading = false, loadError = false, onRetry, compareLabel, renderDetail, scopeEmpty, initialOpenName = "", onOpenHandled, loadErrorText = null }) {
+  const [pick, setPick] = useState(null);   // กลุ่มที่เลือกจากแถบค่าแอด · null = ทั้งหมด
+  const [sortValue, setSortValue] = useState("action:");
+  /* มุมเดียว = แคมเปญ — มุมกลุ่มเป้าหมายถอดออก (อาร์ต 9 ธ.ค. 69 "ลบกลุ่มเป้าหมายออก") */
+  const base = rows;
   const [openKey, setOpenKey] = useState(() => openKeyFor(rows, initialOpenName));
   /* เปิดตามลิงก์ ?open= — ข้อมูลอาจมาช้ากว่าหน้า (โหลดจริง) จึงรอเจอแถวก่อน
      จำชื่อที่เปิดแล้ว ไม่ใช่แค่ "เคยเปิด" → ลิงก์ใหม่จากหน้าต่างครีเอทีฟเปิดได้ทุกครั้ง (ชุด B ข้อ 17) */
@@ -97,41 +109,33 @@ export function CampaignsTable({ rows, audiences = [], loading = false, loadErro
     if (!initialOpenName) { handledOpen.current = ""; return; }   // ลิงก์ถูกล้างแล้ว — ชื่อเดิมกลับมาอีกครั้งต้องเปิดได้
     if (handledOpen.current === initialOpenName) return;
     const key = openKeyFor(rows, initialOpenName);
-    if (key) { handledOpen.current = initialOpenName; setMode("campaign"); setOpenKey(key); }
+    if (key) { handledOpen.current = initialOpenName; setPick(null); setOpenKey(key); }
   }, [rows, initialOpenName]);
   const [sortKey, sortDir] = sortValue.split(":");
-  const shown = useMemo(() => sortCampaigns(applyView(base, view), sortKey, sortDir), [base, view, sortKey, sortDir]);
-  /* แบ่งหน้าเฉพาะรายการ · กราฟ/จำนวนในแท็บยังนับทุกแคมเปญที่กรองแล้ว · ตัวกรอง/กลุ่ม/การเรียงเปลี่ยน → หน้า 1 */
+  const grouped = sortKey === "action";
+  const groups = useMemo(() => groupByAction(base), [base]);
+  const totals = useMemo(() => campaignTotals(base), [base]);
+  const groupAt = useMemo(() => Object.fromEntries(groups.map((g) => [g.key, g])), [groups]);
+  /* โหมดกลุ่ม: เรียงในกลุ่มตามค่าแอด แล้วต่อกันตามลำดับกลุ่ม · โหมดอื่น: เรียงทั้งรายการ */
+  const shown = useMemo(() => {
+    const kept = pick ? base.filter((r) => actionGroupOf(r) === pick) : base;
+    return grouped ? groupByAction(sortCampaigns(kept, "spend", "desc")).flatMap((g) => g.rows) : sortCampaigns(kept, sortKey, sortDir);
+  }, [base, pick, grouped, sortKey, sortDir]);
+  /* แบ่งหน้าเฉพาะรายการ · ตัวกรอง/กลุ่ม/การเรียงเปลี่ยน → หน้า 1 */
   const listTop = useRef(null);
-  const pager = usePagination(shown, { storageKey: "ssb.campaigns.pageSize", sizes: PAGE_SIZES, defaultSize: 20, resetKey: shown });   // shown เปลี่ยนเมื่อตัวกรอง กลุ่ม หรือการเรียงเปลี่ยนเท่านั้น (useMemo)
-  const counts = useMemo(() => Object.fromEntries(SAVED_VIEWS.map((s) => [s.key, applyView(base, s.key).length])), [base]);
-  const trend = useMemo(() => {
-    const days = [...new Set(shown.flatMap((r) => r.series?.days ?? []))].sort();
-    const point = (row, key, day) => { const i = row.series?.days?.indexOf(day) ?? -1; return i >= 0 ? row.series?.[key]?.[i] : null; };
-    const values = days.map((day) => {
-      // วันที่ทุกแคมเปญไม่มีข้อมูล (เช่น วันนี้ที่ยังไม่ sync) = null ให้กราฟเว้นช่อง ไม่ใช่ 0 ที่ดูเหมือนยอดตกฮวบ
-      if (trendMetric === "spend" || trendMetric === "leads") { const vals = shown.map((r) => point(r, trendMetric, day)); return vals.every((v) => v == null) ? null : vals.reduce((n, v) => n + (v ?? 0), 0); }
-      if (shown.every((r) => point(r, "spend", day) == null)) return null;
-      const spend = shown.reduce((n, r) => n + (point(r, "spend", day) ?? 0), 0);
-      const leads = shown.reduce((n, r) => n + (point(r, "leads", day) ?? 0), 0);
-      if (trendMetric === "cpl") return leads > 0 ? spend / leads : null;
-      const revenue = shown.reduce((n, r) => n + (point(r, "roas", day) ?? 0) * (point(r, "spend", day) ?? 0), 0);
-      return spend > 0 ? revenue / spend : null;
-    });
-    return { days, values };
-  }, [shown, trendMetric]);
-  /* คอลัมน์ตามข้อมูลที่มีจริง: งบขึ้นเมื่อมีแถวที่ตั้งงบ · CTR ลิงก์ · ความถี่ แสดงตลอด (สเปก 2026-09-26) */
-  const hasBudget = mode === "campaign" && shown.some((r) => r.budget != null);
-  const unit = mode === "audience" ? "กลุ่มเป้าหมาย" : "แคมเปญ";
+  const pager = usePagination(shown, { storageKey: "ssb.campaigns.pageSize", sizes: PAGE_SIZES, defaultSize: 20, resetKey: shown });
+  /* คอลัมน์ตามข้อมูลที่มีจริง: งบขึ้นเมื่อมีแถวที่ตั้งงบ (สเปก 2026-09-26) */
+  const hasBudget = shown.some((r) => r.budget != null);
+  const unit = "แคมเปญ";
   const columns = [
-    /* ความกว้างขั้นต่ำรวมต้องพอดีจอ 1024 (ชุด B ข้อ 4) — เดิมรวม ~1,124px ปุ่มเปิดแผงหลุดขอบ */
-    ["name", unit, "minmax(180px,1.7fr)"], ["spend", "ค่าแอด", "minmax(104px,.8fr)"], ["leads", "ผลลัพธ์", "minmax(56px,.4fr)"],
-    ["cpl", "CPL เทียบเฉลี่ยแบรนด์", "minmax(120px,.85fr)"], ["reach", "CTR ลิงก์ · ความถี่", "minmax(96px,.7fr)"],
-    ...(hasBudget ? [["budget", "งบเดือน / จังหวะ", "minmax(130px,.85fr)"]] : []),
-    ["decision", "ควรทำต่อ", "minmax(130px,.95fr)"], ["expand", "", "32px"],
+    /* ความกว้างขั้นต่ำรวมต้องพอดีจอ 1024 (ชุด B ข้อ 4) */
+    ["name", unit, "minmax(200px,2fr)"], ["spend", "ค่าแอด", "minmax(104px,.85fr)"], ["leads", METRIC_LABEL.chats, "minmax(44px,.4fr)"],
+    ["cpl", METRIC_LABEL.costPerChat, "minmax(92px,.75fr)"], ["roas", METRIC_LABEL.roasMeta, "minmax(78px,.6fr)"],
+    ["ctr", "CTR ลิงก์", "minmax(60px,.5fr)"], ["freq", "ความถี่", "minmax(56px,.45fr)"],
+    ...(hasBudget ? [["budget", "งบเดือน", "minmax(120px,.9fr)"]] : []),
+    ["expand", "", "28px"],
   ];
   const emptyText = scopeEmpty ? "ไม่มีข้อมูลแคมเปญในช่วงเวลาหรือช่องทางนี้" : rows.length === 0 ? "ไม่พบแคมเปญตามตัวกรองนี้" : `ไม่มี${unit}ในกลุ่มนี้`;
-  const openCampaign = (brandId, name) => { const hit = rows.find((r) => r.brandId === brandId && r.name === name); if (hit) { setMode("campaign"); setView("all"); setOpenKey(hit.key); } };
   const selected = rows.find((row) => row.key === openKey) ?? null;
   /* แผงเป็น dialog จริง (ชุด B ข้อ 16): focus เข้าแผง · Tab วน · Esc ปิด · ปิดแล้วคืน focus */
   const drawerRef = useRef(null), drawerClose = useRef(null);
@@ -150,10 +154,14 @@ export function CampaignsTable({ rows, audiences = [], loading = false, loadErro
     const previousWidth = document.body.style.width;
     const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
     root.style.overflow = "hidden";
-    document.body.style.overflow = "hidden";
-    document.body.style.position = "fixed";
-    document.body.style.top = `-${scrollY}px`;
-    document.body.style.width = "100%";
+    /* body hidden+fixed เฉพาะจอสัมผัส (iOS เลื่อนทะลุ) — จอเมาส์ล็อก html อย่างเดียว:
+       body overflow hidden ทำให้ body กลายเป็นกล่อง scroll เอง ของ sticky ยึดกับมันแล้วหลุดขึ้นบนหลังพื้นหลังมืด (9 ธ.ค. 69) */
+    if (window.matchMedia?.("(pointer: coarse)")?.matches) {
+      document.body.style.overflow = "hidden";
+      document.body.style.position = "fixed";
+      document.body.style.top = `-${scrollY}px`;
+      document.body.style.width = "100%";
+    }
     if (scrollbarWidth > 0) document.body.style.paddingRight = `${scrollbarWidth}px`;
     return () => {
       root.style.overflow = previousRootOverflow;
@@ -165,48 +173,39 @@ export function CampaignsTable({ rows, audiences = [], loading = false, loadErro
       window.scrollTo(0, scrollY);
     };
   }, [selected]);
-  return <section className={`cp-workspace cp-view--${mode}`}>
+  const onPick = (key) => setPick((p) => (p === key ? null : key));
+  /* หัวกลุ่มขึ้นเมื่อกลุ่มเปลี่ยน และที่ต้นหน้าทุกหน้า (แบ่งหน้าแล้วยังรู้ว่าอยู่กลุ่มไหน) */
+  const groupHead = (r, i) => {
+    if (!grouped) return null;
+    const key = actionGroupOf(r);
+    if (i > 0 && actionGroupOf(pager.pageItems[i - 1]) === key) return null;
+    const g = groupAt[key];
+    return <div key={`h-${key}`} className="cp-group-head"><i className={`cp-g cp-g--${key}`} aria-hidden="true" /><b>{g.label}</b><span className="mono">{g.count} · {fmtMoney(g.spend)}</span></div>;
+  };
+  const ready = !loading && !loadError;
+  return <>
+    {ready && base.length > 0 && <MoneySplit groups={groups} totals={totals} pick={pick} onPick={onPick} unit={unit} />}
+    <section className="cp-workspace cp-view--campaign">
     <div className="cp-list-head">
-      <div><h2>{mode === "audience" ? "กลุ่มเป้าหมาย" : "รายการแคมเปญ"}</h2>{!loading && !loadError && <span>{shown.length} รายการ</span>}</div>
-      <div className="cp-list-tools"><div className="cp-column-view" role="group" aria-label="มุมมอง">{[["campaign", "แคมเปญ"], ["audience", "กลุ่มเป้าหมาย"]].map(([k, l]) => <button key={k} type="button" className={mode === k ? "active" : ""} aria-pressed={mode === k} onClick={() => { setMode(k); setView("all"); }}>{l}</button>)}</div><Dropdown label="เรียง" align="end" options={SORTS.map(([key, dir, label]) => [`${key}:${dir}`, label])} value={sortValue} onChange={setSortValue} /></div>
+      <div><h2>รายการแคมเปญ</h2>{ready && <span>{pick ? `${groupAt[pick].label} · ` : ""}{shown.length} รายการ</span>}</div>
+      <div className="cp-list-tools">{search}<Dropdown label="เรียง" align="end" options={SORTS.map(([key, dir, label]) => [`${key}:${dir}`, label])} value={sortValue} onChange={setSortValue} /></div>
     </div>
     {/* กำลังโหลด (สเปก 2026-09-26): ห้ามบอกว่าไม่มีข้อมูลระหว่างรอ */}
     {loadError ? <div className="cp-empty cp-load-failed" role="alert"><b>โหลดตัวเลขไม่สำเร็จ{loadErrorText ? ` · ${loadErrorText}` : ""}</b><span>ยังแสดงแคมเปญไม่ได้ ไม่ได้แปลว่าช่วงนี้ไม่มีแคมเปญ</span><button type="button" onClick={() => onRetry?.()}>ลองใหม่</button></div>
     : loading ? <div className="cp-empty" role="status"><b>กำลังโหลดแคมเปญ…</b><span>ดึงตัวเลขจริงจาก Meta และระบบขาย</span></div> : <>
-    <div className="cp-views" role="tablist" aria-label="กลุ่มการตัดสินใจ">
-      {SAVED_VIEWS.filter((s) => s.key === "all" || counts[s.key] > 0 || view === s.key).map((s) => <button key={s.key} type="button" role="tab" aria-selected={view === s.key} className={view === s.key ? "active" : ""} onClick={() => setView(view === s.key ? "all" : s.key)}><span>{s.label}</span><b className="mono">{counts[s.key]}</b></button>)}
-    </div>
-
-    {mode === "campaign" && shown.length > 0 && <details className="cp-overview-trend"><summary>ดูแนวโน้มรวมของ {shown.length} แคมเปญ</summary><div><header><div className="cp-metric-tabs" role="tablist" aria-label="ตัวชี้วัดกราฟรวม">{TREND_METRICS.map(([key, label]) => <button type="button" role="tab" aria-selected={trendMetric === key} className={trendMetric === key ? "active" : ""} key={key} onClick={() => setTrendMetric(key)}>{label}</button>)}</div><span>รายวัน · ตามช่วงที่เลือก</span></header><ChartBox type="line" height={190} ariaLabel={`แนวโน้ม${TREND_METRICS.find(([key]) => key === trendMetric)?.[1]}รวม`} data={{ labels: trend.days.map(dayLabel), datasets: [{ label: TREND_METRICS.find(([key]) => key === trendMetric)?.[1], data: trend.values, borderColor: SERIES.blue, backgroundColor: "rgba(111,140,245,.10)", fill: true, ...lineSeries(trend.days.length) }] }} options={baseOpts({ scales: { x: { grid: { display: false }, ticks: { color: chartColor.inkFaint(), font: { size: 10 }, maxRotation: 0, autoSkip: true, maxTicksLimit: 10 } }, y: { beginAtZero: true, grid: { color: chartColor.line(), drawTicks: false }, border: { display: false }, ticks: { color: chartColor.inkFaint(), font: { size: 11 }, callback: (v) => trendMetric === "roas" ? `${Number(v).toFixed(1)}x` : fmtCompact(v) } } }, plugins: { tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${c.parsed.y == null ? "—" : trendMetric === "roas" ? `${fmtNum(c.parsed.y, 2)}×` : trendMetric === "leads" ? fmtInt(c.parsed.y) : fmtMoney(c.parsed.y)}` } } } })} /></div></details>}
-
     <div ref={listTop} />
-    {shown.length === 0 ? <div className="cp-empty"><b>{emptyText}</b><span>ลองเปลี่ยนช่วงเวลา แบรนด์ ช่องทาง หรือกลุ่มการตัดสินใจ</span></div> : <div className="cp-campaign-list" style={{ "--cp-cols": columns.map(([, , w]) => w).join(" ") }}>
-      <div className="cp-list-labels" aria-hidden="true">{columns.map(([key, label]) => <span key={key}>{label}</span>)}</div>
-      {mode === "audience" ? pager.pageItems.map((a) => <AudienceRow key={a.key} a={a} open={openAudience === a.key} onToggle={() => setOpenAudience((k) => k === a.key ? null : a.key)} onCampaign={(name) => openCampaign(a.brandId, name)} />)
-      : pager.pageItems.map((row) => {
+    {shown.length === 0 ? <div className="cp-empty"><b>{emptyText}</b><span>ลองเปลี่ยนช่วงเวลา แบรนด์ ช่องทาง หรือกลุ่มในแถบค่าแอด</span></div> : <div className="cp-campaign-list cp-list" style={{ "--cp-cols": columns.map(([, , w]) => w).join(" ") }}>
+      <div className="cp-list-labels" aria-hidden="true">{columns.map(([key, label]) => <span key={key} className={`cp-lbl--${key}`}>{label}</span>)}</div>
+      {pager.pageItems.flatMap((row, i) => {
         const open = openKey === row.key;
-        const meta = platformMeta(row.platform);
-        const delivery = campaignDeliveryOf(row);
-        const cmp = cplCompare(row.cplRatio);
-        const d = row.decision;
-        return <article key={row.key} className={`cp-campaign ${open ? "open" : ""}`} style={{ "--platform": meta.color }}>
+        return [groupHead(row, i), <article key={row.key} className={`cp-campaign ${open ? "open" : ""}`} style={{ "--platform": platformMeta(row.platform).color }}>
           {/* กดที่ไหนในแถวก็เปิดแผงได้ (ชุด B ข้อ 4) · ปุ่มท้ายแถวไว้ให้คีย์บอร์ด */}
           <div className="cp-campaign-row" onClick={() => setOpenKey((key) => key === row.key ? null : row.key)}>
-            <div className="cp-campaign-name"><PlatformIcon channel={row.platform} size={18} /><div><h3 title={row.name}>{row.name}</h3>
-              {/* ขึ้นเฉพาะที่รู้จริง — ไม่มีเป้าหมาย/สถานะ = ไม่ขึ้นป้าย "ไม่ระบุ/ไม่ทราบ" ซ้ำทุกแถว */}
-              <p>{[row.brand, row.platform, row.objective, row.days > 0 ? `รันมา ${row.days} วัน` : null].filter(Boolean).join(" · ")}{delivery.key !== "unknown" && <> · <Dot status={delivery} /></>}</p>
-              {/* ROAS ที่ Meta เห็น: แคมเปญทักแชท Meta ไม่เห็นยอดขาย (0.0x) จึงขึ้นเฉพาะที่ได้คืนอย่างน้อยเท่าค่าแอด · ดูครบในตัวเลขละเอียด */}
-              {row.roas != null && row.roas >= 1 && <p className="cp-meta-roas">Meta เห็นยอดขาย · ROAS {fmtRoas(row.roas)}</p>}</div></div>
-            <div className="cp-metric" data-label="ค่าแอด"><b className="mono">{fmtMoney(row.spend)}</b>{row.spendShare != null && <><span className="cp-share" aria-hidden="true"><i style={{ width: `${Math.min(100, row.spendShare * 100)}%` }} /></span><small>{fmtPct(row.spendShare)} ของค่าแอดทั้งหมด</small></>}<Delta row={row} compareLabel={compareLabel} /></div>
-            <div className="cp-metric" data-label="ผลลัพธ์"><b className="mono">{fmtInt(row.leads)}</b></div>
-            <div className="cp-metric" data-label="CPL" title={row.brandCpl != null ? `CPL เฉลี่ย ${row.brand} ${fmtMoney(row.brandCpl)}` : undefined}><b className="mono">{row.cpl != null ? fmtMoney(row.cpl) : "—"}</b>{cmp && <small className={`cp-cmp ${cmp.tone}`}>{cmp.text}</small>}</div>
-            <ReachCell r={row} />
-            {hasBudget && <div className="cp-metric cp-budget" data-label="งบเดือน / จังหวะ"><BudgetPace row={row} /></div>}
-            {/* ป้ายเฉพาะข้อยกเว้น — "ติดตาม" คือไม่มีอะไรต้องทำ จึงเว้นว่าง · ป้ายจากค่าเฉลี่ยบอกสิ่งที่ควรทำ (ตัวเลขอยู่ในช่อง CPL แล้ว) */}
-            <div className="cp-decision" data-label="ควรทำต่อ">{d.tag === "watch" ? <span className="cp-decision-quiet" title={d.why}>ปกติ</span> : <><DecisionBadge d={d} /><small title={d.basis === "average" ? d.next : d.why}>{d.basis === "average" ? d.next : d.why}</small></>}</div>
+            <NameCell r={row} tag={tagOf(row, grouped)} />
+            <Cells r={row} compareLabel={compareLabel} hasBudget={hasBudget} />
             <button type="button" className="cp-expand" aria-haspopup="dialog" aria-label={`ดูรายละเอียด ${row.name}`} onClick={(e) => { e.stopPropagation(); setOpenKey((key) => key === row.key ? null : row.key); }}><Icon name="chevron" size={14} /></button>
           </div>
-        </article>;
+        </article>];
       })}
     </div>}
     {shown.length > 0 && <Pagination pager={pager} sizes={PAGE_SIZES} unit={unit} label={`แบ่งหน้า${unit}`} onChange={() => scrollToList(listTop)} />}
@@ -230,5 +229,6 @@ export function CampaignsTable({ rows, audiences = [], loading = false, loadErro
         </div>
       </header>;
     })()}<div className="cp-drawer-content">{renderDetail(selected)}</div></aside></>}
-  </section>;
+    </section>
+  </>;
 }

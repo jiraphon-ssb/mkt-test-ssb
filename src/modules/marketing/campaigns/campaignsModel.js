@@ -1,8 +1,7 @@
 /* ตัวเลขทั้งหน้าแคมเปญจากข้อมูล + ตัวกรอง — logic ล้วน (แยกจาก component ให้เทสได้) */
 import { analyticsCards } from "../mktAnalytics.js";
 import { adChannelsByBrand, adsChannelList, filterByChannel, revenueBasisCards } from "../adsOverview.js";
-import { audienceRows, campaignKeyOf, campaignRows, campaignDecision, campaignsByBrand, latestSpendDay, withSpendShare } from "../adsCampaigns.js";
-import { brandCplIndex } from "../adsOverview.js";
+import { campaignRows, campaignDecision, campaignsByBrand, latestSpendDay, withSpendShare } from "../adsCampaigns.js";
 import { campaignDeliveryOf, statusSnapshotNote } from "../creatives/creativeStatus.js";
 import { compareRange, dataCutoff, effectiveCompare, isoDay, periodRange, syncedThrough } from "../adsScope.js";
 import { combineTargets, normalizeTargets, periodForTargets, plansFromTargets } from "../adsTargets.js";
@@ -78,8 +77,6 @@ export function buildCampaignsModel({ data, ads, inBrandScope, brandFilter, filt
       }) : null,
       channelList: adsChannelList(scopedAll), scopeEmpty: all.length === 0, range, dataThrough, cutoff,
       statuses: ["active", "paused"].filter((k) => all.some((r) => deliveryFilterKey(r) === k)),
-      /* มุมกลุ่มเป้าหมาย: การ์ดของแคมเปญที่ผ่านตัวกรองทุกตัว → รวมตามชุดโฆษณา */
-      audiences: (() => { const keep = new Set(filtered.map((r) => r.key)); return audienceRows(scoped.filter((c) => keep.has(campaignKeyOf(c))), range, { brands, brandCpl: brandCplIndex(scoped, range), dataThrough }); })(),
       loading: real && ["idle", "loading"].includes(ads.pilot?.status),
       loadError: real && ads.pilot?.status === "error",   // ชุด A ข้อ 5 — ห้ามบอกว่าไม่มีข้อมูลแคมเปญ
       // สถานะเปิด/ปิดเป็นของตอนดึงเช้า — ทุกตัวปิดแต่เมื่อวานยังใช้เงิน = ต้องบอก (ทดสอบแบบผู้ใช้จริง 27 ก.ย.)

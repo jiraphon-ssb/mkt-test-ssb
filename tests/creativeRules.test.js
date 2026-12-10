@@ -102,7 +102,7 @@ describe("หลายกฎ · สรุป · กรอง", () => {
   });
   it("ชื่อกฎทั่วไปแบบเก่าแสดงชื่อ metric ที่ตรงกับข้อมูล Meta", () => {
     expect(ruleTitle(rule({ name: "คัด roas", metric: "roas" }))).toBe("ROAS จากการซื้อ (Meta)");
-    expect(ruleTitle(rule({ name: "คัด CPL", metric: "cpl" }))).toBe("ต้นทุนต่อผลลัพธ์จาก Meta");
+    expect(ruleTitle(rule({ name: "คัด CPL", metric: "cpl" }))).toBe("ต้นทุนต่อแชท");   // 9 ธ.ค. 69 ชื่อเดียวกับหน้าแคมเปญ
     expect(ruleTitle(rule({ name: "คัดCTR", metric: "ctr" }))).toBe("CTR ทั้งหมด");
     expect(ruleTitle(rule({ name: "ชิ้นชนะสำหรับโปรเดือนนี้", metric: "roas" }))).toBe("ชิ้นชนะสำหรับโปรเดือนนี้");
   });

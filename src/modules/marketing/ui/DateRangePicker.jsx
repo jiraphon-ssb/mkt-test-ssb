@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { PERIOD_PRESETS, periodRange, isoDay, monthGrid, rangeLabel, daysInclusive, MONTHS_TH_FULL, WEEKDAYS_TH, thaiYear } from "../adsScope.js";
 import "./dateRangePicker.css";
@@ -18,6 +18,7 @@ export function DateRangePicker({ period, from, to, onChange, max = isoDay(new D
   const [pending, setPending] = useState(null);
   const [hover, setHover] = useState(null);
   const [view, setView] = useState(() => addMonths(monthOf(to), -1));
+  const [alignEnd, setAlignEnd] = useState(false);
   const root = useRef(null);
   const today = isoDay(new Date());
 
@@ -29,6 +30,13 @@ export function DateRangePicker({ period, from, to, onChange, max = isoDay(new D
     document.addEventListener("pointerdown", onDown); document.addEventListener("keydown", onKey);
     return () => { document.removeEventListener("pointerdown", onDown); document.removeEventListener("keydown", onKey); };
   }, [open, period, from, to]);
+
+  /* เปิดแล้วล้นขอบจอขวา (ปุ่มอยู่ชิดขวาของหัวหน้า) = ชิดขวาของปุ่มแทน · วัดก่อนวาดจริง จึงไม่เห็นตอนกระโดด */
+  useLayoutEffect(() => {
+    if (!open) { setAlignEnd(false); return; }
+    const pop = root.current?.querySelector(".drp-pop");
+    if (pop && pop.getBoundingClientRect().right > window.innerWidth - 8) setAlignEnd(true);
+  }, [open]);
 
   const presetLabel = presets.find((p) => p[0] === period)?.[1] ?? "กำหนดเอง";
   // through = วันสุดท้ายที่มีข้อมูล — ช่วง "ล่าสุด/นี้" ในตัวเลือกต้องตรงกับที่หน้าคิดจริง (ตรวจรอบ 28 ก.ย.)
@@ -48,7 +56,7 @@ export function DateRangePicker({ period, from, to, onChange, max = isoDay(new D
     <button type="button" className="drp-trigger" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
       <CalendarDays size={14} aria-hidden="true" /><span><b>{presetLabel}</b> · {rangeLabel(from, to)}</span><ChevronDown size={14} aria-hidden="true" />
     </button>
-    {open && <div className="drp-pop" role="dialog" aria-label="เลือกช่วงเวลา">
+    {open && <div className={`drp-pop${alignEnd ? " drp-pop--end" : ""}`} role="dialog" aria-label="เลือกช่วงเวลา">
       <div className="drp-presets" role="radiogroup" aria-label="ช่วงสำเร็จรูป">
         <span className="drp-presets-title">ช่วงเวลา</span>
         {presets.map(([key, label]) => <button type="button" key={key} role="radio" aria-checked={draft.period === key} className={`drp-preset ${draft.period === key ? "is-on" : ""}`} onClick={() => pickPreset(key)}><i /><span>{label}</span></button>)}

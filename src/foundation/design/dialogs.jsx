@@ -28,7 +28,7 @@ export const alertDialog = (opts = {}) => ask({ kind: "alert", ...opts });
 
 const toneCls = (tone) =>
   tone === "amber" ? "bg-amber-600 hover:bg-amber-500"
-  : tone === "emerald" ? "bg-emerald-600 hover:bg-emerald-500"
+  : tone === "emerald" ? "bg-plan-600 hover:bg-plan-700"
   : "bg-rose-600 hover:bg-rose-500";
 
 export function DialogHost() {
@@ -84,11 +84,11 @@ export function DialogHost() {
           state.multiline ? (
             <textarea ref={inputRef} rows={3} value={value} onChange={(e) => setValue(e.target.value)}
               placeholder={state.placeholder || ""}
-              className="mt-3 w-full resize-none rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-emerald-700" />
+              className="mt-3 w-full resize-none rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-plan-500" />
           ) : (
             <input ref={inputRef} value={value} onChange={(e) => setValue(e.target.value)}
               placeholder={state.placeholder || ""}
-              className="mt-3 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-emerald-700" />
+              className="mt-3 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-plan-500" />
           )
         )}
 
@@ -100,7 +100,7 @@ export function DialogHost() {
             </button>
           )}
           <button onClick={onConfirm} disabled={!canConfirm}
-            className={`rounded-md px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50 ${isAlert ? "bg-emerald-600 hover:bg-emerald-500" : toneCls(state.tone)}`}>
+            className={`rounded-md px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50 ${isAlert ? "bg-plan-600 hover:bg-plan-700" : toneCls(state.tone)}`}>
             {state.confirmLabel || "ตกลง"}
           </button>
         </div>

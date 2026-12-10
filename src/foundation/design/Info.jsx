@@ -46,7 +46,7 @@ export default function Info({ info, className = "" }) {
   return (
     <>
       <button ref={btnRef} type="button" onClick={toggle} aria-label="คำอธิบาย"
-        className={`inline-flex translate-y-[1px] cursor-help text-zinc-600 hover:text-emerald-400 ${pos ? "text-emerald-400" : ""} ${className}`}>
+        className={`inline-flex translate-y-[1px] cursor-help text-zinc-600 hover:text-plan-300 ${pos ? "text-plan-300" : ""} ${className}`}>
         <InfoIcon size={12.5} strokeWidth={2.2} />
       </button>
       {pos && createPortal(

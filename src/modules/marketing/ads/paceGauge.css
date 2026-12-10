@@ -1,40 +1,47 @@
-/* หน้าปัดจังหวะ — ใช้ token เชิงความหมายของโมดูล marketing (--line · --ink-soft · --ok/--warn/--bad)
-   ไม่ใช้ --color-zinc-* ตรงๆ เพราะสเกลนี้สลับความหมายระหว่างธีมมืด/สว่าง (zinc-950 = พื้น · zinc-100 = ตัวอักษร)
-   เคยเลือก zinc-100 เป็นสีราง แล้วรางกลายเป็นสีขาวสว่างจ้าบนธีมมืด (จับได้ตอนเช็ค token จริงบนหน้าเว็บ) */
+/* หน้าปัดจังหวะ (รื้อ UI 9 ธ.ค. 69) — สีมาจาก token ของโมดูล (--plan · --ok/--warn/--bad)
+   น้ำเงิน = แผนเท่านั้น · เขียว/เหลือง/แดง = คำตัดสิน · ค่าจริงไม่ย้อมสีในตัวเลข แต่ย้อมในส่วนโค้ง */
 .pg { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; }
-.pg svg { display: block; overflow: visible; }
-.pg-track { stroke: var(--line); }
-.pg-track.right { stroke: color-mix(in srgb, var(--line) 55%, transparent); }  /* ครึ่งเกินแผนจางกว่า — รู้ว่าปลายโค้งตกฝั่งไหนโดยไม่ต้องมองหมุด */
-.pg-tick { stroke: var(--ink); }
-.pg-pin { fill: var(--ink); }
-.pg-pin-label { fill: var(--ink); font-size: 9.5px; font-weight: 500; }
-.pg-caption, .pg-end { fill: var(--ink-soft); font-size: 9.5px; }
-.pg-end { font-size: 9px; opacity: .7; }
-.pg-value { font-size: 21px; font-weight: 600; fill: var(--ink-soft); font-variant-numeric: tabular-nums; }
-.pg-over { font-size: 15px; font-weight: 600; fill: var(--ink-soft); }
-.pg-state { font-size: 12px; color: var(--ink-soft); }
-.pg-reason { font-size: 11px; color: var(--ink-soft); }
+.pg svg { display: block; overflow: visible; max-width: 100%; height: auto; }
+.pg-track { stroke: var(--track, #262D3D); }
+.pg-zone { opacity: .55; }
+.pg-zone--ok { stroke: var(--ok-fill, #1FB59A); }
+.pg-zone--warn { stroke: var(--warn-fill, #C98D1F); }
+.pg-zone--bad { stroke: var(--bad-fill, #E8596B); }
+.pg-zone--none { stroke: #3A4357; }
+.pg-tick.minor { stroke: #3A4357; }
+.pg-tick.major { stroke: #6B7489; }
+.pg-plan { stroke: var(--plan, #5B93F5); }
+.pg-pin { fill: var(--plan, #5B93F5); }
+.pg-pin-label { fill: var(--plan-ink, #9CC0FF); font-size: 10.5px; font-weight: 500; }
+.pg-end { fill: var(--ink-faint, #8A93A6); font: 500 10px var(--font-display); }
+.pg-caption { fill: var(--ink-faint, #8A93A6); font-size: 11px; font-weight: 500; }
+.pg-cursor { stroke: var(--ink, #E9EDF5); }
+.pg-ghost { fill: none; stroke: #AAB2C3; stroke-width: 1.5; }
+.pg-value { font: 700 34px var(--font-display); fill: var(--ink); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.pg-over { font: 600 14px var(--font-display); fill: var(--ink-soft); }
+.pg-state { font-size: 13px; font-weight: 600; color: var(--ink-soft); }
+.pg-reason { font-size: 12px; color: var(--ink-faint); }
 
-.pg.emerald .pg-val { stroke: var(--ok); }
-.pg.amber   .pg-val { stroke: var(--warn); }
-.pg.rose    .pg-val { stroke: var(--bad); }
-.pg.emerald .pg-value, .pg.emerald .pg-over { fill: var(--ok); }
-.pg.amber   .pg-value, .pg.amber   .pg-over { fill: var(--warn); }
-.pg.rose    .pg-value, .pg.rose    .pg-over { fill: var(--bad); }
-.pg.emerald .pg-state { color: var(--ok-text); }
-.pg.amber   .pg-state { color: var(--warn-text); }
-.pg.rose    .pg-state { color: var(--bad-text); }
+.pg.emerald .pg-val { stroke: var(--ok-fill, #1FB59A); }
+.pg.amber   .pg-val { stroke: var(--warn-fill, #C98D1F); }
+.pg.rose    .pg-val { stroke: var(--bad-fill, #E8596B); }
+.pg.zinc    .pg-val { stroke: #6F788B; }
+.pg.emerald .pg-state { color: var(--ok); }
+.pg.amber   .pg-state { color: var(--warn); }
+.pg.rose    .pg-state { color: var(--bad); }
+/* ไม่รู้ค่า = ตัวเลขเป็นขีด สีจาง ไม่เขียวไม่แดง */
+.pg.zinc .pg-value { fill: var(--ink-faint); }
 
-/* ส่วนโค้งกวาดตอนโหลด — ปิดให้คนที่ตั้งค่าลดการเคลื่อนไหว */
+/* ส่วนโค้งกวาดตอนโหลดครั้งเดียว — ปิดให้คนที่ตั้งค่าลดการเคลื่อนไหว */
 @media (prefers-reduced-motion: no-preference) {
-  .pg-val { animation: pg-sweep .45s ease-out; }
-  @keyframes pg-sweep { from { stroke-dasharray: 0 400; } to { stroke-dasharray: 400 0; } }
+  .pg-val { stroke-dasharray: var(--len) var(--len); stroke-dashoffset: var(--len); animation: pg-sweep .9s cubic-bezier(.25,.8,.25,1) .1s forwards; }
+  .pg--mini .pg-val { animation-duration: .7s; animation-delay: .3s; }
+  .pg-val-grp { opacity: 0; animation: pg-in .3s ease-out .8s forwards; }
+  @keyframes pg-sweep { to { stroke-dashoffset: 0; } }
+  @keyframes pg-in { to { opacity: 1; } }
 }
 
-/* โหมดมินิ — ใช้ตอนมีหลายอันเรียงกัน (ฝั่งซ้าย · funnel · การ์ดประสิทธิภาพ)
-   ตัดป้ายปลายรางกับคำใต้ตัวเลขออก เหลือส่วนโค้ง ตัวเลข และคำสถานะ — ข้อมูลเท่าเดิม แค่ไม่ซ้ำ */
-.pg--mini .pg-value { font-size: 15px; }
-.pg--mini .pg-state { font-size: 10.5px; margin-top: -2px; }
-.pg--mini .pg-reason { font-size: 9.5px; }
+.pg--mini .pg-value { font-size: 20px; }
+.pg--mini .pg-state { font-size: 12px; margin-top: -2px; }
+.pg--mini .pg-reason { font-size: 12px; }
 .pg--mini .pg-side { color: var(--ink-soft); }
-.pg--mini .pg-tick { stroke-width: 2; }

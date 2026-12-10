@@ -112,10 +112,12 @@ export const fmtInt = (value) => {
   return Number.isInteger(n) ? n.toLocaleString("th-TH") : fmtNum(n, 2);
 };
 /** ตัวย่อ (1.2k) — ใช้กับป้ายแกนกราฟเท่านั้น ห้ามใช้แสดงค่า */
+/* ".0" ห้อยท้ายตัดทิ้ง — แกนเดียวกันเคยขึ้น "12k · 8.0k" ทศนิยมไม่เท่ากัน (อาร์ต 9 ธ.ค. 69) */
+const noZero = (t) => t.replace(/\.0(?=[kM]$)/, "");
 export const fmtCompact = (n) =>
   unknown(n) ? "—"
-  : n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M`
-  : n >= 1_000 ? `${(n / 1_000).toFixed(n >= 10_000 ? 0 : 1)}k`
+  : n >= 1_000_000 ? noZero(`${(n / 1_000_000).toFixed(1)}M`)
+  : n >= 1_000 ? noZero(`${(n / 1_000).toFixed(n >= 10_000 ? 0 : 1)}k`)
   : String(Math.round(n));
 /** เปอร์เซ็นต์ 2 ตำแหน่งแบบตัดทิ้ง (อาร์กิวเมนต์ที่สองคงไว้ให้โค้ดเดิมเรียกได้ แต่ไม่ลดตำแหน่งแล้ว) */
 export const fmtPct = (x) => (unknown(x) ? "—" : `${fmtNum(toNum(x) * 100, 2)}%`);

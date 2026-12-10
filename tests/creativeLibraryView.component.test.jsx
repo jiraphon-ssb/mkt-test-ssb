@@ -19,7 +19,7 @@ const cards = [
 ];
 vi.mock("../src/modules/marketing/useMkt.jsx", () => ({ useApp: () => ({ data: { brands: [{ id: "b_td", name: "TEAMDEE" }], settings: state.settings }, inBrandScope: () => true, brandFilter: "all", toast: () => {} }) }));
 vi.mock("../src/modules/marketing/ads/useAdsData.js", () => ({ useAdsData: () => ({ cards, source: "meta_pilot", canPreview: false, reload: () => {}, ...state.ads }) }));
-vi.mock("../src/modules/marketing/ads/AdsSourceControl.jsx", () => ({ AdsSourceControl: () => null, AdsSourceNotice: () => null }));
+vi.mock("../src/modules/marketing/ads/AdsSourceControl.jsx", () => ({ AdsSourceNotice: () => null }));
 vi.mock("../src/modules/marketing/creatives/CreativeMedia.jsx", () => ({ CreativeMedia: () => null }));
 const { CreativeLibraryView } = await import("../src/modules/marketing/creatives/CreativeLibraryView.jsx");
 
@@ -29,31 +29,35 @@ const card = (name) => screen.getByText(name).closest("article");
 const shown = () => [...document.querySelectorAll(".cc-title b")].map((el) => el.textContent);
 
 describe("CreativeLibraryView", () => {
+  it("หัวหน้าไม่มีปุ่มตั้งค่า (อยู่ในปุ่มเมนูแล้ว · อาร์ต 9 ธ.ค. 69)", () => {
+    view();
+    expect(document.querySelector(".aw-header .aw-settings-link")).toBeNull();
+  });
   /* การ์ดตัวเดียว (อาร์ตเคาะ 25 ก.ย.): บนการ์ด = ค่าแอด/CTR/ROAS · การซื้อ ต่อการซื้อ %Ads อยู่ในหน้าต่างแบบละเอียด */
   it("การ์ดแสดงค่าแอด · CTR · ROAS · หน้าต่างแสดงการซื้อและต้นทุนต่อการซื้อ · สรุปการซื้อรวม", () => {
     view();
     expect(within(card("ชิ้นแพง")).getByText("฿3,000.00")).toBeTruthy();
     fireEvent.click(card("ชิ้นแพง"));
-    const results = within(screen.getByRole("group", { name: "ผลลัพธ์" }));
+    const results = within(screen.getByRole("group", { name: "แชทและการซื้อ" }));
     expect(results.getByText("การซื้อ (Meta)").nextSibling.textContent).toBe("2");
     expect(results.getByText("ต่อการซื้อ").nextSibling.textContent).toBe("฿1,500.00");
-    const stats = within(screen.getByRole("group", { name: "สรุปชุดที่กำลังดู" }));
-    expect(stats.getByText("การซื้อ (Meta)").nextSibling.textContent).toBe("4");
   });
 
-  it("ยังไม่มีกฎ: บอกให้ไปตั้งกฎพร้อมลิงก์ไปแท็บกฎ", () => {
+  /* แถบสรุปถอด (อาร์ต 9 ธ.ค. 69 "เอาออก") → ลิงก์ตั้ง/แก้กฎย้ายไปท้ายเมนูตัวกรอง */
+  it("ยังไม่มีกฎ: ท้ายเมนูตัวกรองมีลิงก์ไปตั้งกฎ", () => {
     view();
-    expect(screen.getByRole("link", { name: "ตั้งกฎคัดครีเอทีฟ" }).getAttribute("href")).toBe("/mkt/ads?panel=settings&tab=rules");
+    const menu = within(document.querySelector(".cl-more-body"));
+    expect(menu.getByRole("link", { name: "ตั้งกฎคัดครีเอทีฟ" }).getAttribute("href")).toBe("/mkt/ads?panel=settings&tab=rules");
   });
 
   /* สเปก 2026-09-25: กล่องรายการกฎถูกยุบเข้าแถบสรุป — ยังต้องบอกว่ากฎรอค่าเกณฑ์ ไม่ใช่บอกว่าไม่มีกฎ */
-  it("มีกฎแต่ยังไม่ใส่ค่าเกณฑ์: แถบสรุปบอกว่ารอค่าเกณฑ์ + ลิงก์แก้กฎ ไม่บอกว่าไม่มีกฎ", () => {
+  it("มีกฎแต่ยังไม่ใส่ค่าเกณฑ์: เมนูตัวกรองบอกว่ารอค่าเกณฑ์ + ลิงก์แก้กฎ ไม่บอกว่าไม่มีกฎ", () => {
     state.settings = { ads_control: { creativeRules: [
       { id: "r1", name: "คัด ROAS", brandId: "all", metric: "roas", op: "lte", value: null, minSpend: 1000 },
       { id: "r2", name: "คัด CPL", brandId: "all", metric: "cpl", op: "lte", value: null, minSpend: 1000 },
     ] } };
     view();
-    const strip = document.querySelector(".cl-bar");
+    const strip = document.querySelector(".cl-more-body");
     expect(strip.textContent).toContain("กฎ 2 ข้อยังไม่ใส่ค่าเกณฑ์");
     expect(within(strip).getByRole("link", { name: "แก้กฎ" })).toBeTruthy();
     expect(screen.queryByRole("link", { name: "ตั้งกฎคัดครีเอทีฟ" })).toBeNull();
@@ -68,19 +72,18 @@ describe("CreativeLibraryView", () => {
     expect(within(card("ชิ้นเผาเงิน")).getByText("ใช้ไป ฿2,500.00 ยังไม่มีการซื้อ (เพดาน ฿1,000.00 ต่อการซื้อ)")).toBeTruthy();
     expect(card("ชิ้นคุ้ม").querySelector(".cc-rule")).toBeNull();   // ผ่าน = ไม่ขึ้นบรรทัดกฎ ป้ายเป็นคำแนะนำ (27 ก.ย.) · ดูผ่าน/ไม่ผ่านรวมจากแถบกรองด้านล่าง
     expect(within(card("ชิ้นใหม่")).getByText("ยังตัดสินไม่ได้")).toBeTruthy();
-    const summary = within(screen.getByRole("group", { name: "กรองตามผลกฎ" }));
-    const fail = summary.getByRole("button", { name: /^ไม่ผ่าน/ });
+    // แถบแบ่งช่องผลกฎถอด (9 ธ.ค. 69) → จำนวนและเงินของแต่ละผลอยู่ในตัวเลือกของดรอปดาวน์ "ผล" ในเมนูตัวกรอง
+    const pick = (name) => { fireEvent.click(screen.getByRole("button", { name: "ผล" })); fireEvent.click(screen.getByRole("option", { name })); };
+    fireEvent.click(screen.getByRole("button", { name: "ผล" }));
+    const fail = screen.getByRole("option", { name: /^ไม่ผ่าน/ });
     expect(fail.textContent).toContain("2");
     expect(fail.textContent).toContain("฿5,500.00");
+    expect(screen.getByRole("option", { name: /^ทั้งหมด/ }).textContent).toContain("4");
     fireEvent.click(fail);
     expect(shown().sort()).toEqual(["ชิ้นเผาเงิน", "ชิ้นแพง"]);
-    fireEvent.click(summary.getByRole("button", { name: /^ไม่ผ่าน/ }));
-    expect(shown()).toHaveLength(4);
-    // แบ่งช่องมี "ทั้งหมด" ให้กดกลับได้ตรงๆ และบอกว่าช่องไหนเลือกอยู่
-    fireEvent.click(summary.getByRole("button", { name: /^ผ่าน/ }));
+    pick(/^ผ่าน/);
     expect(shown()).toEqual(["ชิ้นคุ้ม"]);
-    fireEvent.click(summary.getByRole("button", { name: /^ทั้งหมด/ }));
-    expect(summary.getByRole("button", { name: /^ทั้งหมด/ }).getAttribute("aria-pressed")).toBe("true");
+    pick(/^ทั้งหมด/);
     expect(shown()).toHaveLength(4);
   });
 
@@ -102,27 +105,14 @@ describe("CreativeLibraryView", () => {
     view();
     expect(document.querySelector(".drp-trigger").textContent).toContain("7 วันล่าสุด");
   });
-  /* รีวิว UX 25 ก.ย. ข้อ 12: มีรูปแบบเดียว ("ไม่ระบุ 100%") ตารางเทียบไม่มีอะไรให้เทียบ → ไม่แสดง */
-  it("มีรูปแบบเดียว = ไม่แสดงตารางเทียบรูปแบบ และไม่มีปุ่มเปิด", () => {
-    view();
-    expect(screen.queryByRole("region", { name: "เทียบตามรูปแบบชิ้นงาน" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "เทียบตามรูปแบบ" })).toBeNull();
-  });
-  it("เทียบตามรูปแบบชิ้นงาน: ชื่อไม่มีคำนำหน้า = ไม่ระบุ · กดชื่อรูปแบบแล้วกรองและใส่ในลิงก์", () => {
+  /* อาร์ต 9 ธ.ค. 69 "ลบด้วย" — ตาราง "เทียบตามรูปแบบ" ถอดทั้งปุ่มและตาราง · กรองรูปแบบยังทำได้จากเมนูตัวกรอง */
+  it("ไม่มีปุ่ม/ตารางเทียบตามรูปแบบ แม้มีหลายรูปแบบหรือเลือกรูปแบบไว้ · ตัวกรองรูปแบบยังกรองการ์ดได้", () => {
     cards.push(ad("v", "VDO รีวิวลูกค้า", { spend: 100, purchases: 0 }));
-    view();
-    const toggle = screen.getByRole("button", { name: "เทียบตามรูปแบบ" });
-    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    view("/mkt/creatives?format=video");
+    expect(screen.queryByRole("button", { name: "เทียบตามรูปแบบ" })).toBeNull();
     expect(screen.queryByRole("region", { name: "เทียบตามรูปแบบชิ้นงาน" })).toBeNull();
-    fireEvent.click(toggle);
-    expect(toggle.getAttribute("aria-expanded")).toBe("true");
-    const table = within(screen.getByRole("region", { name: "เทียบตามรูปแบบชิ้นงาน" }));
-    const row = table.getByRole("button", { name: "ไม่ระบุ" }).closest("tr");
-    expect(row.textContent).toContain("4");
-    expect(row.textContent).toContain("฿7,300.00");
-    fireEvent.click(table.getByRole("button", { name: "ไม่ระบุ" }));
-    expect(table.getByRole("button", { name: "ไม่ระบุ" }).getAttribute("aria-pressed")).toBe("true");
-    expect(shown()).toHaveLength(4);
+    expect(document.querySelector(".cl-formats, table")).toBeNull();
+    expect(shown()).toEqual(["VDO รีวิวลูกค้า"]);
   });
 });
 
@@ -139,7 +129,7 @@ describe("กฎที่ตั้งไว้ต้องทำงานทั�
     expect(within(card("ชิ้นแพง")).getByText("ไม่ผ่านกฎ")).toBeTruthy();   // 1,500 เกินเพดาน 1,000
     expect(within(card("ชิ้นคุ้ม")).queryByText("ไม่ผ่านกฎ")).toBeNull();   // 800 อยู่ในเพดาน — ผ่านแล้วไม่ขึ้นบรรทัด "ผ่านกฎ" (27 ก.ย.)
     expect(card("ชิ้นคุ้ม").querySelector(".cc-rule")).toBeNull();
-    expect(screen.getByRole("group", { name: "กรองตามผลกฎ" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "ผล" })).toBeTruthy();
   });
   it("เลือก 'ไม่ใช้กฎ' เองแล้วต้องเคารพ ไม่เด้งกลับมาเปิดเอง", () => {
     state.settings = { ads_control: { creativeRules: ready } };
@@ -152,57 +142,58 @@ describe("%Ads (อาร์ตขอ 21 ก.ย. ค่ำ) — ย้ายไ
   it("ไม่มีรายได้ = ขีด ไม่ใช่ศูนย์", () => {
     view();
     fireEvent.click(card("ชิ้นแพง"));
-    expect(within(screen.getByRole("group", { name: "ผลลัพธ์" })).getByText("ROAS (Meta) · %Ads (Meta)").nextSibling.textContent).toBe("— · —");
+    expect(within(screen.getByRole("group", { name: "แชทและการซื้อ" })).getByText("ROAS (Meta) · %Ads (Meta)").nextSibling.textContent).toBe("— · —");
   });
 });
 
 /* สเปก 2026-09-25 ทาง A: เปิดมาเป็นรูปเต็ม · ปุ่ม รูป/ตาราง ในหัวหน้า · ส่วนบนแถบเดียว · คลิก = หน้าต่างเดียว */
 describe("หน้าคลัง (สเปก 2026-09-25)", () => {
-  it("เปิดมาเป็นรูปเต็ม · ปุ่ม รูป/ตาราง อยู่ในหัวหน้า", () => {
+  /* อาร์ต 9 ธ.ค. 69 "หน้านี้ไม่เอาแบบตารางละ" — เหลือการ์ดอย่างเดียว ไม่มีปุ่ม รูป/ตาราง · ลิงก์เก่า ?view=table ก็ขึ้นการ์ด */
+  it("มีแต่การ์ด · ไม่มีปุ่ม รูป/ตาราง · ลิงก์เก่า view=table ก็เป็นการ์ด", () => {
     view();
-    const head = document.querySelector(".cl-command header");
-    expect(within(head).getByRole("button", { name: "รูป" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByRole("button", { name: "ตาราง" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "รูป" })).toBeNull();
     expect(document.querySelector(".cc")).toBeTruthy();
-    fireEvent.click(within(head).getByRole("button", { name: "ตาราง" }));
-    expect(document.querySelector(".cc")).toBeNull();
-    expect(screen.getAllByRole("row").length).toBeGreaterThan(4);
+    cleanup();
+    view("/mkt/creatives?view=table");
+    expect(document.querySelector(".cc")).toBeTruthy();
+    expect(document.querySelector(".cl-table-wrap")).toBeNull();
   });
-  /* รื้อ 26 ก.ย. (อาร์ต: "รื้อมาแล้วทำดีๆหน่อย" — เดิมประโยคยาวบรรทัดเดียว + ชิปล้นขวา) → แผงเดียว ตัวเลขแบบ ป้าย/ค่า */
-  it("แถบสรุป: ตัวเลขแบบป้าย/ค่าในแผงเดียว · ไม่มีการ์ดสรุป 5 ใบ", () => {
+  /* หัวแบบเดียวกับหน้าค่าแอด/แคมเปญ (9 ธ.ค. 69): ชื่อซ้าย ตัวกรองขวา วันที่ท้ายสุด · ไม่มีบรรทัดอธิบายใต้ชื่อ */
+  it("หัวหน้า: ชื่อซ้าย ตัวกรองขวา · วันที่ท้ายสุด · ไม่มีบรรทัดใต้ชื่อ", () => {
     view();
-    expect(document.querySelector(".cl-summary")).toBeNull();
-    const stats = within(screen.getByRole("group", { name: "สรุปชุดที่กำลังดู" }));
-    expect(stats.getByText("ชิ้นงาน").nextSibling.textContent).toBe("4");
-    expect(stats.getByText("ค่าแอด").nextSibling.textContent).toBe("฿7,300.00");
-    expect(stats.queryByText("เริ่มล้า")).toBeNull();          // ไม่มีชิ้นล้า = ไม่ขึ้นช่องศูนย์
+    const head = document.querySelector(".aw-toolbar.aw-toolbar--bare .aw-header");
+    expect(head.querySelector(".aw-title h1").textContent).toBe("คลัง Creative");
+    expect(head.querySelector(".aw-title p")).toBeNull();
+    expect(head.querySelector(".aw-controls").lastElementChild.classList.contains("drp")).toBe(true);
+    expect(document.querySelector(".cl-command")).toBeNull();
+  });
+  /* อาร์ต 9 ธ.ค. 69 "เอาออก ย้ายค้นหาไปแถวเดิม" — แถบสรุปเหนือการ์ดถอดทั้งแถบ · ค้นหาอยู่แถวตัวกรองบนหัว ตัวแรก */
+  it("ไม่มีแถบสรุปเหนือการ์ด · ช่องค้นหาเป็นตัวแรกของแถวตัวกรอง", () => {
+    view();
+    expect(screen.queryByRole("region", { name: "สรุปและผลกฎ" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "สรุปชุดที่กำลังดู" })).toBeNull();
+    expect(document.querySelector(".cl-bar, .cl-stats, .cl-seg")).toBeNull();
+    const controls = document.querySelector(".aw-header .aw-controls");
+    expect(controls.firstElementChild.querySelector('input[type="search"]')).toBe(screen.getByRole("searchbox", { name: "ค้นหาครีเอทีฟ" }));
   });
   it("การ์ดโชว์จุดสถานะเฉพาะเมื่อรู้สถานะ (ไม่ขึ้น 'ไม่ทราบสถานะ' ทุกใบ)", () => {
     view();
     expect(within(card("ชิ้นแพง")).queryByText("ไม่ทราบสถานะ")).toBeNull();
   });
-  it("คลิกการ์ด หรือแถวตาราง = หน้าต่างเดียว", () => {
+  it("คลิกการ์ด = หน้าต่างเดียว", () => {
     view();
     fireEvent.click(screen.getByText("ชิ้นแพง").closest("article"));
     expect(screen.getAllByRole("dialog")).toHaveLength(1);
     expect(screen.getByRole("dialog", { name: "ชิ้นแพง" })).toBeTruthy();
-    cleanup();
-    view("/mkt/creatives?view=table");
-    fireEvent.click(screen.getByText("ชิ้นแพง").closest("tr"));
-    expect(screen.getAllByRole("dialog")).toHaveLength(1);
   });
 });
 
-/* 26 ก.ย. (สเปก creative-page-hierarchy): เชิงอรรถออกจากพื้นผิวหลัก → รวมที่ "สูตรและที่มา" ท้ายหน้า พับไว้ */
-describe("CreativeLibraryView — สูตรและที่มา", () => {
-  it("ตารางเทียบรูปแบบไม่มีเชิงอรรถใต้ตาราง · ท้ายหน้ามี 'สูตรและที่มา' พับไว้ รวมคำอธิบาย CTR ลิงก์ ROAS รูปแบบ สถานะ", () => {
-    cards.push(ad("v2", "VDO รีวิว", { spend: 100, purchases: 0 }));
-    view();
-    fireEvent.click(screen.getByRole("button", { name: "เทียบตามรูปแบบ" }));
-    expect(document.querySelector(".cl-formats .aw-key")).toBeNull();
-    const notes = screen.getByText("สูตรและที่มา").closest("details");
-    expect(notes.open).toBe(false);
-    expect(notes.textContent).toMatch(/CTR ลิงก์.*ROAS.*รูปแบบมาจาก Meta.*07:30/s);
-  });
+/* อาร์ต 9 ธ.ค. 69 "ลบภาพแรก" — "สูตรและที่มา" ท้ายหน้าถอดออก */
+it("ไม่มี 'สูตรและที่มา' ท้ายหน้า", () => {
+  view();
+  expect(screen.queryByText("สูตรและที่มา")).toBeNull();
+  expect(document.querySelector(".cl-notes")).toBeNull();
 });
 
 /* 26 ก.ย. อาร์ตเคาะ: ระหว่างโหลดห้ามบอกว่า "ไม่พบชิ้นงาน" / ฿0.00 · ภาพพังต้องบอกตรงๆ พร้อมลองใหม่ */
@@ -214,7 +205,7 @@ describe("CreativeLibraryView — สถานะโหลด", () => {
     expect(screen.queryByText("ไม่พบชิ้นงานในช่วงนี้")).toBeNull();
     expect(screen.queryByRole("group", { name: "สรุปชุดที่กำลังดู" })).toBeNull();
   });
-  it("ภาพครีเอทีฟโหลดไม่สำเร็จ = บอกตรงๆ + ปุ่มลองใหม่ · ยังเห็นตัวเลข", () => {
+  it("ภาพครีเอทีฟโหลดไม่สำเร็จ = บอกตรงๆ + ปุ่มลองใหม่ · ยังเห็นการ์ดพร้อมตัวเลข", () => {
     const reload = vi.fn();
     state.ads = { pilot: { status: "ready", creativesFailed: true }, reload };
     view();
@@ -222,7 +213,7 @@ describe("CreativeLibraryView — สถานะโหลด", () => {
     expect(alert.textContent).toContain("โหลดภาพครีเอทีฟไม่สำเร็จ");
     fireEvent.click(within(alert).getByRole("button", { name: "ลองใหม่" }));
     expect(reload).toHaveBeenCalled();
-    expect(screen.getByRole("group", { name: "สรุปชุดที่กำลังดู" })).toBeTruthy();
+    expect(shown().length).toBeGreaterThan(0);   // การ์ดพร้อมตัวเลขยังขึ้น (แถบสรุปถอดแล้ว 9 ธ.ค. 69)
   });
 });
 
@@ -256,8 +247,6 @@ it("ช่วงวันนี้ (ข้อมูลถึงเมื่อ�
   expect(screen.getByText(/ข้อมูลของ 15 ก.ย. 2569 ยังไม่เข้า/)).toBeTruthy();
   expect(screen.getByRole("link", { name: "ดูข้อมูลล่าสุด (14 ก.ย.)" })).toBeTruthy();
   expect(screen.queryByText("ไม่พบชิ้นงานในช่วงนี้")).toBeNull();
-  // แถบสรุป/ผลกฎที่เป็นศูนย์ทั้งหมดไม่ขึ้นเหนือกล่อง (ตรวจรอบ 28 ก.ย.)
-  expect(screen.queryByRole("region", { name: "สรุปและผลกฎ" })).toBeNull();
 });
 
 /* รีวิวโค้ด 28 ก.ย.: เปิดลิงก์ที่มีตัวกรองรูปแบบ + ช่วงวันนี้ = ตารางเทียบรูปแบบว่างขึ้นเหนือกล่องข้อมูลยังไม่เข้า */
@@ -265,4 +254,26 @@ it("ช่วงวันนี้ + ตัวกรองรูปแบบ = �
   view("/mkt/creatives?period=today&format=video");
   expect(screen.getByText(/ยังไม่เข้า/)).toBeTruthy();
   expect(document.querySelector(".cl-formats")).toBeNull();
+});
+
+/* ตัวกรองรองเป็นเมนูลอย (9 ธ.ค. 69) — กดนอกเมนูหรือ Esc = ปิด ไม่ค้างทับการ์ด */
+it("เมนูตัวกรอง: กดนอกเมนู หรือ Esc = ปิด", () => {
+  view();
+  const more = document.querySelector(".cl-more");
+  more.open = true;
+  fireEvent.pointerDown(document.body);
+  expect(more.open).toBe(false);
+  more.open = true;
+  fireEvent.pointerDown(more.querySelector(".cl-more-body"));
+  expect(more.open).toBe(true);                 // กดในเมนู (เลือกตัวกรอง) ไม่ปิด
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(more.open).toBe(false);
+});
+
+/* อาร์ต 9 ธ.ค. 69 "เอาออก" — การเทียบชิ้นงานถอดทั้งหน้า: ไม่มีช่องติ๊กบนการ์ด ไม่มีกล่องเทียบ */
+it("ไม่มีช่องติ๊กเทียบบนการ์ด · ไม่มีกล่องเทียบ", () => {
+  view();
+  expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+  expect(screen.queryByRole("region", { name: "เปรียบเทียบครีเอทีฟ" })).toBeNull();
+  expect(document.querySelector(".cl-compare, .cc-check")).toBeNull();
 });

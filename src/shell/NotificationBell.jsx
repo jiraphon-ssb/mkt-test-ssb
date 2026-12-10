@@ -7,7 +7,7 @@ import { useAuth } from "../foundation/auth/AuthContext.jsx";
 import { NotifRow } from "./notifMeta.jsx";
 import { isMissingTable } from "../foundation/auth/buildUser.js";
 
-/* กระดิ่งแจ้งเตือนบน Topbar — badge ยังไม่อ่าน + dropdown 15 รายการล่าสุด.
+/* กระดิ่งแจ้งเตือน (แถวล่างของเมนูปุ่มลอย) — badge ยังไม่อ่าน + dropdown 15 รายการล่าสุด.
    สด: Supabase Realtime (INSERT ของฉัน) + refetch ตอนแท็บกลับมา focus.
    กดรายการ → mark อ่าน + เด้งไปหน้างานนั้น (n.link). ทั้งหมด → /notifications. */
 
@@ -53,10 +53,14 @@ export default function NotificationBell() {
     return () => { unsub?.(); };
   }, [userId, available]);
 
+  /* กระดิ่งอยู่แถวล่างของเมนูปุ่มลอยมุมขวาล่าง (9 ธ.ค. 69) — ปุ่มอยู่ครึ่งล่างของจอ = เปิดแผงขึ้นด้านบน ชิดซ้ายของปุ่ม
+     ไม่งั้นแผงหลุดขอบล่างจอ · ปุ่มอยู่ครึ่งบน (ใช้ที่อื่น) = เปิดลงล่างแบบเดิม */
   const place = () => {
     const r = btnRef.current?.getBoundingClientRect();
     if (!r) return;
-    setPos({ top: r.bottom + 8, left: Math.max(8, Math.min(r.right - PANEL_W, window.innerWidth - PANEL_W - 8)) });
+    const left = Math.max(8, Math.min(r.left, window.innerWidth - PANEL_W - 8));
+    if (r.top > window.innerHeight / 2) setPos({ bottom: window.innerHeight - r.top + 8, left });
+    else setPos({ top: r.bottom + 8, left: Math.max(8, Math.min(r.right - PANEL_W, window.innerWidth - PANEL_W - 8)) });
   };
 
   const toggle = () => {
@@ -124,7 +128,7 @@ export default function NotificationBell() {
       {open && pos && createPortal(
         <div
           ref={panelRef}
-          style={{ position: "fixed", top: pos.top, left: pos.left, width: PANEL_W, zIndex: 80 }}
+          style={{ position: "fixed", top: pos.top, bottom: pos.bottom, left: pos.left, width: Math.min(PANEL_W, window.innerWidth - 16), zIndex: 80 }}
           className="overflow-hidden rounded-xl border border-zinc-700 bg-zinc-900 shadow-2xl"
         >
           <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-2.5">

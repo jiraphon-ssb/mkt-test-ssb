@@ -15,7 +15,7 @@ describe("buildUser — โหมด Supabase auth", () => {
     const u = buildUser(AUTH, [], [], { id: "u_art", display_name: "อาร์ต", role: "team_lead", active: true });
     expect(can(u, "marketing.dash.view")).toBe(true);
     expect(can(u, "marketing.admin")).toBe(true);
-    expect(u.roleLabel).toContain("team_lead");
+    expect(u.roleLabel).toBe("หัวหน้าทีม");   // ป้ายภาษาไทย (เดิมขึ้น team_lead ดิบในเมนู — ตรวจ UI 9 ธ.ค. 69)
     expect(u.name).toBe("อาร์ต");
     expect(u.mktProfileId).toBe("u_art");
   });

@@ -11,7 +11,7 @@ vi.mock("../src/modules/marketing/dash/charts/ChartBox.jsx", () => ({
 }));
 
 const { CampaignsTable } = await import("../src/modules/marketing/campaigns/CampaignsTable.jsx");
-const { audienceRows, campaignRows, campaignDecision, withSpendShare } = await import("../src/modules/marketing/adsCampaigns.js");
+const { campaignRows, campaignDecision, withSpendShare } = await import("../src/modules/marketing/adsCampaigns.js");
 
 afterEach(cleanup);
 beforeAll(() => { window.scrollTo = () => {}; });   // ลิ้นชักคืนตำแหน่ง scroll ตอนปิด — jsdom ไม่มีเมธอดนี้
@@ -69,28 +69,48 @@ describe("CampaignsTable — สิ่งที่เห็นบนหน้า
     const { container } = show();
     const rows = [...container.querySelectorAll(".cp-campaign")];
     const prospecting = rows.find((row) => row.textContent.includes("Prospecting"));
-    expect(prospecting.querySelector('[data-label="CPL"] b').textContent).toBe("—");
+    expect(prospecting.querySelector('[data-label="ต้นทุนต่อแชท"] b').textContent).toBe("—");
   });
 
-  it("เลขบนแท็บกลุ่มตรงกับจำนวนรายการที่กดแล้วได้จริง ทุกกลุ่ม", () => {
+  /* รื้อ UI 9 ธ.ค. 69: แท็บกลุ่ม 8 อัน → แถบ "ค่าแอดไปอยู่ไหน" (ชุดกลุ่มเดียวกับหัวกลุ่มในตาราง) */
+  const keys = (container) => [...container.querySelectorAll(".cp-money .cp-key")];
+  it("แถบค่าแอด: เลขบนปุ่มกลุ่มตรงกับจำนวนแถวที่กดแล้วได้จริง ทุกกลุ่ม", () => {
     const { container } = show();
-    const tabs = screen.getAllByRole("tab").filter((tab) => tab.closest(".cp-views"));
-    expect(tabs.length).toBeGreaterThan(1);
-    for (const tab of tabs) {
-      const badge = Number(tab.querySelector("b").textContent);
-      fireEvent.click(tab);
-      expect(tab.getAttribute("aria-selected")).toBe("true");
-      expect(container.querySelectorAll(".cp-campaign").length).toBe(badge);
+    expect(keys(container).length).toBeGreaterThan(0);
+    for (const key of keys(container)) {
+      const count = Number(key.querySelector("em").textContent);
+      fireEvent.click(key);
+      expect(key.getAttribute("aria-pressed")).toBe("true");
+      expect(container.querySelectorAll(".cp-campaign").length).toBe(count);
     }
   });
 
-  it("กดชิปกลุ่มซ้ำที่อันเดิม = กลับมาทั้งหมด (ปุ่มสลับ ไม่ใช่ทางเดียว)", () => {
+  it("กดกลุ่มเดิมซ้ำ = กลับมาทั้งหมด · กดแท่งในแถบก็กรองได้เหมือนกัน", () => {
     const { container } = show();
-    const tab = screen.getAllByRole("tab").find((t) => t.closest(".cp-views") && !t.textContent.startsWith("ทั้งหมด"));
-    fireEvent.click(tab);
-    expect(tab.getAttribute("aria-selected")).toBe("true");
-    fireEvent.click(tab);
+    const [key] = keys(container);
+    fireEvent.click(key);
+    fireEvent.click(key);
+    expect(key.getAttribute("aria-pressed")).toBe("false");
     expect(container.querySelectorAll(".cp-campaign").length).toBe(2);
+    const [bar] = container.querySelectorAll(".cp-split button");
+    fireEvent.click(bar);
+    expect(bar.getAttribute("aria-pressed")).toBe("true");
+    expect(container.querySelectorAll(".cp-campaign").length).toBe(Number(key.querySelector("em").textContent));
+  });
+
+  it("แถบค่าแอดรวมค่าแอดทุกแถว · แชท · ต้นทุนต่อแชทเฉลี่ย", () => {
+    const { container } = show();
+    const totals = container.querySelector(".cp-totals").textContent;
+    expect(totals).toContain("฿4,000.00");   // 1,000 + 1,000 + 2,000
+    expect(totals).toContain("8");
+    expect(totals).toContain("฿500.00");
+  });
+
+  it("เรียงตามสิ่งที่ต้องทำ (ค่าเริ่ม) = มีหัวกลุ่ม บอกจำนวนและค่าแอดของกลุ่ม", () => {
+    const { container } = show();
+    const heads = [...container.querySelectorAll(".cp-group-head")];
+    expect(heads.length).toBeGreaterThan(0);
+    for (const h of heads) expect(h.textContent).toMatch(/\d+ · ฿[\d,]+\.\d{2}/);
   });
 
   it("กดปุ่มขยายแล้วเปิดลิ้นชักรายละเอียด และปิดได้", () => {
@@ -149,20 +169,32 @@ describe("CampaignsTable — ตารางตามข้อมูลที่
   });
   it("มีแถวที่ตั้งงบ = คอลัมน์งบกลับมา", () => {
     const { container } = show();
-    expect(container.querySelector(".cp-list-labels").textContent).toContain("งบเดือน / จังหวะ");
+    expect(container.querySelector(".cp-list-labels").textContent).toContain("งบเดือน");
   });
-  it("CPL เทียบค่าเฉลี่ยแบรนด์ในแถว (ตัดไม่ปัด)", () => {
+  /* 9 ธ.ค. 69 อาร์ต: เอาเส้นเทียบเฉลี่ยออก → คอลัมน์ แชท · ต้นทุนต่อแชท · ROAS · %Ads (ชื่อบอกฐาน Meta ตาม glossary) */
+  const label = (container) => container.querySelector(".cp-list-labels").textContent;
+  it("หัวคอลัมน์ แชท · ต้นทุนต่อแชท · ROAS (Meta) · ไม่มี %Ads และเส้นเทียบเฉลี่ย (อาร์ตเอาออก 9 ธ.ค. 69)", () => {
     const { container } = show({ rows: bare() });
-    const cell = rowOf(container, "Always-on").querySelector('[data-label="CPL"]');
-    expect(cell.querySelector("b").textContent).toBe("฿250.00");
-    expect(cell.textContent).toContain("ถูกกว่าเฉลี่ย 50.00%");
-    expect(cell.querySelector("small").className).toContain("good");
+    for (const t of ["แชท", "ต้นทุนต่อแชท", "ROAS (Meta)"]) expect(label(container)).toContain(t);
+    expect(label(container)).not.toContain("%Ads");
+    expect(container.querySelector('[data-label="%Ads (Meta)"]')).toBeNull();
+    expect(label(container)).not.toContain("เฉลี่ยแบรนด์");
+    expect(container.querySelector(".cp-dev, .cp-pc")).toBeNull();
   });
-  it("ROAS ขึ้นใต้ชื่อเฉพาะแคมเปญที่ Meta เห็นยอดขาย (≥ 1x) · แคมเปญทักแชท ROAS 0.1x ไม่ขึ้น", () => {
-    const rows = bare().map((r) => (r.name.startsWith("Prospecting") ? { ...r, roas: 0.1 } : r));
+  it("ค่าในแถว: แชท · ต้นทุนต่อแชท · ROAS", () => {
+    const { container } = show({ rows: bare() });
+    const row = rowOf(container, "Always-on");
+    const val = (l) => row.querySelector(`[data-label="${l}"] b`).textContent;
+    expect(val("แชท")).toBe("8");   // Always-on มี 2 การ์ด × 4
+    expect(val("ต้นทุนต่อแชท")).toBe("฿250.00");
+    expect(val("ROAS (Meta)")).toBe("3.00×");
+  });
+  it("Meta ไม่เห็นยอดขาย = ROAS ขึ้น — ไม่ใช่ 0 · ROAS ไม่ซ้ำใต้ชื่อแล้ว", () => {
+    const rows = bare().map((r) => (r.name.startsWith("Always-on") ? r : { ...r, roas: null, pctAds: null }));
     const { container } = show({ rows });
-    expect(rowOf(container, "Always-on").textContent).toContain("Meta เห็นยอดขาย · ROAS 3.00×");
-    expect(rowOf(container, "Prospecting").textContent).not.toContain("ROAS");
+    const row = rowOf(container, "Prospecting");
+    expect(row.querySelector('[data-label="ROAS (Meta)"] b').textContent).toBe("—");
+    expect(rowOf(container, "Always-on").querySelector(".cp-campaign-name").textContent).not.toContain("ROAS");
   });
   it("สถานะจากท้ายชื่อ บอกว่าอ่านจากชื่อ", () => {
     const rows = bare().map((r, i) => (i === 0 ? { ...r, name: "JD1 | RE | PIC | CLS" } : r));
@@ -170,54 +202,44 @@ describe("CampaignsTable — ตารางตามข้อมูลที่
     expect(rowOf(container, "JD1 | RE").textContent).toContain("ปิดอยู่ (ตามชื่อ)");
   });
   /* ทดสอบแบบใช้งานจริง 27 ก.ย.: ช่องว่างอ่านเหมือนข้อมูลหาย → เขียน "ปกติ" สีจาง (เหตุผลอยู่ใน title) */
-  it("ติดตาม = 'ปกติ' สีจาง · ป้ายจากค่าเฉลี่ยบอกสิ่งที่ควรทำ ไม่พูดซ้ำตัวเลขในช่อง CPL", () => {
+  /* รื้อ UI 9 ธ.ค. 69: คอลัมน์ "ควรทำต่อ" ถอด — หัวกลุ่มบอกแล้ว เหตุผลอยู่ในแผง · ป้ายที่รวมใน "ปกติ" ยังขึ้นเป็นป้ายเล็กในแถว */
+  it("ต้นทุนดี/ติดตาม อยู่กลุ่มปกติ · ต้นทุนดีมีป้ายเล็กในแถว ติดตามไม่มี", () => {
     const rows = bare().map((r, i) => (i === 0
-      ? { ...r, decision: { tag: "good", label: "ต้นทุนดี", tone: "emerald", why: "CPL ถูกกว่าเฉลี่ย", next: "ดูยอดขายของแบรนด์ก่อนเติมงบ", basis: "average" } }
+      ? { ...r, decision: { tag: "good", label: "ต้นทุนดี", tone: "emerald", why: "CPL ถูกกว่าเฉลี่ย", next: "ดูยอดขาย", basis: "average" } }
       : { ...r, decision: { tag: "watch", label: "ติดตาม", tone: "zinc", why: "x", next: "y" } }));
     const { container } = show({ rows });
-    const [first, second] = [...container.querySelectorAll(".cp-decision")];
-    expect(first.textContent).toBe("ต้นทุนดีดูยอดขายของแบรนด์ก่อนเติมงบ");
-    expect(second.textContent).toBe("ปกติ");
-    expect(second.querySelector(".cp-decision-quiet").getAttribute("title")).toBe("x");
+    const heads = [...container.querySelectorAll(".cp-group-head")];
+    expect(heads).toHaveLength(1);
+    expect(heads[0].textContent).toContain("ปกติ");
+    expect(container.querySelector(".cp-decision")).toBeNull();
+    expect(rowOf(container, "Always-on").querySelector(".cp-tag").textContent).toBe("ต้นทุนดี");
+    expect(rowOf(container, "Prospecting").querySelector(".cp-tag")).toBeNull();
   });
-  it("ชิปกลุ่มที่เป็น 0 ไม่ขึ้น (ยกเว้น ทั้งหมด) และไม่มีการ์ด 'วันนี้ต้องดู' ซ้ำด้านบน", () => {
+  it("กลุ่มที่เป็น 0 ไม่ขึ้นในแถบค่าแอด และไม่มีการ์ด 'วันนี้ต้องดู' ซ้ำด้านบน", () => {
     const { container } = show({ rows: bare() });
-    const tabs = [...container.querySelectorAll(".cp-views [role=tab]")];
-    expect(tabs[0].textContent).toContain("ทั้งหมด");
-    for (const tab of tabs.slice(1)) expect(Number(tab.querySelector("b").textContent)).toBeGreaterThan(0);
+    const keys = [...container.querySelectorAll(".cp-money .cp-key")];
+    for (const key of keys) expect(Number(key.querySelector("em").textContent)).toBeGreaterThan(0);
     expect(container.querySelector(".cp-focus")).toBeNull();
   });
 });
 
 /* 26 ก.ย. (สเปก campaign-page-audience): สลับมุม แคมเปญ | กลุ่มเป้าหมาย · CTR ลิงก์ · ความถี่ แสดงตลอด · สถานะโหลด */
-describe("CampaignsTable — มุมกลุ่มเป้าหมาย", () => {
-  const withSet = cards.map((c, i) => ({ ...c, ad_group: i < 2 ? "หว่าน | 30-55" : "RETARGET" }));
-  const audiences = audienceRows(withSet, RANGE, { brands: BRANDS });
+/* อาร์ต 9 ธ.ค. 69 "ลบกลุ่มเป้าหมายออก" — หน้าแคมเปญมีมุมเดียว ไม่มีปุ่มสลับ */
+describe("CampaignsTable — มุมเดียว (แคมเปญ)", () => {
   const labels = (container) => container.querySelector(".cp-list-labels").textContent;
-
-  it("ปุ่มสลับ [แคมเปญ | กลุ่มเป้าหมาย] แทนปุ่มงานวันนี้/ตัวเลขละเอียด · คอลัมน์ CTR ลิงก์ · ความถี่ แสดงตลอด", () => {
-    const { container } = show({ audiences });
-    expect(screen.queryByRole("button", { name: "ตัวเลขละเอียด" })).toBeNull();
-    const camp = screen.getByRole("button", { name: "แคมเปญ" });
-    expect(camp.getAttribute("aria-pressed")).toBe("true");
-    expect(labels(container)).toContain("CTR ลิงก์ · ความถี่");
+  it("ไม่มีปุ่มสลับ แคมเปญ | กลุ่มเป้าหมาย · คอลัมน์ CTR ลิงก์ · ความถี่ ยังอยู่", () => {
+    const { container } = show();
+    expect(container.querySelector(".cp-column-view")).toBeNull();
+    expect(screen.queryByRole("button", { name: "กลุ่มเป้าหมาย" })).toBeNull();
+    expect(container.textContent).not.toContain("กลุ่มเป้าหมาย");
+    expect(labels(container)).toContain("CTR ลิงก์");
+    expect(labels(container)).toContain("ความถี่");
   });
-  it("มุมกลุ่มเป้าหมาย: หนึ่งแถวต่อกลุ่ม · บอกจำนวนแคมเปญ · กางดูแคมเปญข้างใน · กดชื่อแคมเปญ = เปิดแผงแคมเปญนั้น", () => {
-    const { container } = show({ audiences });
-    fireEvent.click(screen.getByRole("button", { name: "กลุ่มเป้าหมาย" }));
-    expect(screen.getByRole("button", { name: "กลุ่มเป้าหมาย" }).getAttribute("aria-pressed")).toBe("true");
-    expect(labels(container)).toContain("กลุ่มเป้าหมาย");
-    const row = screen.getByRole("heading", { name: "หว่าน | 30-55" }).closest(".cp-campaign");
-    expect(row.textContent).toContain("1 แคมเปญ");
-    fireEvent.click(within(row).getByRole("button", { name: /ดูแคมเปญใน หว่าน/ }));
-    fireEvent.click(within(row).getByRole("button", { name: "Always-on — คนเคยทัก" }));
-    expect(screen.getByRole("dialog", { name: /รายละเอียด Always-on/ })).toBeTruthy();
-  });
-  it("กำลังโหลด = บอกว่ากำลังโหลด ไม่ขึ้นข้อความไม่มีข้อมูล ไม่ขึ้นชิป", () => {
+  it("กำลังโหลด = บอกว่ากำลังโหลด ไม่ขึ้นข้อความไม่มีข้อมูล ไม่ขึ้นแถบค่าแอด", () => {
     const { container } = show({ rows: [], loading: true, scopeEmpty: true });
     expect(screen.getByRole("status").textContent).toContain("กำลังโหลดแคมเปญ");
     expect(container.textContent).not.toContain("ไม่มีข้อมูลแคมเปญ");
-    expect(container.querySelector(".cp-views")).toBeNull();
+    expect(container.querySelector(".cp-money")).toBeNull();
   });
 });
 
@@ -289,18 +311,20 @@ it("ปิดแผงที่เปิดจากลิงก์ = ล้า�
   expect(screen.getByRole("dialog", { name: /Always-on/ })).toBeTruthy();
 });
 
-/* ทดสอบแบบผู้ใช้จริง: เดิมใช้สามแบบ "แพงกว่า 1.92 เท่า" · "สูงกว่า 21.37%" · "ถูกกว่า 45.12%" — หน่วยสลับกลางคอลัมน์ */
-import { cplCompare } from "../src/modules/marketing/campaigns/CampaignsTable.jsx";
-it("เทียบเฉลี่ยแบรนด์ใช้ % ทิศเดียวกันทุกระดับ: แพงกว่า / ถูกกว่า", () => {
-  expect(cplCompare(1.92).text).toBe("แพงกว่าเฉลี่ย 92.00%");
-  expect(cplCompare(1.2137).text).toBe("แพงกว่าเฉลี่ย 21.37%");
-  expect(cplCompare(0.5488).text).toBe("ถูกกว่าเฉลี่ย 45.12%");
-  expect(cplCompare(0.9).text).toBe("ถูกกว่าเฉลี่ย 10.00%");
+/* รื้อ UI 9 ธ.ค. 69 (อาร์ต: "ไม่เอาคำเยอะๆ"): สัดส่วนค่าแอดย้ายไปอยู่ในแผง ไม่ขึ้นซ้ำทุกแถว */
+it("แถวไม่มีข้อความสัดส่วนค่าแอดซ้ำ · ส่วนต่างเทียบช่วงก่อนเป็นตัวเลขสั้น", () => {
+  const { container } = show();
+  expect(container.querySelector(".cp-list").textContent).not.toContain("ของค่าแอดทั้งหมด");
 });
 
-/* ทดสอบแบบผู้ใช้จริง: "6.69% ของรายการ" — กรองเหลือ 17 แถวก็ยังเป็นสัดส่วนของค่าแอดทั้งหมด คำว่า "รายการ" ชวนเข้าใจผิด */
-it("สัดส่วนค่าแอดบอกว่าเทียบกับค่าแอดทั้งหมด", () => {
-  const { container } = show();
-  expect(container.textContent).toContain("ของค่าแอดทั้งหมด");
-  expect(container.textContent).not.toContain("ของรายการ");
+/* รื้อ UI 9 ธ.ค. 69: ล็อก scroll แบบ body fixed ทำให้ sidebar (sticky) เลื่อนขึ้นตามระยะที่เลื่อนไว้ หลังพื้นหลังมืด
+   จอเมาส์ล็อก html อย่างเดียว · ท่า body hidden+fixed เก็บไว้เฉพาะจอสัมผัส (iOS เลื่อนทะลุถ้าไม่ fix) */
+it("เปิดแผงบนจอเมาส์ = ล็อกด้วย overflow ไม่ตั้ง body fixed · ปิดแล้วคืนค่า", () => {
+  show();
+  fireEvent.click(screen.getByRole("button", { name: /ดูรายละเอียด Always-on/ }));
+  expect(document.documentElement.style.overflow).toBe("hidden");
+  expect(document.body.style.position).toBe("");
+  expect(document.body.style.overflow).toBe("");   // body hidden = body กลายเป็นกล่อง scroll เอง sidebar sticky ยึดกับมันแล้วหลุดขึ้นบน
+  fireEvent.click(screen.getByRole("button", { name: "ปิดรายละเอียด" }));
+  expect(document.documentElement.style.overflow).toBe("");
 });

@@ -1,46 +1,29 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext } from "react";
 
-/* Theme (dark/light) — platform-wide. Default dark; persisted in localStorage.
-   Light theme = warm cream main + navy sidebar + TEAMDEE-orange accent — the
-   entire remap lives in index.css (`.light` re-declares Tailwind color vars),
-   so components almost never need this hook. Use it only where colors are
-   drawn from JS (Chart.js) — re-render the chart when `theme` changes and read
-   neutrals via a CSS-var/`isLightTheme()` check at build time. */
+/* ธีม — แอป "จังหวะ" มีธีมมืดอย่างเดียว (อาร์ตเคาะ 9 ธ.ค. 69 ตอนแยกออกจาก platform)
+   token ใหม่ใน theme.css ไม่มีคู่สว่าง → ถ้ายังเปิด .light ไว้จะได้สีครีมปนน้ำเงิน
+   คงชื่อ hook/ฟังก์ชันไว้ให้โค้ดกราฟเดิม (isLightTheme) เรียกได้ แต่ตอบ "มืด" เสมอ
+   และล้างค่าที่เคยจำไว้ในเครื่อง (ssb.theme) ทิ้ง */
 
 const ThemeContext = createContext({ theme: "dark", toggle: () => {} });
 const KEY = "ssb.theme";
+const VALUE = { theme: "dark", toggle: () => {} };
 
-// Applied SYNCHRONOUSLY (not in an effect): chart code reads the html class at
-// render/effect time, and passive effects run child-first — an effect here would
-// leave every Chart.js rebuild one theme behind. Idempotent, so safe to re-run.
-const applyClass = (t) => document.documentElement.classList.toggle("light", t === "light");
+function forceDark() {
+  document.documentElement.classList.remove("light");
+  try { localStorage.removeItem(KEY); } catch { /* private mode */ }
+}
 
 export function ThemeProvider({ children }) {
-  const [theme, setTheme] = useState(() => {
-    let t = "dark";
-    try { t = localStorage.getItem(KEY) === "light" ? "light" : "dark"; } catch { /* private mode */ }
-    applyClass(t); // index.html bootstrap already did this pre-paint; confirm here
-    return t;
-  });
-
-  useEffect(() => {
-    try { localStorage.setItem(KEY, theme); } catch { /* private mode */ }
-  }, [theme]);
-
-  const toggle = () => setTheme((t) => {
-    const next = t === "dark" ? "light" : "dark";
-    applyClass(next); // before any consumer re-renders/effects
-    return next;
-  });
-
-  return <ThemeContext.Provider value={{ theme, toggle }}>{children}</ThemeContext.Provider>;
+  forceDark();   // ก่อนลูกตัวไหน render (กราฟอ่าน class ตอน render) — ทำซ้ำได้ไม่มีผลข้างเคียง
+  return <ThemeContext.Provider value={VALUE}>{children}</ThemeContext.Provider>;
 }
 
 export function useTheme() {
   return useContext(ThemeContext);
 }
 
-/** For imperative drawing (Chart.js) — true when the light theme is active. */
+/** For imperative drawing (Chart.js) — always false: the app is dark only. */
 export function isLightTheme() {
-  return document.documentElement.classList.contains("light");
+  return false;
 }

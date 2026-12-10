@@ -9,12 +9,6 @@ import { isoDay } from "../adsScope.js";
 
 const when = (iso) => iso ? new Intl.DateTimeFormat("th-TH", { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso)) : "ยังไม่เคยสำเร็จ";
 
-/** โหมดเดโมเท่านั้น: บอกว่าตัวเลขทั้งหน้าเป็นของสมมติ (ข้อมูลจริงไม่ต้องมีป้าย — แถบด้านล่างบอกแล้ว) */
-export function AdsSourceControl({ ads }) {
-  if (ads.source !== "mock") return null;
-  return <span className="aw-demo" title="โหมดเดโม — ตัวเลขทั้งหมดเป็นข้อมูลตัวอย่าง"><i /> ข้อมูลตัวอย่าง</span>;
-}
-
 /** todayOnly: หน้ากำลังดูช่วง "วันนี้" วันเดียว — ธงบอกว่าของวันนี้จะครบพรุ่งนี้ มีความหมายเฉพาะกรณีนี้
     (ตรวจรอบ 27 ก.ย. ดึก: เดิมเขียน "วันนี้ยังไม่สิ้นสุด ยอดยังเปลี่ยนได้" แต่ข้อมูลดึงวันละครั้ง ตัวเลขไม่เปลี่ยนจนถึงเช้าพรุ่งนี้) */
 export function AdsSourceNotice({ ads, todayOnly = false }) {

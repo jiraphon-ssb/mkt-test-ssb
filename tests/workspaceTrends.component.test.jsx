@@ -33,8 +33,7 @@ describe("WorkspaceTrends — ข้อมูลจริง", () => {
     render(<WorkspaceTrends v={v} sales={sales} />);
     fireEvent.click(screen.getByRole("button", { name: "ยอดขาย" }));
     expect(total()).toBe("฿30,000.00");
-    // ที่มาของกราฟอยู่ใน "อ่านกราฟนี้อย่างไร" ที่พับไว้ ไม่ขึ้นใต้หัวกราฟทุกครั้ง (สเปก 2026-09-26)
-    expect(screen.getByText("จากระบบขาย · รวมเฉพาะแบรนด์ที่มีแหล่งยอดขาย").closest("details")).toBeTruthy();
+    expect(document.querySelector("details")).toBeNull();   // อาร์ต 9 ธ.ค. 69 ลบส่วนพับใต้กราฟทิ้ง
   });
 
   it("ROAS หารด้วยค่าแอดของแบรนด์ที่มียอดเท่านั้น (30,000 ÷ 1,000) · CPL = ค่าแอด ÷ Lead ระบบขาย", () => {
@@ -56,7 +55,6 @@ describe("WorkspaceTrends — ข้อมูลจริง", () => {
     expect(screen.getByRole("checkbox").disabled).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "ค่าแอด" }));
     expect(screen.getByRole("checkbox").disabled).toBe(false);
-    expect(screen.getByText("จาก Meta")).toBeTruthy();
   });
 
   it("ข้อมูลจำลอง (ไม่ส่ง sales) = ของ Meta ตามเดิม ไม่มีป้ายที่มา", () => {
@@ -67,7 +65,7 @@ describe("WorkspaceTrends — ข้อมูลจริง", () => {
   });
 });
 
-describe("WorkspaceTrends — Lead · ได้ออเดอร์ · ยืนยันออเดอร์ จากระบบขาย", () => {
+describe("WorkspaceTrends — Lead · มัดจำ · ยืนยันออเดอร์ จากระบบขาย", () => {
   it("Lead และยืนยันออเดอร์เป็นจำนวนนับ · เส้นรายวันตรงกับระบบขาย", () => {
     render(<WorkspaceTrends v={v} sales={sales} />);
     fireEvent.click(screen.getByRole("button", { name: "Lead" }));
@@ -75,20 +73,25 @@ describe("WorkspaceTrends — Lead · ได้ออเดอร์ · ยื�
     expect(series("ช่วงนี้")).toEqual([4, 1]);
     fireEvent.click(screen.getByRole("button", { name: "ยืนยันออเดอร์" }));
     expect(total()).toBe("3");
-    expect(screen.getByText("จากระบบขาย · ยืนยันออเดอร์ = รับรู้ยอด · รวมเฉพาะแบรนด์ที่มีแหล่งยอดขาย")).toBeTruthy();
   });
 
-  it("ได้ออเดอร์: วันก่อนระบบขายมีข้อมูลสเตจ = ช่องว่าง ไม่ใช่ 0 · บอกวันที่เริ่มมีข้อมูล", () => {
+  it("มัดจำ: วันก่อนระบบขายมีข้อมูลสเตจ = ช่องว่าง ไม่ใช่ 0 · บอกวันที่เริ่มมีข้อมูล", () => {
     render(<WorkspaceTrends v={v} sales={sales} />);
-    fireEvent.click(screen.getByRole("button", { name: "ได้ออเดอร์" }));
+    fireEvent.click(screen.getByRole("button", { name: "มัดจำ" }));
     expect(series("ช่วงนี้")).toEqual([null, 3]);
     expect(total()).toBe("3");
-    expect(screen.getByText(/มีข้อมูลตั้งแต่ 2 ก\.ย\./)).toBeTruthy();
   });
 
-  it("CAC · %Ads อยู่ในเมนูตัวชี้วัดอื่น คิดจากค่าแอด Meta ÷ ระบบขาย", () => {
+  /* อาร์ต 9 ธ.ค. 69 "พวกนี้ให้แสดงหมดเลยทีเดียว ไม่ต้องลงล่างละ" — ทุกตัวชี้วัดเป็นแท็บ ไม่มีเมนูพับ "ตัวชี้วัดอื่น" */
+  it("ตัวชี้วัดทุกตัวเป็นแท็บแถวเดียวกัน (รวม CAC · %Ads · CTR · CPC · CPM · การแสดงผล · ความถี่) ไม่มีเมนูตัวชี้วัดอื่น", () => {
     render(<WorkspaceTrends v={v} sales={sales} />);
-    expect(screen.queryByRole("button", { name: "CAC" })).toBeNull();
+    const tabs = [...document.querySelectorAll(".aw-tabs > button")].map((b) => b.textContent);
+    for (const name of ["ค่าแอด", "ค่าแอดต่อ Lead", "CAC", "%Ads", "CPC", "CPM", "การแสดงผล", "ความถี่"]) expect(tabs).toContain(name);
+    expect(tabs.some((t) => t.startsWith("CTR"))).toBe(true);
+    expect(screen.queryByRole("button", { name: "ตัวชี้วัดอื่น" })).toBeNull();
+    expect(document.querySelector(".aw-tabs .dd")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "CAC" }));
+    expect(screen.getByRole("button", { name: "CAC" }).getAttribute("aria-pressed")).toBe("true");
   });
 });
 
@@ -110,31 +113,47 @@ describe("WorkspaceTrends — รูปแบบกราฟ เส้น / แ�
     expect(chart.last.type).toBe("line");
     expect(series("ช่วงนี้")).toEqual([20000, 30000]);
     expect(total()).toBe("฿30,000.00");
-    expect(screen.getByText(/แต่ละจุด = ยอดรวมตั้งแต่ต้นช่วงถึงวันนั้น/)).toBeTruthy();
   });
 
-  /* หัวกราฟรื้อ 21 ก.ย. ค่ำ (อาร์ตขอ): มีเป้า = ตัวเลขใหญ่เป็น ค่าจริง / เป้า + หน้าปัด mini + ประโยคจังหวะ
-     ช่วงเทส 1–2 ก.ย. (ก.ย. มี 30 วัน) เป้า 60,000 → ควรถึงวันนี้ 60,000×2/30 = ฿4,000 · ทำได้ 30,000/4,000 = 750% */
-  it("โหมดเดือน+มีเป้า: ค่าจริง/เป้าในตัวเลขใหญ่ · หน้าปัด mini ไม่มีเลขซ้ำ · ประโยคจังหวะครบประธาน", () => {
-    render(<WorkspaceTrends v={{ ...v, monthView: true, summary: { revTarget: 60000 } }} sales={sales} />);
-    mode("สะสม");
+  /* อาร์ต 9 ธ.ค. 69 "บางอันมีไม่เหมือนกัน ถ้าไม่เอาคือไม่เอาเลย": หัวกราฟต้องหน้าตาเดียวกันทุกแบบ (เส้น · แท่ง · สะสม)
+     เดิมเฉพาะสะสมมี "/ เป้า" + หน้าปัด mini + ประโยคจังหวะ — ซ้ำกับการ์ดยอด/งบด้านบนอยู่แล้ว → เอาออกทุกแบบ
+     เป้ายังเห็นได้จากเส้นเป้าตามจังหวะในกราฟสะสม (มีชื่อใน legend) */
+  it("หัวกราฟเหมือนกันทุกแบบ: ตัวเลข + เทียบช่วงก่อน · ไม่มีเป้า/หน้าปัด/ประโยคจังหวะ แม้มีเป้า", () => {
+    render(<WorkspaceTrends v={{ ...v, monthView: true, summary: { revTarget: 60000, budget: 6000 } }} sales={sales} />);
     fireEvent.click(screen.getByRole("button", { name: "ยอดขาย" }));
-    expect(total()).toBe("฿30,000.00 / ฿60,000.00");
-    const box = document.querySelector(".aw-trend-total");
-    expect(box.querySelector(".pg.pg--mini")).toBeTruthy();
-    expect(box.querySelectorAll(".pg .pg-value")).toHaveLength(0);
-    expect(box.textContent).toContain("ควรถึงวันนี้ ฿4,000.00");
-    expect(box.textContent).toContain("ทำได้ 750.00% เหนือแผน");
+    const shapes = [];
+    for (const name of ["เส้น", "แท่ง", "สะสม"]) {
+      mode(name);
+      const box = document.querySelector(".aw-trend-total");
+      expect(total()).toBe("฿30,000.00");
+      expect(box.querySelector(".pg")).toBeNull();
+      expect(box.textContent).not.toMatch(/ควรถึง|ควรใช้ถึง|ทำได้|เป้าเดือน|งบเดือน/);
+      shapes.push([...box.querySelectorAll("*")].map((e) => e.tagName + "." + e.className).join("|"));
+    }
+    expect(new Set(shapes).size).toBe(1);
   });
 
-  /* จังหวะคิดถึงวันสุดท้ายที่ข้อมูลครบ (asOf = 1 ก.ย.) → ควรถึง 60,000×1/30 = ฿2,000 · ป้ายบอกวันที่ ไม่ใช่ "วันนี้" */
-  it("มี asOf: เส้นจังหวะอ่านค่าที่วัน asOf และป้ายบอกวันที่", () => {
-    render(<WorkspaceTrends v={{ ...v, monthView: true, asOf: "2026-09-01", summary: { revTarget: 60000 } }} sales={sales} asOfText="1 ก.ย." />);
-    mode("สะสม");
+  /* legend ของแท่งเคยไม่มีสี (สีแท่งเป็นฟังก์ชัน Chart.js เลยวาดกล่องว่าง) — ทุกแบบต้องมีสัญลักษณ์สีตามชุดจริง */
+  it("legend ทุกแบบมีสีของชุดนั้น · แท่ง = กล่องสี · เส้น = เส้น (ประตามรูปจริง)", () => {
+    render(<WorkspaceTrends v={{ ...v, monthView: true, summary: { revTarget: 300000 } }} sales={sales} />);
     fireEvent.click(screen.getByRole("button", { name: "ยอดขาย" }));
-    const box = document.querySelector(".aw-trend-total");
-    expect(box.textContent).toContain("ควรถึง 1 ก.ย. ฿2,000.00");
-    expect(box.textContent).not.toContain("วันนี้");
+    const items = () => chart.last.options.plugins.legend.labels.generateLabels({ data: chart.last.data });
+    /* ตัวหนังสือ legend ต้องเป็นหมึกอ่อนของธีม — legend สร้างเองไม่ใส่ fontColor แล้ว Chart.js วาดเป็นสีดำบนพื้นมืด (อาร์ต 9 ธ.ค. 69) */
+    for (const name of ["แท่ง", "เส้น", "สะสม"]) { mode(name); for (const it of items()) expect(it.fontColor).toBeTruthy(); }
+    mode("แท่ง");
+    for (const it of items()) { expect(it.fillStyle).toMatch(/^#/); expect(it.pointStyle).toBe("rectRounded"); }
+    mode("เส้น");
+    const line = items();
+    expect(line.every((x) => x.pointStyle === "line" && /^#/.test(x.strokeStyle))).toBe(true);
+    expect(line.find((x) => x.text === "ช่วงเทียบ").lineDash.length).toBeGreaterThan(0);
+    mode("สะสม");
+    expect(items().map((x) => x.text)).toContain("เป้าตามจังหวะ");
+  });
+
+  it("สะสมไม่มีพื้นใต้เส้น (เส้นกับแท่งไม่มี สะสมก็ไม่มี)", () => {
+    render(<WorkspaceTrends v={v} sales={sales} />);
+    mode("สะสม");
+    expect(chart.last.data.datasets.every((d) => !d.fill)).toBe(true);
   });
 
   it("สะสม ROAS: คิดใหม่จากยอดรวมถึงวันนั้น (30,000 ÷ 1,000) ไม่ใช่เอา ROAS รายวันมาบวก", () => {
@@ -147,8 +166,7 @@ describe("WorkspaceTrends — รูปแบบกราฟ เส้น / แ�
   it("ความถี่สะสมไม่ได้: ปุ่มสะสมกดไม่ได้และกราฟกลับเป็นรายวัน", () => {
     render(<WorkspaceTrends v={v} sales={sales} />);
     mode("สะสม");
-    fireEvent.click(screen.getByRole("button", { name: "ตัวชี้วัดอื่น" }));
-    fireEvent.click(screen.getByRole("option", { name: "ความถี่" }));
+    fireEvent.click(screen.getByRole("button", { name: "ความถี่" }));
     expect(screen.getByRole("button", { name: "สะสม" }).disabled).toBe(true);
     expect(chart.last.type).toBe("line");
     expect(screen.getByText(/ความถี่ สะสมไม่ได้/)).toBeTruthy();
@@ -192,24 +210,13 @@ describe("WorkspaceTrends — ขั้น funnel ใช้ชุดแบรน
   });
 });
 
-/* ตรวจรอบ 28 ก.ย.: แท็บค่าแอดขึ้น "ควรถึง … · ทำได้ 121.15% เกินงบ" — "ทำได้" กับการใช้เงินเกิน อ่านเหมือนผลงานดี */
-it("แท็บค่าแอด (มีงบ): ประโยคจังหวะใช้คำของเงิน — ควรใช้ถึง · ใช้ไป · ไม่มีคำว่า ทำได้", () => {
-  render(<WorkspaceTrends v={{ ...v, monthView: true, summary: { budget: 6000 } }} sales={sales} />);
-  fireEvent.click(screen.getByRole("button", { name: "สะสม" }));
-  fireEvent.click(screen.getByRole("button", { name: "ค่าแอด" }));
-  const box = document.querySelector(".aw-trend-total");
-  expect(box.textContent).toContain("ควรใช้ถึงวันนี้");
-  expect(box.textContent).toContain("ใช้ไป");
-  expect(box.textContent).not.toContain("ทำได้");
-});
-
-/* ตรวจรอบ 28 ก.ย. เช้า: หน้า JUNTAKARN แท็บ Lead ขึ้น "0" และได้ออเดอร์ขึ้นข้อความซ้อนสองข้อ ("ยังไม่มีข้อมูลในช่วงนี้" + "ยังไม่ตั้งเป้า")
-   ระบบ TMK ไม่เก็บขั้น Lead/ได้ออเดอร์เลย → "—" + บอกว่าระบบนี้ไม่เก็บขั้นนี้ ไม่มีข้อความเป้า (กติกาเดียวกับกล่อง funnel) */
-it("แบรนด์ที่ระบบต้นทางไม่เก็บขั้นนั้น (JUNTAKARN: Lead · ได้ออเดอร์) = — + เหตุผลเดียว ไม่ใช่ 0", () => {
+/* ตรวจรอบ 28 ก.ย. เช้า: หน้า JUNTAKARN แท็บ Lead ขึ้น "0" และมัดจำขึ้นข้อความซ้อนสองข้อ ("ยังไม่มีข้อมูลในช่วงนี้" + "ยังไม่ตั้งเป้า")
+   ระบบ TMK ไม่เก็บขั้น Lead/มัดจำเลย → "—" + บอกว่าระบบนี้ไม่เก็บขั้นนี้ ไม่มีข้อความเป้า (กติกาเดียวกับกล่อง funnel) */
+it("แบรนด์ที่ระบบต้นทางไม่เก็บขั้นนั้น (JUNTAKARN: Lead · มัดจำ) = — + เหตุผลเดียว ไม่ใช่ 0", () => {
   const jt = [{ brand_id: "b_jt", fact_date: "2026-09-01", source: "tmk", gross_revenue: 9000, revenue_new: 9000, inquiries: 30, inquiry_filled: true, qualified_leads: 0, deposits: 0, orders: 5, orders_new: 5 }];
   render(<WorkspaceTrends v={{ ...v, monthView: true, summary: {}, goals: { byBrand: { b_jt: {} } } }} brandId="b_jt" sales={jt} />);
   mode("สะสม");
-  for (const tab of ["Lead", "ได้ออเดอร์", "ค่าแอดต่อ Lead"]) {
+  for (const tab of ["Lead", "มัดจำ", "ค่าแอดต่อ Lead"]) {
     fireEvent.click(screen.getByRole("button", { name: tab }));
     expect(total()).toBe("—");
     const notes = [...document.querySelectorAll(".aw-key")].map((el) => el.textContent);
@@ -230,4 +237,40 @@ it("spendFrom (ค่าแอดเริ่มกลางช่วง) = แ�
   }
   fireEvent.click(screen.getByRole("button", { name: "ยอดขาย" }));
   expect(total()).toBe("฿30,000.00");
+});
+
+/* รื้อ UI 9 ธ.ค. 69: สีตามกติกาจังหวะ — น้ำเงิน = แผน/เป้า · เขียว/เหลือง/แดง = สถานะ → ห้ามใช้เป็นสีแบรนด์
+   และสีต้องติดตัวแบรนด์ ไม่ใช่ลำดับ (เรียงแบรนด์ใหม่แล้ว TEAMDEE ต้องสีเดิม) */
+describe("WorkspaceTrends — สีเส้น", () => {
+  const RESERVED = ["#5B93F5", "#1FB59A", "#5FD9BE", "#E8B65A", "#C98D1F", "#E8596B", "#FF8E9A", "#298362", "#477bc0"].map((c) => c.toLowerCase());
+  const colorOf = (label) => chart.last.data.datasets.find((d) => d.label === label).borderColor.toLowerCase();
+  it("แยกแบรนด์: สีติดตัวแบรนด์ (สลับลำดับแล้วไม่เปลี่ยน) และไม่ใช้สีที่จองไว้ให้แผน/สถานะ", () => {
+    render(<WorkspaceTrends v={v} sales={sales} />);
+    fireEvent.click(screen.getByRole("checkbox"));
+    const td = colorOf("TEAMDEE"), jt = colorOf("JUNTAKARN");
+    expect(td).not.toBe(jt);
+    for (const c of [td, jt]) expect(RESERVED).not.toContain(c);
+    cleanup();
+    render(<WorkspaceTrends v={{ ...v, brands: [...v.brands].reverse() }} sales={sales} />);
+    fireEvent.click(screen.getByRole("checkbox"));
+    expect(colorOf("TEAMDEE")).toBe(td);
+  });
+  it("ไม่แยก: ค่าจริงสีหมึกอ่อน · ช่วงเทียบเทา", () => {
+    render(<WorkspaceTrends v={v} sales={sales} />);
+    expect(colorOf("ช่วงนี้")).toBe("#dce1ea");
+    expect(colorOf("ช่วงเทียบ")).toBe("#6f788b");
+  });
+});
+
+/* อาร์ต 9 ธ.ค. 69 "เลื่อนแถวเดียว": มือถือแท็บตัวชี้วัดเป็นแถวเดียวปัดได้ — เลือกแท็บแล้วต้องเลื่อนแท็บนั้นมาให้เห็น ไม่ค้างอยู่นอกขอบ */
+it("เลือกแท็บแล้วเลื่อนแท็บนั้นเข้ามาในแถว (แนวนอนเท่านั้น ไม่เลื่อนหน้า)", () => {
+  const calls = [];
+  const orig = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = function (opts) { calls.push([this.textContent, opts]); };
+  try {
+    render(<WorkspaceTrends v={v} sales={sales} />);
+    calls.length = 0;
+    fireEvent.click(screen.getByRole("button", { name: "ความถี่" }));
+    expect(calls.at(-1)).toEqual(["ความถี่", { block: "nearest", inline: "nearest" }]);
+  } finally { Element.prototype.scrollIntoView = orig; }
 });

@@ -158,7 +158,8 @@ describe("อัตราส่วนภาพรวมนับทุกแบ�
 
   it("ROAS · %Ads · CAC ภาพรวม = ทุกแบรนด์ (รวม JUNTAKARN)", () => {
     expect(item("roas")).toBeCloseTo(1200000 / 150000, 4);        // ไม่ใช่ 1,000,000 ÷ 100,000
-    expect(item("pctAds")).toBeCloseTo(150000 / 500000, 4);
+    // %Ads: TEAMDEE หารยอดลูกค้าใหม่ 400,000 · JUNTAKARN หารยอดรวม 200,000 (เป้า TMK ไม่มีเป้าลูกค้าใหม่ — อาร์ต 10 ธ.ค. 69)
+    expect(item("pctAds")).toBeCloseTo(150000 / 600000, 4);
     expect(item("cac")).toBeCloseTo(150000 / 100, 4);             // ออเดอร์ลูกค้าใหม่ 60 + 40
   });
   it("ขั้น funnel ยังนับเฉพาะแบรนด์ที่เก็บครบ · CPL ใช้ฐานเดียวกับ Lead", () => {

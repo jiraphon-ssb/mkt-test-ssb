@@ -1,7 +1,7 @@
 import { Component } from "react";
 
 /* กันจอขาวทั้งแอป — โมดูลไหน crash หรือโหลด chunk ไม่ได้ ให้พังแค่พื้นที่เนื้อหา
-   (shell/sidebar อยู่ต่อ) พร้อมข้อความ + ปุ่มโหลดใหม่. AppShell ใส่ key=pathname
+   (ปุ่มเมนูลอยอยู่ต่อ) พร้อมข้อความ + ปุ่มโหลดใหม่. AppShell ใส่ key=pathname
    ให้ boundary รีเซ็ตเองเมื่อเปลี่ยนหน้า — หน้าอื่นที่ไม่พังยังใช้ได้ปกติ. */
 
 export default class ErrorBoundary extends Component {
@@ -30,7 +30,7 @@ export default class ErrorBoundary extends Component {
         </p>
         <button
           onClick={() => window.location.reload()}
-          className="rounded-md bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500"
+          className="rounded-md bg-plan-600 px-4 py-2 text-sm font-medium text-white hover:bg-plan-700"
         >
           โหลดใหม่
         </button>

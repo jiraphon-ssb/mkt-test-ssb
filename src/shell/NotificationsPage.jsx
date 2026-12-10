@@ -7,7 +7,7 @@ import { NotifRow } from "./notifMeta.jsx";
 
 /* หน้ารวมแจ้งเตือน (/notifications) — ลิสต์เต็ม จัดกลุ่มตามวัน + filter
    ทั้งหมด/ยังไม่อ่าน + อ่านทั้งหมด + โหลดเพิ่มทีละหน้า. shell-level page
-   (ไม่อยู่ใน sidebar — เข้าจากกระดิ่ง). */
+   (ไม่อยู่ในเมนู — เข้าจากกระดิ่ง). */
 
 const PAGE = 40;
 
@@ -74,7 +74,7 @@ export default function NotificationsPage() {
     <div className="mx-auto max-w-2xl">
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <h1 className="flex items-center gap-2 text-lg font-medium text-zinc-100">
-          <BellRing size={18} className="text-emerald-400" /> แจ้งเตือน
+          <BellRing size={18} className="text-plan-300" /> แจ้งเตือน
         </h1>
         <div className="ml-auto flex items-center gap-2">
           <div className="inline-flex rounded-xl border border-zinc-800 bg-zinc-900 p-1">

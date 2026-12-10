@@ -1,13 +1,12 @@
-/* สถานะ Sync (รื้อใหม่ 17 ก.ย.) — ตอบคำถามเดียว: ข้อมูลแต่ละแหล่งมาครบ สด เชื่อถือได้ไหม และต้องแก้อะไร
+/* สถานะ Sync (รื้อใหม่ 17 ก.ย. · รื้อหน้าตาอีกรอบ 9 ธ.ค. 69: คำตัดสินเป็นประโยคใหญ่บนพื้นหน้า ไม่มีกล่องซ้อน ดู syncStatus.css) — ตอบคำถามเดียว: ข้อมูลแต่ละแหล่งมาครบ สด เชื่อถือได้ไหม และต้องแก้อะไร
    โครง: สรุปบนสุด → เรื่องที่ควรดู → ตารางแหล่งข้อมูล (แหล่งละแถว) → แท็บรายละเอียด (บัญชี Meta · ยอดขาย · สิทธิ์และคีย์ · ประวัติ)
    โหลดแยกทีละส่วน — ส่วนไหนยังไม่มาขึ้น "กำลังตรวจ…" ห้ามสรุปว่า "ยังไม่มี" จากค่าเก่า (บั๊กหน้าเดิมบน production)
    logic อยู่ใน syncOverview.js (มีเทส) · ไฟล์นี้ประกอบหน้าและสั่งงานเท่านั้น */
-import { dayLabel } from "../dash/charts/theme.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
-  AlertTriangle, ArrowRight, CalendarClock, Check, CheckCircle2, ChevronDown, Clock3, Database, Download, Image as ImageIcon, Info,
-  KeyRound, LoaderCircle, Radar, ReceiptText, RefreshCw, Scale, Settings2, ShoppingBag, X,
+  AlertTriangle, CalendarClock, Check, CheckCircle2, ChevronDown, ChevronRight, FileUp, Clock3, Database, Download, Image as ImageIcon, Info,
+  KeyRound, LoaderCircle, Plus, Radar, ReceiptText, RefreshCw, Scale, ShoppingBag, X,
 } from "lucide-react";
 import { useAuth } from "../../../foundation/auth/AuthContext.jsx";
 import { apiClient } from "../../../foundation/data/apiClient.js";
@@ -24,13 +23,16 @@ import { DAILY_RUN_LABEL, DAILY_WINDOW_LABEL } from "../../../../supabase/functi
 import { monthsBackStart } from "../../../../supabase/functions/_shared/salesInventory.js";
 import { adsErrorText } from "./adsSyncMessages.js";
 import { loadPilotFacts } from "./useAdsData.js";
-import { AccessPanel, CoverageTable, CreativeRunsPanel, GoalMatrix, InventoryList, SalesCheckResult } from "./SalesSyncPanels.jsx";
+import { AccessPanel, CoverageTable, GoalMatrix, InventoryList, SalesCheckResult } from "./SalesSyncPanels.jsx";
+import { BrandMark } from "./BrandMark.jsx";
+import { dayLabel, fmtInt, fmtPct } from "../dash/charts/theme.js";
 import { ImportSpendPanel } from "./ImportSpendPanel.jsx";
 import { FileAccountDialog } from "./FileAccountDialog.jsx";
-import { SALES_BRAND_IDS, jkSourceRow, JK_BRAND_ID, backfillRanges, goalGaps, latestBy } from "./syncSources.js";
+import { SALES_BRAND_IDS, jkSourceRow, JK_BRAND_ID, backfillRanges, creativeRunView, goalGaps, latestBy } from "./syncSources.js";
 import { ago, agoHours, creativeSourceRow, fileImportSourceRow, historyTimeline, lastClock, metaSourceRow, nextSyncAt, salesSourceRow, snapshotSourceRow, syncIssues, syncVerdict } from "./syncOverview.js";
 import { ALL_STEPS, newRun, runEnded, runHeadline, setStep, stepRows } from "./syncProgress.js";
 import { LeaveGuard } from "./LeaveGuard.jsx";
+import { freshnessTrack } from "./freshnessTrack.js";
 import { mergeGoals, mergedGoalRows } from "./goalOverrides.js";
 import { isSupabaseConfigured } from "../../../foundation/data/supabaseClient.js";
 import "./adsWorkspace.css";
@@ -38,13 +40,14 @@ import "./syncStatus.css";
 
 const when = (value) => value ? new Intl.DateTimeFormat("th-TH", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value)) : "—";
 const clock = (value) => value ? new Intl.DateTimeFormat("th-TH", { hour: "2-digit", minute: "2-digit" }).format(new Date(value)) : "—";
-/** รอบถัดไปมักเป็น 09:00 พรุ่งนี้ — บอกวันด้วย ไม่งั้น "09:00" อ่านเป็นเมื่อเช้าได้ */
-const nextClock = (value, now) => value && todayInTimeZone(new Date(value), TZ) !== todayInTimeZone(new Date(now), TZ) ? `พรุ่งนี้ ${clock(value)}` : clock(value);
 
 const TABS = [["meta", "บัญชี Meta"], ["sales", "ยอดขาย"], ["access", "สิทธิ์และคีย์"], ["history", "ประวัติ"]];
 const LEVEL = { bad: "ต้องแก้", warn: "เตือน", wait: "รอคนอื่น" };
 const STATE_ICON = { ok: CheckCircle2, bad: AlertTriangle, warn: AlertTriangle, waiting: Clock3, muted: Clock3, loading: LoaderCircle };
-const SOURCE_ICON = { meta: Database, creative: ImageIcon, sales: ReceiptText, billing: CalendarClock };
+const SOURCE_ICON = { meta: Database, creative: ImageIcon, sales: ReceiptText, billing: CalendarClock, upload: FileUp };
+/* เรื่องที่ควรดูแต่ละเรื่องอยู่แท็บไหน — ใช้ทั้งปุ่ม "ดูรายละเอียด" และป้ายจำนวนบนแท็บ */
+const tabOfIssue = (issue) => issue.key === "token" ? "access" : issue.tab ?? (issue.source === "sales" ? "sales" : issue.source ? "meta" : null);
+const worstTone = (list) => list.some((item) => item.level === "bad") ? "bad" : list.some((item) => item.level === "warn") ? "warn" : "muted";
 const HISTORY_FILTERS = [["all", "ทั้งหมด"], ["meta", "Meta"], ["sales", "ยอดขาย"], ["creatives", "Creative"], ["cron", "รอบอัตโนมัติ"]];
 
 /** โหลดข้อมูลหลายชุดแยกกัน — ชุดไหนเสร็จขึ้นก่อน · โหลดซ้ำเก็บข้อมูลเดิมไว้ระหว่างรอ (ไม่กระพริบเป็นค่าว่าง) */
@@ -77,50 +80,128 @@ function Skeleton({ lines = 1, wide = false }) {
 /** แถวแหล่งข้อมูล — แหล่งละแถว ตอบ 3 อย่างเหมือนกัน: สถานะ · สดแค่ไหน · ครบแค่ไหน */
 /* ไทม์ไลน์ของรอบที่ผู้ใช้กดเอง — ปุ่มเดียวทำหลายขั้น ต้องเห็นว่าอยู่ขั้นไหนและได้เท่าไหร่
    จอแคบเรียงลง จอกว้างเรียงข้าง (เส้นเชื่อมทำด้วย ::after ของ li) */
-export function SyncTimeline({ rows = [], headline = null, onHide = null }) {
+/* ไทม์ไลน์รอบดึงข้อมูล (รื้อ 9 ธ.ค. 69 "ครีเอทมาได้เต็มที่"): รางแบ่งช่องละขั้น — ขั้นที่กำลังทำมีแสงวิ่ง
+   ขั้นเสร็จเขียว ล้มแดง รอคิวเป็นรางเปล่า · ใต้รางเป็นคำบอกสถานะทุกขั้น (สีไม่ใช่ตัวบอกอย่างเดียว)
+   note = คำเตือน "อย่าออกจากหน้านี้" วางหัวไทม์ไลน์ ไม่ใช่แถบเหลืองแยกบรรทัด */
+export function SyncTimeline({ rows = [], headline = null, onHide = null, note = null }) {
   if (!rows.length) return null;
   const MARK = { done: Check, failed: X, running: LoaderCircle };
-  return <div className="sy-run" aria-label="ความคืบหน้าการดึงข้อมูล">
-    {headline && <p className={`sy-run-head ${headline.state}`} role="status" aria-live="polite">{headline.text}</p>}
+  return <div className="sy-run" aria-label="ความคืบหน้าการดึงข้อมูล" style={{ "--steps": rows.length }}>
+    <div className="sy-run-top">
+      {headline && <p className={`sy-run-head ${headline.state}`} role="status" aria-live="polite">{headline.text}</p>}
+      {note}
+      {onHide && <button type="button" className="sy-run-hide" onClick={onHide}>ซ่อนไทม์ไลน์</button>}
+    </div>
+    <div className="sy-run-bar" aria-hidden="true">{rows.map((row) => <i key={row.key} className={row.tone} />)}</div>
     <ol>
       {rows.map((row) => {
         const Mark = MARK[row.state];
         return <li key={row.key} className={`${row.tone}${row.last ? " last" : ""}`}>
-          <span className="sy-run-mark" aria-hidden="true">{Mark ? <Mark size={12} className={row.state === "running" ? "spin" : undefined} /> : <i />}</span>
-          <span className="sy-run-text">
-            <small className="sy-run-step">ขั้นที่ {row.step}</small>
-            <b>{row.label}</b>
-            <span className={`sy-run-state ${row.tone}`}>{row.stateLabel}{row.detail ? ` · ${row.detail}` : ""}</span>
-            <small className="sy-run-sub">{row.sub}</small>
-          </span>
+          <small className="sy-run-step"><span className="sy-run-mark" aria-hidden="true">{Mark ? <Mark size={11} className={row.state === "running" ? "spin" : undefined} /> : <i />}</span>ขั้นที่ {row.step}</small>
+          <b>{row.label}</b>
+          <span className={`sy-run-state ${row.tone}`}>{row.stateLabel}{row.detail ? ` · ${row.detail}` : ""}</span>
+          <small className="sy-run-sub">{row.sub}</small>
         </li>;
       })}
     </ol>
-    {onHide && <button type="button" className="sy-run-hide" onClick={onHide}>ซ่อนไทม์ไลน์</button>}
   </div>;
 }
 
+/* ราง "ความสด" (9 ธ.ค. 69): ดึงล่าสุด ──●ตอนนี้────── รอบถัดไป · ขีดทุก 3 ชั่วโมงเวลาไทย
+   ป้ายขีดที่ชิด "ตอนนี้" หรือชิดปลายรางซ่อนไว้ ไม่ให้ตัวหนังสือชนกัน */
+function FreshTrack({ last, next, now, tone }) {
+  const track = freshnessTrack({ last, next, now });
+  const nextDay = next && todayInTimeZone(new Date(next), TZ) !== todayInTimeZone(new Date(now), TZ) ? "พรุ่งนี้" : "วันนี้";
+  const align = !track ? null : track.pct < 0.12 ? "start" : track.pct > 0.88 ? "end" : "mid";
+  return <div className={`sy-fresh ${tone}`}>
+    <div className="sy-fresh-ends">
+      <p>ข้อมูลล่าสุด <b>{last ? lastClock(last, now) : "—"}</b> <span>{last ? ago(last, now) : "ยังไม่มีข้อมูล"}</span></p>
+      <p className="next">ดึงค่าแอดรอบถัดไป <b>{next ? clock(next) : "—"}</b> <span>{next ? nextDay : ""}</span></p>
+    </div>
+    {track && <div className="sy-fresh-rail" role="img" aria-label={`ผ่านไปแล้ว ${Math.round(track.pct * 100)}% ของช่วงจากดึงล่าสุดถึงรอบถัดไป`} style={{ "--p": track.pct }}>
+      <i className="sy-fresh-fill" />
+      {track.ticks.map((tick) => {
+        const quiet = Math.abs(tick.pct - track.pct) < 0.1 || tick.pct < 0.05 || tick.pct > 0.95;
+        return <span key={tick.label + tick.pct} className="sy-fresh-tick" style={{ "--x": tick.pct }}>{!quiet && <em>{tick.label}</em>}</span>;
+      })}
+      <span className={`sy-fresh-now ${align}`}><em>ตอนนี้ {clock(now)}</em></span>
+    </div>}
+  </div>;
+}
+
+/* แถวแหล่งข้อมูล (รื้อ 9 ธ.ค. 69): ไอคอนในช่องเหลี่ยม · ปกติ = เงียบ ผิดปกติ = เด่น
+   ปุ่มรายละเอียดเป็นลูกศรท้ายแถว และขยายพื้นที่กดเต็มแถวด้วย CSS (::after) — กดตรงไหนของแถวก็เปิดได้ */
 function SourceRow({ row, onOpen }) {
   const Icon = SOURCE_ICON[row.icon] ?? Database;
   const loading = row.state === "loading";
-  return <div className="sy-src" role="row">
-    <div role="cell" className="sy-src-name"><Icon size={17} aria-hidden="true" /><span><b>{row.name}</b>{row.sub && <small title={row.subTitle || undefined}>{row.sub}</small>}</span></div>
+  return <div className={`sy-src${onOpen ? " is-link" : ""}`} role="row">
+    <div role="cell" className="sy-src-name"><span className="sy-src-ico" aria-hidden="true"><Icon size={16} /></span><span><b>{row.name}</b>{row.sub && <small title={row.subTitle || undefined}>{row.sub}</small>}</span></div>
     <div role="cell"><StateChip state={row.state} label={row.stateLabel} /></div>
     <div role="cell" className="sy-src-fact" data-label="สดแค่ไหน">{loading ? <Skeleton lines={2} /> : row.fresh ? <><b>{row.fresh.text}</b>{row.fresh.sub && <small>{row.fresh.sub}</small>}</> : <b>—</b>}</div>
     <div role="cell" className="sy-src-fact" data-label="ครบแค่ไหน">{loading ? <Skeleton lines={2} /> : row.complete ? <><b>{row.complete.text}</b>{row.complete.sub && <small>{row.complete.sub}</small>}</> : <small>{row.hint ?? "—"}</small>}</div>
-    <div role="cell" className="sy-src-go">{onOpen && <button type="button" onClick={onOpen} aria-label={`ดูรายละเอียด ${row.name}`}>รายละเอียด <ArrowRight size={13} aria-hidden="true" /></button>}</div>
+    <div role="cell" className="sy-src-go">{onOpen && <button type="button" onClick={onOpen} aria-label={`ดูรายละเอียด ${row.name}`}><ChevronRight size={16} aria-hidden="true" /></button>}</div>
   </div>;
 }
 
-/** แถวบัญชี Meta ในแท็บ */
-function AccountRow({ row }) {
+/* กลุ่มแหล่งข้อมูลตามเส้นทาง (ค่าโฆษณา / ยอดขาย) — หัวกลุ่มสรุปสถานะไว้ตรงคอลัมน์สถานะ อ่านลงมาเป็นแนวเดียวกัน */
+const GROUP_TONE = ["bad", "warn", "waiting"];
+function groupSummary(states) {
+  if (states.includes("loading")) return { tone: "loading", text: "กำลังตรวจ…" };
+  const count = (state) => states.filter((value) => value === state).length;
+  const parts = [["bad", "ต้องแก้"], ["warn", "เตือน"], ["waiting", "รอเชื่อม"]].filter(([state]) => count(state)).map(([state, label]) => `${label} ${count(state)}`);
+  return parts.length ? { tone: GROUP_TONE.find((state) => count(state)), text: parts.join(" · ") } : { tone: "ok", text: "ปกติทั้งหมด" };
+}
+function SourceGroup({ title, states, children }) {
+  const sum = groupSummary(states);
+  return <div role="rowgroup" aria-label={title} className="sy-src-group">
+    <div role="row" className="sy-src-group-head">
+      <div role="cell" className="sy-src-group-title"><b>{title}</b><span>{states.length} แหล่ง</span></div>
+      <div role="cell"><span className={`sy-src-group-sum ${sum.tone}`}>{sum.text}</span></div>
+    </div>
+    {children}
+  </div>;
+}
+
+/** ช่อง Creative ของบัญชี: จำนวนชิ้น · ภาพจริงจากโพสต์ · ปัญหาของรอบล่าสุด (ไม่มีปัญหา = บอกเวลารีเฟรช) */
+function CreativeCell({ account, run }) {
+  if (!account.connectionId) return <div role="cell" data-label="Creative"><b>—</b><small>ยังไม่ได้เชื่อม</small></div>;
+  if (!run) return <div role="cell" data-label="Creative"><b>—</b><small>ยังไม่มีรอบที่บันทึก</small></div>;
+  const view = creativeRunView(run);
+  const problem = view.needsReconnect ? ["bad", "ต้องเชื่อม Meta ใหม่"]
+    : run.status === "error" ? ["bad", view.errorText ?? "รีเฟรชไม่สำเร็จ"]
+      : view.missingPages ? ["warn", `เข้าไม่ถึง ${view.missingPages} เพจ`]
+        : run.status === "partial" ? ["warn", "ได้ไม่ครบ"] : null;
+  return <div role="cell" data-label="Creative">
+    <b>{fmtInt(view.total)} ชิ้น{view.postMediaPct != null && <span className="sy-acct-soft"> · ภาพจริง {fmtPct(view.postMediaPct)}</span>}</b>
+    {problem ? <small className={`sy-acct-flag ${problem[0]}`}>{problem[1]}</small>
+      : <small>รีเฟรช {clock(run.started_at)}{view.hash ? ` · คลัง ${view.hash}` : ""}</small>}
+  </div>;
+}
+
+/** แถวบัญชี Meta ในแท็บ — โลโก้/โมโนแกรมแบรนด์ · สถานะ · ความสด · Creative ในแถวเดียว */
+function AccountRow({ row, brand, run }) {
   const state = row.state === "healthy" ? "ok" : row.state === "error" || row.state === "missing" ? "bad" : row.state === "stale" || row.state === "syncing" ? "warn" : "waiting";
   return <div className="sy-acct" role="row">
-    <div role="cell" className="sy-acct-name"><b>{row.brand}</b><small>{row.provider} · {row.accountId}</small></div>
+    <div role="cell" className="sy-acct-name"><BrandMark brand={brand} size={32} /><span><b>{row.brand}</b><small>{row.provider} · {row.accountId}</small></span></div>
     <div role="cell"><StateChip state={state} label={row.label} /></div>
     <div role="cell" data-label="ดึงล่าสุด"><b>{row.lastSuccessAt ? when(row.lastSuccessAt) : "ยังไม่เคยสำเร็จ"}</b><small>{agoHours(row.ageHours)}</small></div>
     <div role="cell" data-label="วันที่ขาด"><b>{row.missingDays ? `${row.missingDays} วัน` : row.connected ? "ไม่มี" : "—"}</b><small>{row.errorCode ? adsErrorText(row.errorCode, row.errorCode) : row.creativeEnabled ? "รวม Creative" : "สถิติเท่านั้น"}</small></div>
-    <div role="cell" data-label="ตรวจยอดกับ Meta"><b>{row.reconciliation?.ready ? "ผ่าน 7 และ 30 วัน" : "ยังไม่ผ่าน"}</b></div>
+    <div role="cell" data-label="ตรวจยอดกับ Meta"><b>{row.reconciliation?.ready ? "ผ่าน 7 และ 30 วัน" : "ยังไม่ผ่าน"}</b><small>{row.reconciliation?.ready ? "ตรงกับ Ads Manager" : "รอรอบตรวจยอด"}</small></div>
+    <CreativeCell account={row} run={run} />
+  </div>;
+}
+
+const ACCOUNT_ORDER = { error: 5, missing: 4, stale: 3, waiting: 2, syncing: 1, healthy: 0 };
+const ACCOUNT_COLS = ["บัญชี", "สถานะ", "ดึงล่าสุด", "วันที่ขาด", "ตรวจยอดกับ Meta", "Creative"];
+/** บัญชี Meta + Creative ตารางเดียว (รื้อ 10 ธ.ค. 69 — เดิมไล่บัญชีชุดเดียวกันสองตาราง) · ปัญหาขึ้นก่อน */
+export function MetaAccountTable({ accounts = [], brands = [], latestByConnection = new Map() }) {
+  const brandOf = new Map(brands.map((brand) => [brand.id, brand]));
+  const sorted = [...accounts].sort((a, b) => (ACCOUNT_ORDER[b.state] ?? 0) - (ACCOUNT_ORDER[a.state] ?? 0));
+  return <div className="sy-acct-table" role="table" aria-label="บัญชี Meta">
+    <div className="sy-acct head" role="row">{ACCOUNT_COLS.map((label) => <span role="columnheader" key={label}>{label}</span>)}</div>
+    {sorted.map((row) => <AccountRow key={row.key} row={row}
+      brand={brandOf.get(row.brandId) ?? { id: row.brandId, name: row.brand }}
+      run={row.connectionId ? latestByConnection.get(row.connectionId) ?? null : null} />)}
   </div>;
 }
 
@@ -138,6 +219,8 @@ export function HistoryList({ items, filter, onFilter }) {
   const pager = usePagination(items, { storageKey: "ssb.sync.historyPageSize", sizes: HISTORY_SIZES, defaultSize: 20, resetKey: filter });
   // โหลดมาจำนวนจำกัด (ไม่ใช่ทั้ง 90 วัน) — บอกให้รู้ว่าเริ่มตั้งแต่เมื่อไร ไม่งั้นดูเหมือนมีแค่นั้น
   const oldest = items.length ? items[items.length - 1].at : null;
+  const perDay = new Map();
+  for (const item of items) { const key = item.at ? dayKey(item.at) : "unknown"; perDay.set(key, (perDay.get(key) ?? 0) + 1); }
   const groups = [];
   for (const item of pager.pageItems) {
     const key = item.at ? dayKey(item.at) : "unknown";
@@ -149,13 +232,13 @@ export function HistoryList({ items, filter, onFilter }) {
     <p className="sy-note">ดึงอัตโนมัติวันละครั้งตอน {DAILY_RUN_LABEL} น. (รอบ {DAILY_WINDOW_LABEL} เก็บงานที่ค้าง) · ทุกแหล่งดึงวันละครั้ง · รอบที่ไม่มีงานไม่แสดง{oldest ? ` · แสดงตั้งแต่ ${new Intl.DateTimeFormat("th-TH", { timeZone: TZ, day: "numeric", month: "short", year: "numeric" }).format(new Date(oldest))} (ระบบเก็บไว้ 90 วัน)` : ""}</p>
     {items.length ? <>
       {groups.map((group) => <section className="sy-day" key={group.key}>
-        <h4>{group.at ? dayHead(group.at) : "ไม่ทราบวัน"}</h4>
+        <h4>{group.at ? dayHead(group.at) : "ไม่ทราบวัน"}<span>{perDay.get(group.key)} รายการ</span></h4>
         <ol className="sy-timeline">{group.items.map((item) => {
           const KindIcon = KIND_ICON[item.kind] ?? Clock3;
           const ToneIcon = TONE_ICON[item.tone] ?? Clock3;
           return <li key={item.id}>
             <time dateTime={item.at}>{item.at ? hhmm(item.at) : "—"}</time>
-            <KindIcon size={15} aria-hidden="true" className="sy-tl-kind" />
+            <span className="sy-tl-kind" aria-hidden="true"><KindIcon size={15} /></span>
             <span className="sy-tl-main"><b>{item.title}</b>{item.detail && <small>{item.detail}</small>}</span>
             <span className="sy-tl-who">{item.auto ? "อัตโนมัติ" : "กดเอง"}</span>
             <span className={`sy-chip ${item.tone}`}><ToneIcon size={12} aria-hidden="true" />{item.statusLabel}</span>
@@ -256,6 +339,7 @@ export function SyncStatusView() {
     },
   });
   const verdict = syncVerdict({ loading: anyLoading, issues });
+  const tabIssues = Object.fromEntries(TABS.map(([key]) => [key, issues.filter((issue) => tabOfIssue(issue) === key)]));
   /* โหลดสถานะ Meta ไม่สำเร็จ = ไม่รู้ว่าข้อมูลล่าสุดเมื่อไร — เดิมหยิบเวลาเก่าใน settings มาขึ้น "6 วันก่อน" (ทดสอบละเอียดรอบ 2 · 27 ก.ย.) */
   const lastData = [rows.meta.state !== "loading" && !rows.meta.loadFailed ? metaAccounts.map((row) => row.lastSuccessAt).filter(Boolean).sort().at(-1) : null, pipes.filter((run) => run.pipeline === "sales" && run.status !== "failed").map((run) => run.started_at).sort().at(-1)].filter(Boolean).sort().at(-1);
   // บัญชีที่ดึงนานสุดถึงคิวก่อน — ใช้บอกเวลาดึงค่าแอดรอบถัดไปจริง (tick ที่ไม่มีงานไม่นับ)
@@ -472,25 +556,62 @@ export function SyncStatusView() {
     if (issue.source === "meta" && canSync) return <button type="button" onClick={syncNow} disabled={busy || !syncable.length}>ดึงค่าแอดตอนนี้</button>;
     if (issue.source === "sales" && canSync) return <button type="button" onClick={syncSales} disabled={busy}>ดึงยอดขายตอนนี้</button>;
     if (issue.key === "token") return <Link to="/mkt/ads?panel=settings&tab=sources">ไปเชื่อม Meta</Link>;
-    const target = issue.tab ?? (issue.source === "sales" ? "sales" : issue.source ? "meta" : null);
+    const target = tabOfIssue(issue);
     return target ? <button type="button" onClick={() => setTab(target)}>ดูรายละเอียด</button> : null;
+  };
+  /* แถว "ค่าแอดที่นำเข้าจากไฟล์" → เลื่อนลงการ์ดนำเข้าแล้วย้ายโฟกัสไปหัวการ์ด (คนใช้คีย์บอร์ดไม่หลง) */
+  const importRef = useRef(null);
+  const openImport = () => {
+    importRef.current?.querySelector("h2")?.focus({ preventScroll: true });   // โฟกัสก่อน — สั่งหลังเลื่อนจะตัดการเลื่อนแบบ smooth ทิ้ง
+    importRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
   };
   const VerdictIcon = { ok: CheckCircle2, bad: AlertTriangle, warn: Info, loading: LoaderCircle }[verdict.state];
 
   /* โหมดเดโมที่ไม่ได้ต่อฐานข้อมูล: ทุกแหล่งโหลดไม่ได้อยู่แล้ว — บอกตรงๆ ครั้งเดียว ไม่ขึ้น "ต้องแก้ 3 เรื่อง" สีแดง
      (รีวิว UX 25 ก.ย.: คนเปิดเดโมเห็นแดงทั้งหน้านึกว่าระบบพัง) */
+  /* บรรทัดใต้คำตัดสิน: นับแหล่งที่ปกติ + บัญชี Meta ที่เชื่อมอยู่ (เวลาไปอยู่บนรางความสดแล้ว) */
+  const sourceStates = [rows.meta, rows.creatives, rows.sales, rows.snapshots, rows.fileImport].filter(Boolean).map((row) => row.state)
+    .concat(jkBrand ? [jkReady ? (jk.state === "ok" ? "ok" : "warn") : "loading"] : []);
+  const sourcesOk = sourceStates.filter((state) => state === "ok").length;
+  const metaConnected = metaAccounts.filter((row) => row.connected).length;
+  const verdictLine = sourceStates.includes("loading") ? "กำลังตรวจแต่ละแหล่ง…"
+    : `แหล่งข้อมูลปกติ ${sourcesOk}/${sourceStates.length}${metaAccounts.length ? ` · บัญชี Meta เชื่อมอยู่ ${metaConnected}/${metaAccounts.length}` : ""}`;
+  const timelineRows = stepRows(run);
+  const jkRow = !jkBrand ? null : jkReady ? failedLoad(["pipes", "facts"], {
+    key: jkBrand.id, name: `ยอดขาย ${jkBrand.name}`, icon: "sales",
+    /* นิยามที่ต่างจากแบรนด์อื่นอยู่ใต้ชื่อแหล่ง (คำเต็มเป็น tooltip) ไม่ใช่ไปเบียดคอลัมน์ "ครบแค่ไหน"
+       ซึ่งอีก 3 แถวใช้บอกความครบของข้อมูล */
+    sub: "ระบบ TMK · Facebook + LINE", subTitle: jk.detail,
+    state: jk.state === "ok" ? "ok" : jk.state === "stale" ? "warn" : jk.state === "error" ? "bad" : "waiting",
+    stateLabel: jk.state === "ok" ? "ปกติ" : jk.state === "stale" ? "ล่าช้า" : jk.state === "error" ? "ดึงไม่สำเร็จ" : "รอเชื่อมแหล่งข้อมูล",
+    // "สดแค่ไหน" = รอบดึงทำงานเมื่อไร หน่วยเดียวกับแถวอื่น (เดิมใส่วันที่ของข้อมูล = คนละเรื่อง)
+    fresh: { text: jk.ranAt ? ago(jk.ranAt, now) : "ยังไม่เคยดึง", sub: "ดึงวันละครั้ง · พร้อมยอดขาย" },
+    // รอบล่าสุดของเฟส JK ล้ม = ช่อง "ครบแค่ไหน" ต้องบอกเหตุผลไทย ไม่ใช่โชว์ความครบเหมือนไม่มีอะไรเกิดขึ้น
+    complete: jk.error
+      ? { text: "ยอดรอบล่าสุดไม่เข้า", sub: adsErrorText(jk.error, "ดึงยอด JUNTAKARN ไม่สำเร็จ") }
+      : jk.fresh
+        ? { text: `ข้อมูลถึง ${dayLabel(jk.fresh)}`, sub: `คนทักทีมกรอก ${jk.filled}/${jk.days} วัน` }
+        : null,
+    hint: "ค่าแอด Meta ยังดึงตามปกติ",
+  }) : { key: jkBrand.id, name: `ยอดขาย ${jkBrand.name}`, sub: "ระบบ TMK · Facebook + LINE", subTitle: jk.detail, icon: "sales",
+    // ระหว่างโหลดห้ามสรุปว่า "ยังไม่เคยดึง" — กติกาเดียวกับอีก 3 แถว (บั๊กบน production 17 ก.ย.)
+    state: "loading", stateLabel: "กำลังตรวจ…", fresh: null, complete: null };
+  const lockNote = locked ? <p className="sy-lock" role="status"><AlertTriangle size={14} aria-hidden="true" />อย่าเปลี่ยนหน้า รีเฟรช หรือปิดหน้านี้จนกว่าจะเสร็จ</p> : null;
+
+  /* หัวหน้าเดียวกับคลัง Creative / แคมเปญ (อาร์ต 9 ธ.ค. 69 "เหมือนหน้าอื่นยัง"): aw-toolbar--bare · ชื่อซ้าย ปุ่มขวา */
   if (demo && !isSupabaseConfigured) return <main className="aw sy">
-    <section className="sy-top" aria-label="สรุปสถานะข้อมูล">
-      <header className="sy-head"><div><h1>สถานะ Sync</h1><p>ข้อมูลแต่ละแหล่งมาครบ สด และเชื่อถือได้ไหม</p></div></header>
+    <section className="aw-toolbar aw-toolbar--bare" aria-label="สถานะ Sync">
+      <header className="aw-header"><div className="aw-title"><h1>สถานะ Sync</h1></div></header>
+    </section>
+    <section className="sy-card sy-hero" aria-label="สรุปสถานะข้อมูล">
       <div className="sy-verdict loading" role="status"><Database size={22} aria-hidden="true" /><div><strong>โหมดตัวอย่าง — ยังไม่ได้ต่อฐานข้อมูล</strong><span>หน้านี้แสดงสถานะการดึงข้อมูลจริงเท่านั้น ตัวเลขในหน้าอื่นตอนนี้เป็นข้อมูลจำลอง</span></div></div>
     </section>
   </main>;
 
   return <main className="aw sy">
-    <section className="sy-top" aria-label="สรุปสถานะข้อมูล">
-      <header className="sy-head">
-        <div><h1>สถานะ Sync</h1><p>ข้อมูลแต่ละแหล่งมาครบ สด และเชื่อถือได้ไหม</p></div>
-        <div className="sy-head-actions">
+    <section className="aw-toolbar aw-toolbar--bare" aria-label="สถานะ Sync">
+      <header className="aw-header"><div className="aw-title"><h1>สถานะ Sync</h1></div>
+        <div className="aw-controls sy-head-actions">
           <button type="button" className="sy-btn" onClick={reload} disabled={anyLoading} aria-busy={anyLoading}><RefreshCw size={14} className={anyLoading ? "spin" : ""} aria-hidden="true" />{anyLoading ? "กำลังตรวจ…" : "ตรวจใหม่"}</button>
           {canSync && <button type="button" className="sy-btn primary" onClick={syncAll} disabled={busy} aria-busy={busy} title={`ค่าแอด Meta + Creative + ยอดขาย + เป้า + ยอดค้างบัญชี — ชุดเดียวกับรอบอัตโนมัติ ${DAILY_RUN_LABEL}`}><Download size={14} aria-hidden="true" />ดึงข้อมูลทั้งหมด</button>}
           {canSync && <details className="sy-menu" ref={menuRef}>
@@ -523,19 +644,25 @@ export function SyncStatusView() {
               </button>
             </div>
           </details>}
-          <Link className="sy-btn ghost" to="/mkt/ads?panel=settings"><Settings2 size={14} aria-hidden="true" />ตั้งค่า</Link>
         </div>
       </header>
-      <div className={`sy-verdict ${verdict.state}`} role="status" aria-live="polite">
-        <VerdictIcon size={22} aria-hidden="true" className={verdict.state === "loading" ? "spin" : undefined} />
-        <div>
-          <strong>{verdict.title}</strong>
-          <span>{progress ?? <>ข้อมูลล่าสุด {lastData ? `${lastClock(lastData, now)} (${ago(lastData, now)})` : "—"} · ดึงค่าแอดรอบถัดไป {nextClock(nextSyncAt(oldestMetaSync, now), now)}</>}</span>
+    </section>
+
+    {/* การ์ดคำตัดสิน (รื้อ 9 ธ.ค. 69): คำตอบตัวใหญ่ซ้าย · รางความสดขวา · กดดึงแล้วรางขั้นตอนโผล่ใต้คำตอบ */}
+    <section className={`sy-card sy-hero ${verdict.state}${locked ? " is-running" : ""}`} aria-label="สรุปสถานะข้อมูล">
+      <div className="sy-hero-top">
+        <div className={`sy-verdict ${verdict.state}`} role="status" aria-live="polite">
+          <VerdictIcon size={24} aria-hidden="true" className={verdict.state === "loading" ? "spin" : undefined} />
+          <div>
+            <strong>{verdict.title}</strong>
+            <span>{progress ?? verdictLine}</span>
+          </div>
         </div>
+        <FreshTrack last={lastData} next={nextSyncAt(oldestMetaSync, now)} now={now} tone={verdict.state} />
       </div>
-      {locked && <p className="sy-lock" role="status"><AlertTriangle size={16} aria-hidden="true" />กำลังดึงข้อมูล — อย่าเปลี่ยนหน้า รีเฟรช หรือปิดหน้านี้จนกว่าจะเสร็จ</p>}
+      {!timelineRows.length && lockNote}
       <LeaveGuard active={locked} />
-      <SyncTimeline rows={stepRows(run)} headline={runHeadline(run)} onHide={runEnded(run) ? () => setRun(null) : null} />
+      <SyncTimeline rows={timelineRows} headline={runHeadline(run)} onHide={runEnded(run) ? () => setRun(null) : null} note={lockNote} />
       {issues.length > 0 && <ul className="sy-issues" aria-label="เรื่องที่ควรดู">{issues.map((issue) => <li key={issue.key} className={issue.level}>
         <span className={`sy-level ${issue.level}`}>{LEVEL[issue.level]}</span>
         <span className="sy-issue-text"><b>{issue.text}</b>{issue.hint && <small>{issue.hint}</small>}</span>
@@ -547,41 +674,27 @@ export function SyncStatusView() {
       <header className="sy-card-head"><h2 id="sy-sources-title">แหล่งข้อมูล</h2></header>
       <div className="sy-src-table" role="table" aria-label="สถานะแหล่งข้อมูล">
         <div className="sy-src head" role="row"><span role="columnheader">แหล่ง</span><span role="columnheader">สถานะ</span><span role="columnheader">สดแค่ไหน</span><span role="columnheader">ครบแค่ไหน</span><span role="columnheader"><span className="sr-only">รายละเอียด</span></span></div>
-        <SourceRow row={rows.meta} onOpen={() => setTab("meta")} />
-        <SourceRow row={rows.creatives} onOpen={() => setTab("meta")} />
-        <SourceRow row={rows.sales} onOpen={() => setTab("sales")} />
-        {jkBrand && <SourceRow onOpen={() => setTab("sales")} row={jkReady ? failedLoad(["pipes", "facts"], {
-          key: jkBrand.id, name: `ยอดขาย ${jkBrand.name}`, icon: "sales",
-          /* นิยามที่ต่างจากแบรนด์อื่นอยู่ใต้ชื่อแหล่ง (คำเต็มเป็น tooltip) ไม่ใช่ไปเบียดคอลัมน์ "ครบแค่ไหน"
-             ซึ่งอีก 3 แถวใช้บอกความครบของข้อมูล */
-          sub: "ระบบ TMK · Facebook + LINE", subTitle: jk.detail,
-          state: jk.state === "ok" ? "ok" : jk.state === "stale" ? "warn" : jk.state === "error" ? "bad" : "waiting",
-          stateLabel: jk.state === "ok" ? "ปกติ" : jk.state === "stale" ? "ล่าช้า" : jk.state === "error" ? "ดึงไม่สำเร็จ" : "รอเชื่อมแหล่งข้อมูล",
-          // "สดแค่ไหน" = รอบดึงทำงานเมื่อไร หน่วยเดียวกับแถวอื่น (เดิมใส่วันที่ของข้อมูล = คนละเรื่อง)
-          fresh: { text: jk.ranAt ? ago(jk.ranAt, now) : "ยังไม่เคยดึง", sub: "ดึงวันละครั้ง · พร้อมยอดขาย" },
-          // รอบล่าสุดของเฟส JK ล้ม = ช่อง "ครบแค่ไหน" ต้องบอกเหตุผลไทย ไม่ใช่โชว์ความครบเหมือนไม่มีอะไรเกิดขึ้น
-          complete: jk.error
-            ? { text: "ยอดรอบล่าสุดไม่เข้า", sub: adsErrorText(jk.error, "ดึงยอด JUNTAKARN ไม่สำเร็จ") }
-            : jk.fresh
-              ? { text: `ข้อมูลถึง ${dayLabel(jk.fresh)}`, sub: `คนทักทีมกรอก ${jk.filled}/${jk.days} วัน` }
-              : null,
-          hint: "ค่าแอด Meta ยังดึงตามปกติ",
-        }) : { key: jkBrand.id, name: `ยอดขาย ${jkBrand.name}`, sub: "ระบบ TMK · Facebook + LINE", subTitle: jk.detail, icon: "sales",
-          // ระหว่างโหลดห้ามสรุปว่า "ยังไม่เคยดึง" — กติกาเดียวกับอีก 3 แถว (บั๊กบน production 17 ก.ย.)
-          state: "loading", stateLabel: "กำลังตรวจ…", fresh: null, complete: null }} />}
+        <SourceGroup title="ค่าโฆษณา" states={[rows.meta, rows.creatives, rows.snapshots, rows.fileImport].filter(Boolean).map((row) => row.state)}>
+          <SourceRow row={rows.meta} onOpen={() => setTab("meta")} />
+          <SourceRow row={rows.creatives} onOpen={() => setTab("meta")} />
+          {/* snapshot บัญชีแอด (หน้า บิล & กระทบยอด) — กดแล้วไปหน้าบิลตรงๆ ไม่ใช่แท็บในหน้านี้ */}
+          <SourceRow row={rows.snapshots} onOpen={() => navigate("/mkt/ads/billing")} />
+          {rows.fileImport && <SourceRow row={rows.fileImport} onOpen={canSync ? openImport : undefined} />}
+        </SourceGroup>
+        <SourceGroup title="ยอดขาย" states={[rows.sales.state, ...(jkRow ? [jkRow.state] : []), ...waitingBrands.map(() => "waiting")]}>
+          <SourceRow row={rows.sales} onOpen={() => setTab("sales")} />
+        {jkRow && <SourceRow onOpen={() => setTab("sales")} row={jkRow} />}
         {waitingBrands.map((brand) => <SourceRow key={brand.id} row={{ key: brand.id, name: `ยอดขาย ${brand.name}`, icon: "sales", state: "waiting", stateLabel: "รอเชื่อมแหล่งข้อมูล", fresh: null, complete: null, hint: "ค่าแอด Meta ยังดึงตามปกติ" }} />)}
-        {/* snapshot บัญชีแอด (หน้า บิล & กระทบยอด) — กดแล้วไปหน้าบิลตรงๆ ไม่ใช่แท็บในหน้านี้ */}
-        <SourceRow row={rows.snapshots} onOpen={() => navigate("/mkt/ads/billing")} />
-        {rows.fileImport && <SourceRow row={rows.fileImport} onOpen={() => setTab("fileimport")} />}
+        </SourceGroup>
       </div>
-      {unusedProviders.length > 0 && <p className="sy-note">ยังไม่ใช้: {unusedProviders.join(" · ")}</p>}
+      {unusedProviders.length > 0 && <div className="sy-later"><span>ยังไม่ใช้</span><ul aria-label="แพลตฟอร์มแอดที่ยังไม่ใช้">{unusedProviders.map((name) => <li key={name}>{name}</li>)}</ul></div>}
     </section>
 
     {/* ChatGPT ads ไม่มี API ให้ดึง — ค่าแอดเข้าระบบทางไฟล์เท่านั้น การ์ดนี้จึงอยู่คู่กับแหล่งข้อมูลอื่น */}
-    {canSync && <section className="sy-card" aria-labelledby="sy-import-title">
+    {canSync && <section className="sy-card" aria-labelledby="sy-import-title" ref={importRef}>
       <header className="sy-card-head">
-        <h2 id="sy-import-title">นำเข้าค่าแอดจากไฟล์</h2>
-        <button type="button" className="sy-ghost" onClick={() => setAddFileAccount(true)}>เพิ่มบัญชี</button>
+        <div><h2 id="sy-import-title" tabIndex={-1}>นำเข้าค่าแอดจากไฟล์</h2><p className="sy-card-sub">แพลตฟอร์มที่ยังไม่มี API ให้ดึง — อัปไฟล์รายงานรายวันจาก Ads Manager แทน</p></div>
+        <button type="button" className="sy-btn" onClick={() => setAddFileAccount(true)}><Plus size={14} aria-hidden="true" />เพิ่มบัญชี</button>
       </header>
       <ImportSpendPanel
         connections={fileConnections}
@@ -593,28 +706,37 @@ export function SyncStatusView() {
       onClose={() => setAddFileAccount(false)}
       onCreated={() => { setAddFileAccount(false); reload(); }} />}
 
-    <section className="sy-card" aria-label="รายละเอียด">
+    <section className="sy-card sy-detail" aria-label="รายละเอียด">
       <div className="sy-tabs" role="tablist" aria-label="รายละเอียดแต่ละเรื่อง" onKeyDown={(e) => {
         const i = TABS.findIndex(([key]) => key === tab);
         if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); const next = TABS[(i + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length][0]; setTab(next); document.getElementById(`sy-tab-${next}`)?.focus(); }
       }}>
-        {TABS.map(([key, label]) => <button type="button" key={key} id={`sy-tab-${key}`} role="tab" aria-selected={tab === key} aria-controls={`sy-panel-${key}`} tabIndex={tab === key ? 0 : -1} onClick={() => setTab(key)}>{label}</button>)}
+        {TABS.map(([key, label]) => {
+          const list = tabIssues[key];
+          return <button type="button" key={key} id={`sy-tab-${key}`} role="tab" aria-selected={tab === key} aria-controls={`sy-panel-${key}`} tabIndex={tab === key ? 0 : -1} onClick={() => setTab(key)}
+            aria-label={list.length ? `${label} · ควรดู ${list.length} เรื่อง` : undefined}>
+            {label}{list.length > 0 && <span className={`sy-tab-badge ${worstTone(list)}`} aria-hidden="true">{list.length}</span>}
+          </button>;
+        })}
       </div>
       <div className="sy-tabpanel" role="tabpanel" id={`sy-panel-${tab}`} aria-labelledby={`sy-tab-${tab}`}>
         {tab === "meta" && (rows.meta.state === "loading" ? <Skeleton lines={4} wide /> : <>
-          {metaAccounts.length ? <div className="sy-acct-table" role="table" aria-label="บัญชี Meta">
-            <div className="sy-acct head" role="row"><span role="columnheader">บัญชี</span><span role="columnheader">สถานะ</span><span role="columnheader">ดึงล่าสุด</span><span role="columnheader">วันที่ขาด</span><span role="columnheader">ตรวจยอดกับ Meta</span></div>
-            {[...metaAccounts].sort((a, b) => ({ error: 5, missing: 4, stale: 3, waiting: 2, syncing: 1, healthy: 0 }[b.state] - { error: 5, missing: 4, stale: 3, waiting: 2, syncing: 1, healthy: 0 }[a.state])).map((row) => <AccountRow key={row.key} row={row} />)}
-          </div> : <div className="sy-empty"><Database size={22} aria-hidden="true" /><strong>ยังไม่มีบัญชี Meta ที่เปิดใช้</strong><Link to="/mkt/ads?panel=settings&tab=sources">ไปตั้งค่าบัญชี</Link></div>}
-          <CreativeRunsPanel latestByConnection={latestBy(pipes.filter((run) => run.pipeline === "creatives"), (run) => run.connection_id)} accounts={metaAccounts} />
+          <div className="sy-pane-head">
+            <p>ค่าแอดและ Creative ของแต่ละบัญชี · บัญชีที่มีปัญหาขึ้นก่อน</p>
+            <Link to="/mkt/ads?panel=settings&tab=sources">จัดการบัญชี</Link>
+          </div>
+          {metaAccounts.length
+            ? <MetaAccountTable accounts={metaAccounts} brands={brands} latestByConnection={latestBy(pipes.filter((run) => run.pipeline === "creatives"), (run) => run.connection_id)} />
+            : <div className="sy-empty"><Database size={22} aria-hidden="true" /><strong>ยังไม่มีบัญชี Meta ที่เปิดใช้</strong><Link to="/mkt/ads?panel=settings&tab=sources">ไปตั้งค่าบัญชี</Link></div>}
         </>)}
         {tab === "sales" && (!ready("facts", "goals", "goalOverrides", "pipes") ? <Skeleton lines={5} wide /> : <div className="sy-sales-tab">
+          {(() => {
+            const salesRun = pipes.find((run) => run.pipeline === "sales") ?? null;
+            return <div className="sy-pane-head"><p>เป้าและยอดจากระบบขาย (TD · JD · TA) และระบบ TMK (JUNTAKARN){salesRun ? ` · ดึงล่าสุด ${when(salesRun.started_at)} (${ago(salesRun.started_at, now)})` : ""}</p></div>;
+          })()}
           <SalesCheckResult result={checkResult} />
-          <h3 className="sy-sub">เป้าเดือนนี้</h3>
           <GoalMatrix brands={brands} goals={goals} />
-          <h3 className="sy-sub">ความครบของข้อมูล</h3>
           <CoverageTable facts={facts} brands={brands} today={today} from={facts.reduce((min, fact) => (!min || fact.fact_date < min ? fact.fact_date : min), null) ?? salesSince} to={today} />
-          <h3 className="sy-sub">แหล่งอื่นในระบบขาย</h3>
           <InventoryList run={pipes.find((run) => run.pipeline === "inventory") ?? null} />
         </div>)}
         {tab === "access" && (!ready("oauth", "pipes") ? <Skeleton lines={3} wide /> : <AccessPanel authorizations={authorizations} salesRun={pipes.find((run) => run.pipeline === "sales") ?? null} />)}

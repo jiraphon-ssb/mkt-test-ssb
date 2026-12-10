@@ -1,7 +1,7 @@
 /* ตารางตัดสินใจ 2×2 + รายการ "สิ่งที่ต้องทำวันนี้" (สเปก 2026-09-21 หัวข้อ 5 และ 7)
    กติกา: ช่องไหนตัดสินไม่ได้ ห้ามเดาเป็นช้า · เรียงตามผลกระทบ ไม่ใช่ตามชื่อแบรนด์ */
 import { describe, expect, it } from "vitest";
-import { brandAdvice, byUrgency, overviewDigest } from "../src/modules/marketing/ads/overviewActions.js";
+import { brandAdvice, byUrgency, decideLine } from "../src/modules/marketing/ads/overviewActions.js";
 import { monthClock, paceOf } from "../src/modules/marketing/ads/paceEngine.js";
 
 const clock = monthClock("2026-09-21");
@@ -51,7 +51,7 @@ describe("brandAdvice — ตารางตัดสินใจ (ยอด 2 �
 
 /* ทดสอบแบบใช้งานจริง 27 ก.ย. (อาร์ต "แก้เลยตามนี้"): ผู้บริหารเปิดมาต้องรู้ใน 1 บรรทัดว่าเดือนนี้เป็นยังไง และเรื่องไหนก่อน
    ตารางแบรนด์เรียงตามความด่วน (ชื่อแบรนด์ไม่ได้บอกว่าต้องดูใครก่อน) */
-describe("เรียงแบรนด์ตามความด่วน + บรรทัดสรุป", () => {
+describe("เรียงแบรนด์ตามความด่วน", () => {
   const brand = (id, rev, revTarget, spend, budget) => {
     const p = of(rev, revTarget, spend, budget);
     return { id, name: id.toUpperCase(), pace2: { rev: p.revPace, budget: p.budgetPace, advice: brandAdvice(p) } };
@@ -66,23 +66,24 @@ describe("เรียงแบรนด์ตามความด่วน + �
     expect(byUrgency(list).map((x) => x.id)).toEqual(["b", "c2", "c", "a", "d"]);
     expect(list.map((x) => x.id)).toEqual(["a", "d", "c", "b", "c2"]);
   });
-  it("overviewDigest: คาดขาดเป้าเท่าไร · เกินงบกี่แบรนด์ · เรื่องแรกคือแบรนด์ที่ด่วนสุด", () => {
-    const overall = { rev: paceOf({ actual: 2100, target: 4000, clock }) };   // คาดปิด 2,100 × 30 ÷ 21 = 3,000
-    const g = overviewDigest({ overallPace: overall, brands: [a, b, c, d] });
-    expect(g.shortfall).toBeCloseTo(1000, 6);
-    expect(g.overBudget).toBe(1);
-    expect(g.companyOver).toBe(false);   // ไม่ได้ส่งจังหวะงบรวมมา = ไม่รู้ ไม่ใช่เกิน
-    expect(g.first).toMatchObject({ id: "b", name: "B", action: "ตรวจแคมเปญ/ครีเอทีฟทันที" });
-    // ตรวจรอบ 27 ก.ย. ดึก: งบรวมเกินแล้วต้องบอก — เดิมขึ้นแค่ "เกินงบ 2 แบรนด์" อ่านเหมือนปัญหาเฉพาะบางแบรนด์
-    const over = { ...overall, budget: paceOf({ actual: 1300, target: 1000, clock, direction: "spend" }) };
-    expect(overviewDigest({ overallPace: over, brands: [a, b] }).companyOver).toBe(true);
+});
+
+/* ประโยคใต้หน้าปัดยอด — ใช้คำสถานะเดียวกับป้ายทั้งแอป (9 ธ.ค. 69: 100.02% เคยขึ้น "เหนือแผน ฿63.22") */
+describe("decideLine", () => {
+  const rev = (over) => ({ state: "ontrack", value: 1.0002, gap: 63.22, remaining: 652840, requiredDaily: 28384.35, daysLeft: 23, ...over });
+  /* บรรทัดสองบอก "ต่อวัน" — ยอดคงเหลือทั้งก้อนอยู่ในตัวเลขฝั่งซ้ายของ hero แล้ว (อาร์ต 9 ธ.ค. 69: ส่วนยอดขายมีที่โล่ง/ซ้ำ) */
+  it("ถึงแผนไม่ถึง 105% = ตามแผน · บอกส่วนที่เกินแยก · บรรทัดสองเป็นยอดเฉลี่ยต่อวันที่ต้องรักษา", () => {
+    expect(decideLine(rev())).toEqual({ tone: "emerald", text: "ตามแผน · เกิน ฿63.22", more: "รักษาเฉลี่ย ฿28,384.35/วัน อีก 23 วันก็ถึงเป้า" });
   });
-  it("ทุกแบรนด์ปกติ = ไม่มีเรื่องแรก · คาดเกินเป้า = shortfall ติดลบ · ยังไม่ตั้งเป้ารวม = ไม่มีตัวเลขคาด", () => {
-    const g = overviewDigest({ overallPace: { rev: paceOf({ actual: 3500, target: 4000, clock }) }, brands: [a, d] });
-    expect(g.first).toBeNull();
-    expect(g.overBudget).toBe(0);
-    expect(g.shortfall).toBeLessThan(0);
-    expect(overviewDigest({ overallPace: { rev: paceOf({ actual: 3500, target: null, clock }) }, brands: [a] }).shortfall).toBeNull();
-    expect(overviewDigest({ overallPace: null, brands: [a] })).toBeNull();
+  it("≥105% = เหนือแผน", () => {
+    expect(decideLine(rev({ value: 1.34, gap: 26000 })).text).toBe("เหนือแผน ฿26,000.00");
+  });
+  it("ช้ากว่าแผน = บอกยอดต่อวันที่ต้องทำ", () => {
+    expect(decideLine(rev({ state: "bad", value: 0.66, gap: -11000 }))).toEqual({ tone: "rose", text: "ช้ากว่าแผน ฿11,000.00", more: "ต้องทำให้ได้เฉลี่ย ฿28,384.35/วัน ใน 23 วันที่เหลือ" });
+  });
+  it("ตัดสินไม่ได้ / ไม่มีข้อมูล", () => {
+    expect(decideLine(rev({ state: "unknown", reason: "no_target" })).tone).toBe("zinc");
+    expect(decideLine(rev({ gap: null }))).toBeNull();
+    expect(decideLine(undefined)).toBeNull();
   });
 });

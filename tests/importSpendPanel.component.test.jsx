@@ -102,3 +102,53 @@ describe("ImportSpendPanel — Google Ads", () => {
     expect(screen.queryByRole("button", { name: /ยืนยันนำเข้า/ })).toBeNull();
   });
 });
+
+/* รื้อ 9 ธ.ค. 69 (อาร์ต "ต่อเลย ครีเอทมาได้เลย") — เลือกบัญชีเป็นการ์ด (เห็นว่าแต่ละบัญชีอัปล่าสุดเมื่อไร)
+   ลากไฟล์มาวางได้ · มีประวัติไฟล์ที่นำเข้าของบัญชีที่เลือก */
+describe("ImportSpendPanel — รื้อหน้าตา", () => {
+  const g = { id: "g-1", provider: "google", external_account_id: "123", account_name: "TEAMDEE Google Ads", brand_name: "TEAMDEE", currency: "THB" };
+  const batches = [
+    { id: "b2", connection_id: "c-1", file_name: "oct-week2.csv", date_from: "2026-10-08", date_to: "2026-10-14", row_count: 7, spend_total: 1520.5, created_at: "2026-10-15T03:00:00Z", file_hash: "h2" },
+    { id: "b1", connection_id: "c-1", file_name: "oct-week1.csv", date_from: "2026-10-01", date_to: "2026-10-07", row_count: 7, spend_total: 1400, created_at: "2026-10-08T03:00:00Z", file_hash: "h1" },
+    { id: "b9", connection_id: "g-1", file_name: "google.csv", date_from: "2026-10-01", date_to: "2026-10-02", row_count: 2, spend_total: 100, created_at: "2026-10-03T03:00:00Z", file_hash: "h9" },
+  ];
+
+  it("บัญชีไม่เกิน 4 = การ์ดให้เลือก บอกแพลตฟอร์มและไฟล์ล่าสุดของแต่ละบัญชี", () => {
+    open({ connections: [conn, g], batches });
+    const group = screen.getByRole("radiogroup", { name: "บัญชีที่จะนำเข้า" });
+    const [first, second] = screen.getAllByRole("radio");
+    expect(first.checked).toBe(true);
+    expect(group.textContent).toContain("ChatGPT Ads");
+    expect(group.textContent).toContain("Google Ads");
+    expect(first.closest("label").textContent).toMatch(/ล่าสุด.*14 ต\.ค\./);
+    fireEvent.click(second);
+    expect(second.checked).toBe(true);
+  });
+
+  it("ชื่อบัญชีซ้ำกับชื่อแบรนด์ = แสดงครั้งเดียว (ไม่ขึ้น TEAMDEE · TEAMDEE)", () => {
+    open({ connections: [{ ...conn, account_name: "TEAMDEE" }, g], batches });
+    expect(screen.getAllByRole("radio")[0].closest("label").querySelector("b").textContent).toBe("TEAMDEE");
+  });
+  it("ประวัติไฟล์ที่นำเข้า = เฉพาะบัญชีที่เลือก ใหม่ก่อน", () => {
+    open({ connections: [conn, g], batches });
+    const list = screen.getByRole("list", { name: "ไฟล์ที่นำเข้าล่าสุด" });
+    const items = list.querySelectorAll("li");
+    expect(items[0].textContent).toContain("oct-week2.csv");
+    expect(items[1].textContent).toContain("oct-week1.csv");
+    expect(list.textContent).not.toContain("google.csv");
+    fireEvent.click(screen.getAllByRole("radio")[1]);
+    expect(screen.getByRole("list", { name: "ไฟล์ที่นำเข้าล่าสุด" }).textContent).toContain("google.csv");
+  });
+
+  it("ลากไฟล์มาวางที่ช่อง = อ่านไฟล์แล้วขึ้นสรุปให้ตรวจเหมือนกดเลือก", async () => {
+    open();
+    const zone = screen.getByText(/ลากไฟล์ CSV มาวาง/).closest(".imp-drop");
+    const file = new File([CSV], "drop.csv", { type: "text/csv" });
+    Object.defineProperty(file, "text", { value: async () => CSV });
+    fireEvent.dragOver(zone, { dataTransfer: { files: [file], types: ["Files"] } });
+    expect(zone.className).toContain("is-over");
+    fireEvent.drop(zone, { dataTransfer: { files: [file], types: ["Files"] } });
+    const box = await screen.findByRole("group", { name: /ตรวจก่อนนำเข้า/ });
+    expect(box.textContent).toContain("drop.csv");
+  });
+});

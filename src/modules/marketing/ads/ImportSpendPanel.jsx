@@ -3,8 +3,9 @@
 
    กติกาแกนกลางของหน้านี้: **เลือกไฟล์แล้วยังไม่เขียน** — ขึ้นสรุปให้ตรวจก่อนเสมอ
    เพราะไฟล์ผิดบัญชี/ผิดช่วงวัน เขียนทับไปแล้วรู้ตัวทีหลังคือหายนะ */
-import { useState } from "react";
-import { FileUp, TriangleAlert, Upload } from "lucide-react";
+import { useId, useState } from "react";
+import { FileText, TriangleAlert, Upload } from "lucide-react";
+import { PlatformIcon } from "./PlatformIcon.jsx";
 import { Dropdown } from "../ui/Dropdown.jsx";
 import { apiClient } from "../../../foundation/data/apiClient.js";
 import { parseSpendCsv } from "./importCsv.js";
@@ -13,6 +14,12 @@ import { adsErrorText } from "./adsSyncMessages.js";
 import { dayTh, money } from "./billFormat.js";
 
 const PROVIDER_LABEL = { openai: "ChatGPT Ads", google: "Google Ads" };
+const ACCOUNT_CARDS_MAX = 4;   // บัญชีเกินนี้กลับไปใช้ dropdown — การ์ดเยอะเกินกินพื้นที่
+const HISTORY_MAX = 4;
+const rangeTh = (from, to) => (!from ? "—" : from === to ? dayTh(from) : `${dayTh(from)} – ${dayTh(to)}`);
+/** ชื่อบัญชีที่ตั้งเหมือนชื่อแบรนด์ (เช่น TEAMDEE) ไม่ต้องขึ้นซ้ำสองครั้ง */
+const accountName = (item) => [...new Set([item.brand_name, item.account_name].filter(Boolean))].join(" · ");
+const byNewest = (a, b) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? ""));
 
 export function ImportSpendPanel({ connections = [], batches = [], importFn, loadExisting, onImported }) {
   const runImport = importFn ?? apiClient.ads.importFacts;
@@ -22,20 +29,21 @@ export function ImportSpendPanel({ connections = [], batches = [], importFn, loa
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [done, setDone] = useState(null);
+  const [over, setOver] = useState(false);   // กำลังลากไฟล์อยู่เหนือช่อง
+  const uid = useId();
 
   const connection = connections.find((item) => item.id === connectionId) ?? connections[0] ?? null;
+  const batchesOf = (id) => batches.filter((batch) => batch.connection_id === id).sort(byNewest);
 
   if (connections.length === 0) {
     return <section className="imp" aria-label="นำเข้าค่าแอดจากไฟล์">
-      <header className="imp-head"><FileUp size={16} /><h3>นำเข้าค่าแอดจากไฟล์</h3></header>
       <p className="imp-empty">ยังไม่มีบัญชีที่ป้อนข้อมูลด้วยไฟล์ — เพิ่มบัญชีก่อน แล้วค่อยอัปไฟล์จาก Ads Manager</p>
     </section>;
   }
 
-  const onPick = async (event) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";                 // เลือกไฟล์เดิมซ้ำได้
-    if (!file || !connection) return;
+  /* อ่านไฟล์ → ขึ้นสรุปให้ตรวจ (ทั้งกดเลือกและลากมาวางใช้ทางเดียวกัน) */
+  const readFile = async (file) => {
+    if (!file || !connection || busy) return;
     setError(null); setDone(null); setBusy(true);
     try {
       const text = await file.text();
@@ -58,6 +66,14 @@ export function ImportSpendPanel({ connections = [], batches = [], importFn, loa
       setError(adsErrorText(readError, "อ่านไฟล์ไม่สำเร็จ"));
     } finally { setBusy(false); }
   };
+  const onPick = (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";                 // เลือกไฟล์เดิมซ้ำได้
+    readFile(file);
+  };
+  const onDragOver = (event) => { event.preventDefault(); if (!busy) setOver(true); };
+  const onDrop = (event) => { event.preventDefault(); setOver(false); readFile(event.dataTransfer?.files?.[0]); };
+  const pickAccount = (value) => { setConnectionId(value); setStaged(null); setDone(null); setError(null); };
 
   const confirm = async () => {
     if (!staged?.rows.length || !connection) return;
@@ -76,23 +92,37 @@ export function ImportSpendPanel({ connections = [], batches = [], importFn, loa
   };
 
   const p = staged?.preview;
+  const label = (item) => PROVIDER_LABEL[item?.provider] ?? item?.provider ?? "";
+  const history = connection ? batchesOf(connection.id).slice(0, HISTORY_MAX) : [];
+  /* รื้อ 9 ธ.ค. 69: ซ้าย = เลือกบัญชี (การ์ดบอกไฟล์ล่าสุดของแต่ละบัญชี) · ขวา = ช่องวางไฟล์ใหญ่ · ล่าง = ไฟล์ที่นำเข้าล่าสุด */
   return <section className="imp" aria-label="นำเข้าค่าแอดจากไฟล์">
-    <header className="imp-head">
-      <FileUp size={16} /><h3>นำเข้าค่าแอดจากไฟล์</h3>
-      <small>{PROVIDER_LABEL[connection?.provider] ?? connection?.provider}</small>
-    </header>
-
-    <div className="imp-pick">
-      <label className="imp-field">
-        <span>บัญชี</span>
-        <Dropdown className="dd--block" ariaLabel="บัญชีที่จะนำเข้า"
-          options={connections.map((item) => [item.id, [PROVIDER_LABEL[item.provider] ?? item.provider, item.brand_name, item.account_name].filter(Boolean).join(" · ")])}
-          value={connection?.id ?? ""} onChange={(value) => { setConnectionId(value); setStaged(null); setDone(null); }} />
-      </label>
-      <label className="imp-file">
-        <input type="file" accept=".csv,text/csv" onChange={onPick} disabled={busy} />
-        <span><Upload size={14} /> เลือกไฟล์ CSV</span>
-      </label>
+    <div className="imp-grid">
+      <div className="imp-col">
+        <p className="imp-label" aria-hidden="true">บัญชี</p>
+        {connections.length <= ACCOUNT_CARDS_MAX
+          ? <div className="imp-accts" role="radiogroup" aria-label="บัญชีที่จะนำเข้า">
+            {connections.map((item) => {
+              const last = batchesOf(item.id)[0];
+              const on = item.id === connection?.id;
+              return <label key={item.id} className={`imp-acct${on ? " is-on" : ""}`}>
+                <input type="radio" name={`${uid}-acct-radio`} value={item.id} checked={on} onChange={() => pickAccount(item.id)} disabled={busy} />
+                <span className="imp-acct-plat"><PlatformIcon channel={label(item)} size={16} />{label(item)}</span>
+                <b>{accountName(item)}</b>
+                <small>{last ? `ไฟล์ล่าสุด ${rangeTh(last.date_from, last.date_to)}` : "ยังไม่เคยนำเข้า"}</small>
+              </label>;
+            })}
+          </div>
+          : <Dropdown className="dd--block" ariaLabel="บัญชีที่จะนำเข้า"
+            options={connections.map((item) => [item.id, [label(item), accountName(item)].filter(Boolean).join(" · ")])}
+            value={connection?.id ?? ""} onChange={pickAccount} />}
+      </div>
+      <div className={`imp-drop${over ? " is-over" : ""}${busy ? " is-busy" : ""}`}
+        onDragOver={onDragOver} onDragEnter={onDragOver} onDragLeave={() => setOver(false)} onDrop={onDrop}>
+        <input type="file" accept=".csv,text/csv" onChange={onPick} disabled={busy} aria-label={`เลือกไฟล์ CSV ของ ${connection ? label(connection) : "บัญชีที่เลือก"}`} />
+        <span className="imp-drop-ico" aria-hidden="true"><Upload size={20} /></span>
+        <b>{busy ? "กำลังอ่านไฟล์…" : over ? "ปล่อยไฟล์ได้เลย" : "ลากไฟล์ CSV มาวาง หรือกดเพื่อเลือกไฟล์"}</b>
+        <small><span>ไฟล์รายงานรายวันจาก {connection ? label(connection) : "Ads Manager"}</span><span>ระบบขึ้นสรุปให้ตรวจก่อน ยังไม่บันทึกจนกว่าจะกดยืนยัน</span></small>
+      </div>
     </div>
 
     {staged?.parse?.errors?.length > 0 && <ul className="imp-errors" role="alert">
@@ -100,7 +130,7 @@ export function ImportSpendPanel({ connections = [], batches = [], importFn, loa
     </ul>}
 
     {p && <div className="imp-review" role="group" aria-label="ตรวจก่อนนำเข้า">
-      <h4>ตรวจก่อนนำเข้า · {staged.fileName}</h4>
+      <h4><FileText size={15} aria-hidden="true" /><span>ตรวจก่อนนำเข้า</span><span className="imp-file-name" title={staged.fileName}>{staged.fileName}</span></h4>
       <dl className="imp-sum">
         <div><dt>ช่วงวัน</dt><dd>{dayTh(p.from)} – {dayTh(p.to)}</dd></div>
         <div><dt>จำนวนวัน</dt><dd>{p.dayCount} วัน</dd></div>
@@ -119,5 +149,18 @@ export function ImportSpendPanel({ connections = [], batches = [], importFn, loa
 
     {done && <p className="imp-done" role="status">นำเข้าแล้ว — เพิ่มใหม่ {done.inserted ?? 0} วัน · ทับของเดิม {done.updated ?? 0} วัน</p>}
     {error && <p className="imp-errors" role="alert">{error}</p>}
+
+    {history.length > 0 && <div className="imp-history">
+      <p className="imp-label">ไฟล์ที่นำเข้าล่าสุด</p>
+      <ul aria-label="ไฟล์ที่นำเข้าล่าสุด">
+        {history.map((batch) => <li key={batch.id ?? batch.file_hash}>
+          <FileText size={14} aria-hidden="true" />
+          <span className="imp-h-name" title={batch.file_name}>{batch.file_name || "ไม่มีชื่อไฟล์"}</span>
+          <span className="imp-h-range">{rangeTh(batch.date_from, batch.date_to)}{batch.row_count ? ` · ${batch.row_count} วัน` : ""}</span>
+          <span className="imp-h-total">{money(Number(batch.spend_total))}</span>
+          <span className="imp-h-when">นำเข้า {batch.created_at ? dayTh(String(batch.created_at).slice(0, 10)) : "—"}</span>
+        </li>)}
+      </ul>
+    </div>}
   </section>;
 }

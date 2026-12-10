@@ -1,7 +1,6 @@
 /* CampaignsView — หน้าตัดสินใจระดับแคมเปญ · ตัวเลขทั้งหมดมาจาก adsCampaigns.js */
 import { useMemo } from "react";
-import { Link } from "react-router-dom";
-import { Search, Settings2 } from "lucide-react";
+import { Search } from "lucide-react";
 import { Dropdown } from "../ui/Dropdown.jsx";
 import { CompareControl } from "../ui/CompareControl.jsx";
 import { useApp } from "../useMkt.jsx";
@@ -13,7 +12,7 @@ import { DateRangePicker } from "../ui/DateRangePicker.jsx";
 import { CampaignsTable } from "./CampaignsTable.jsx";
 import { CampaignDetail } from "./CampaignDetail.jsx";
 import { useAdsData } from "../ads/useAdsData.js";
-import { AdsSourceControl, AdsSourceNotice } from "../ads/AdsSourceControl.jsx";
+import { AdsSourceNotice } from "../ads/AdsSourceControl.jsx";
 import { adsErrorText } from "../ads/adsSyncMessages.js";
 import { StatusSnapshotNote } from "../creatives/StatusSnapshotNote.jsx";
 import "../ads/adsWorkspace.css";
@@ -33,7 +32,6 @@ export function CampaignsView() {
   const { period, compare, channel, status, q: query } = filters;
   const setCompare = (next) => setFilters({ compare: next });
   const setChannel = (next) => setFilters({ channel: next });
-  const setBrandSel = (next) => setFilters({ brand: next });
   const setStatus = (next) => setFilters({ status: next });
   const setQuery = (next) => setFilters({ q: next });
 
@@ -44,28 +42,22 @@ export function CampaignsView() {
   const shownFrom = isoDay(new Date(v.range.start));
   const shownTo = v.range.end > v.range.start ? isoDay(new Date(new Date(v.range.end).getTime() - 1)) : shownFrom;   // ช่วงว่าง = วันเริ่ม
   const changeRange = ({ period: nextPeriod, from, to }) => setFilters({ period: nextPeriod, from, to });
-  const advancedCount = [status].filter((x) => x !== "all").length;
-  const clearAdvanced = () => setFilters({ status: "all" });
 
   return <main className="aw cp">
-    <section className="cp-command" aria-label="ตัวกรองแคมเปญ">
-      <header className="cp-page-head">
-        <div><h1>แคมเปญ</h1><p>ดูผลงานและเลือกรายการที่ควรทำต่อ</p></div>
-        <div className="cp-page-actions"><AdsSourceControl ads={ads} /><Link className="aw-settings-link" to="/mkt/ads?panel=settings"><Settings2 size={15} /> ตั้งค่า</Link></div>
-      </header>
+    {/* หัวแบบเดียวกับหน้าค่าแอด (อาร์ต 9 ธ.ค. 69 "ไปทำหน้าแคมเปญต่อ"): ชื่อซ้าย ตัวกรองขวา วันที่ท้ายสุด
+        ช่วงไม่พูดซ้ำใต้ชื่อ (อยู่บนตัวเลือกวันแล้ว) · จำนวนอยู่ที่หัวรายการ · ค้นหาย้ายไปหัวรายการ เพราะกรองรายการนั้น
+        สถานะเป็นตัวเลือกในแถว — เดิมซ่อนอยู่ในเมนู "ตัวกรอง" ที่มีตัวเลือกเดียว */}
+    <section className="aw-toolbar aw-toolbar--bare" aria-label="ตัวกรองแคมเปญ">
+      <header className="aw-header"><div className="aw-title"><h1>แคมเปญ</h1></div>
+        <div className="aw-controls">
+          {/* แบรนด์เลือกจากเมนูปุ่มลอยตัวเดียว (useBrandChoice เขียน ?brand= ให้หน้ารายงาน) */}
+          <Dropdown label="ช่องทาง" options={[["all", "ทุกช่องทาง"], ...v.channelList.map((c) => [c, c])]} value={channel} onChange={setChannel} />
+          <Dropdown label="สถานะ" options={[["all", "ทั้งหมด"], ...v.statuses.map((x) => [x, x === "active" ? "เปิดอยู่" : "ปิดอยู่"])]} value={status} onChange={setStatus} />
+          <CompareControl period={period} value={compare} onChange={setCompare} />
+          <DateRangePicker period={period} from={shownFrom} to={shownTo} max={todayLocal} through={v.cutoff} onChange={changeRange} />
+        </div></header>
       <AdsSourceNotice ads={ads} todayOnly={period === "today"} />
       <StatusSnapshotNote note={v.statusNote} />
-      <div className="cp-filters">
-        <DateRangePicker period={period} from={shownFrom} to={shownTo} max={todayLocal} through={v.cutoff} onChange={changeRange} />
-        <Dropdown label="แบรนด์" options={[["all", "ทุกแบรนด์"], ...v.brands.map((b) => [b.id, `${b.name} · ${v.byBrand[b.id]?.count ?? 0}`])]} value={v.selectedBrand} onChange={setBrandSel} />
-        <Dropdown label="ช่องทาง" options={[["all", "ทุกช่องทาง"], ...v.channelList.map((c) => [c, c])]} value={channel} onChange={setChannel} />
-        <CompareControl period={period} value={compare} onChange={setCompare} />
-        <details className="cp-more-filters"><summary>ตัวกรอง{advancedCount ? ` · ${advancedCount}` : ""}</summary><div>
-          <label><span>สถานะ</span><Dropdown className="dd--block" ariaLabel="สถานะ" options={[["all", "ทั้งหมด"], ...v.statuses.map((x) => [x, x === "active" ? "เปิดอยู่" : "ปิดอยู่"])]} value={status} onChange={setStatus} /></label>
-          {advancedCount > 0 && <button type="button" onClick={clearAdvanced}>ล้างตัวกรอง</button>}
-        </div></details>
-        <label className="cp-search ads-search"><Search size={14} aria-hidden="true" /><input aria-label="ค้นหาแคมเปญ" type="search" placeholder="ค้นหาชื่อแคมเปญ" value={query} onChange={(e) => setQuery(e.target.value)} /></label>
-      </div>
     </section>
 
     {/* โหมด Meta Pilot: สถานะข้อมูลอยู่ในแถบแหล่งข้อมูลแล้ว · กล่องนี้อ่านจาก settings (ข้อมูลจำลอง) จะขัดกัน — สุขภาพจากฐานจริงทำในรอบถัดไป */}
@@ -73,6 +65,6 @@ export function CampaignsView() {
 
     {/* ช่วงที่ข้อมูลยังไม่เข้า (เช่น "วันนี้") = บอกว่ามีถึงวันไหน แทน "ไม่มีข้อมูล ลองเปลี่ยนช่วง" (ตรวจรอบ 28 ก.ย.) */}
     {isDataPending({ real: ads.source === "meta_pilot", range: v.range, dataThrough: v.dataThrough, hasData: !v.scopeEmpty }) ? <DataPending label={rangeLabel(shownFrom, shownTo)} through={v.dataThrough} /> :
-    <CampaignsTable rows={v.rows} audiences={v.audiences} loading={v.loading} loadError={v.loadError} onRetry={ads.reload} loadErrorText={adsErrorText(ads.pilot?.error, null)} compareLabel={v.compareLabel} scopeEmpty={v.scopeEmpty} initialOpenName={filters.open} onOpenHandled={() => setFilters({ open: "" })} renderDetail={(row) => <CampaignDetail row={row} compareLabel={v.compareLabel} canPreview={ads.canPreview} />} />}
+    <CampaignsTable search={<label className="cp-search ads-search"><Search size={14} aria-hidden="true" /><input aria-label="ค้นหาแคมเปญ" type="search" placeholder="ค้นหาชื่อแคมเปญ" value={query} onChange={(e) => setQuery(e.target.value)} /></label>} rows={v.rows} audiences={v.audiences} loading={v.loading} loadError={v.loadError} onRetry={ads.reload} loadErrorText={adsErrorText(ads.pilot?.error, null)} compareLabel={v.compareLabel} scopeEmpty={v.scopeEmpty} initialOpenName={filters.open} onOpenHandled={() => setFilters({ open: "" })} renderDetail={(row) => <CampaignDetail row={row} compareLabel={v.compareLabel} canPreview={ads.canPreview} />} />}
   </main>;
 }

@@ -1,24 +1,15 @@
 .cl { --cl-accent:var(--accent); max-width:none; }
 /* หัวหน้า + แถบตัวกรอง: ใช้สไตล์กลาง .ads-page-* จาก adsSectionTabs.css (เหมือนหน้าแคมเปญ) — ที่นี่เหลือแค่ส่วนเฉพาะ */
-.cl-command { margin-bottom:16px; }
-.cl-head-actions>a { display:inline-flex; align-items:center; gap:6px; min-height:34px; padding:0 11px; border:1px solid var(--line); border-radius:8px; color:var(--ink); font-size:11px; font-weight:650; }
-.cl-filters select,.cl-filters input { min-width:128px; }
-.cl-search { position:relative; margin-left:auto; }.cl-search svg { position:absolute; left:9px; top:50%; transform:translateY(-50%); color:var(--ink-soft); }.cl-search input { width:220px; padding-left:29px; }
 .cl-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:13px; }
-/* ช่องติ๊ก "เทียบ" — เดิม 13px ต่ำกว่าเกณฑ์ 24px ของ WCAG 2.2 (กดที่ป้ายได้ทั้งแถบ) */
-.cl-check { display:flex; align-items:center; gap:7px; align-self:flex-start; min-height:24px; color:var(--ink-soft); font-size:11px; cursor:pointer; }.cl-check input { width:17px; height:17px; accent-color:var(--accent); }
 .cl-metrics { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:0; margin-top:11px; padding:11px 0; border-block:1px solid var(--line); }.cl-metrics>div { display:grid; gap:4px; padding:0 8px; border-left:1px solid var(--line); }.cl-metrics>div:first-child { padding-left:0; border:0; }.cl-metrics span { color:var(--ink-soft); font-size:11px; }.cl-metrics b { overflow:hidden; text-overflow:ellipsis; font-size:11px; font-variant-numeric:tabular-nums; }
-.cl-compare { margin:0 0 16px; padding:14px; border:1px solid var(--accent-line); border-radius:12px; background:var(--accent-tint); }.cl-compare>header { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; }.cl-compare>header div { display:flex; align-items:baseline; gap:8px; }.cl-compare>header strong { font-size:13px; }.cl-compare>header span { color:var(--ink-soft); font-size:11px; }.mkt-root .cl-compare>header button { color:var(--accent-text); font:inherit; font-size:11px; cursor:pointer; }
-.cl-compare-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }.cl-compare article { position:relative; display:grid; gap:4px; min-width:0; padding:11px; border:1px solid var(--line); border-radius:8px; background:var(--surface); }.cl-compare article>button { position:absolute; top:8px; right:8px; color:var(--ink-soft); cursor:pointer; }.cl-compare article>strong { padding-right:20px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; }.cl-compare article>small { color:var(--ink-soft); font-size:11px; }.cl-compare dl { display:grid; grid-template-columns:repeat(2,1fr); gap:6px; margin:6px 0 0; }.cl-compare dl div { display:grid; gap:2px; }.cl-compare dt { color:var(--ink-soft); font-size:11px; }.cl-compare dd { margin:0; font-size:11px; font-weight:700; font-variant-numeric:tabular-nums; }
 .cl-empty { display:grid; place-content:center; justify-items:center; min-height:360px; gap:7px; border:1px dashed var(--line); border-radius:12px; color:var(--ink-soft); }.cl-empty strong { color:var(--ink); font-size:13px; }.cl-empty span { font-size:11px; }
 @media(max-width:1250px){.cl-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(max-width:1050px){.cl-compare-grid{grid-template-columns:repeat(2,minmax(0,1fr));}.cl-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.cl-search{margin-left:0}.cl-command{position:static}}
-@media(max-width:650px){.cl-command>header{display:grid}.cl-head-actions{flex-wrap:wrap}.cl-compare-grid{grid-template-columns:1fr}.cl-grid{grid-template-columns:1fr}.cl-filters>label,.cl-filters select,.cl-filters input,.cl-search input{width:100%}.cl-filters>label{flex:1 1 140px}.cl-search{flex-basis:100%!important}}
+@media(max-width:1050px){.cl-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){.cl-grid{grid-template-columns:1fr}.mkt-root .cl .aw-controls .ads-search{flex:1 1 100%;max-width:none}}
 .mkt-root .cl-links { display:flex; gap:10px; margin-left:auto; }
 .mkt-root .cl-links a { display:inline-flex; align-items:center; gap:3px; color:var(--accent-text); font-size:11px; text-decoration:none; }
-.mkt-root .cl-links a:focus-visible { outline:2px solid var(--aw-accent,var(--accent)); outline-offset:2px; border-radius:4px; }
+.mkt-root .cl-links a:focus-visible { outline:2px solid var(--focus); outline-offset:2px; border-radius:4px; }
 /* ── เนื้อหาการ์ด: ตัวอักษรอ่านง่ายขึ้น (เดิม 8–9px) · ชื่อ 2 บรรทัด ── */
-.mkt-root .cl-check { font-size:11px; }
 .mkt-root .cl-metrics span { font-size:11px; }
 .mkt-root .cl-metrics b { font-size:13px; }
 .mkt-root .cl-action { font-size:11px; }
@@ -50,68 +41,32 @@
 .cl-rule--pass { background:var(--ok-soft); }.cl-rule--pass b { color:var(--ok-text); }
 .cl-rule--pending b,.cl-rule--nodata b { color:var(--warn-text); }
 
-/* เทียบตามรูปแบบชิ้นงาน */
-.cl-formats { margin:0 0 14px; padding:16px 18px; border:1px solid var(--line); border-radius:12px; background:var(--surface); }
-.cl-formats h2 { margin:0 0 4px; font-size:14px; }
-.cl-formats table { width:100%; border-collapse:collapse; font-size:13px; margin-top:8px; }
-.cl-formats th,.cl-formats td { padding:9px 10px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
-.cl-formats th:first-child { text-align:left; }
-.cl-formats thead th { color:var(--ink-soft); font-size:11px; font-weight:600; }
-.mkt-root .cl-formats tbody th button { min-height:28px; padding:0; color:var(--ink); font:inherit; font-weight:650; cursor:pointer; text-decoration:underline; text-decoration-color:var(--line); text-underline-offset:3px; }
-.cl-formats tr.is-selected { background:var(--surface-2); }
 .cl-best { color:var(--ok-text); font-size:11px; font-weight:650; }
-.cl-formats .aw-key { margin:8px 0 0; font-size:11px; color:var(--ink-soft); }
 
 /* ตัวกรองรองพับไว้ (รีวิว UX 25 ก.ย.) — ปุ่มหน้าตาเดียวกับ dropdown ข้างๆ · กางแล้วขึ้นบรรทัดใหม่เต็มแถว */
-.mkt-root .cl-more { display:contents; }
+/* ตัวกรองรอง = เมนูลอยใต้ปุ่ม (9 ธ.ค. 69) — เดิมกางเป็นแถวในแถบตัวกรอง ตอนนี้อยู่ในแถวหัวหน้าซึ่งกางไม่ได้ */
+.mkt-root .cl-more { position:relative; flex:none; }
 .mkt-root .cl-more > summary { display:inline-flex; align-items:center; gap:6px; min-height:32px; padding:0 12px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--ink); font-size:12px; font-weight:600; cursor:pointer; list-style:none; }
 .mkt-root .cl-more > summary::-webkit-details-marker { display:none; }
 .mkt-root .cl-more > summary::after { content:"▾"; color:var(--ink-soft); font-size:10px; }
 .mkt-root .cl-more[open] > summary::after { content:"▴"; }
-.mkt-root .cl-more-body { display:flex; flex-wrap:wrap; gap:8px; flex-basis:100%; }
+.mkt-root .cl-more-body { position:absolute; z-index:30; top:calc(100% + 8px); right:0; display:grid; gap:8px; width:260px; padding:12px; border:1px solid var(--line); border-radius:10px; background:var(--surface); box-shadow:0 12px 32px rgb(0 0 0 / .35); }
+.mkt-root .cl-more-body .dd, .mkt-root .cl-more-body .dd > button { width:100%; }
+/* ท้ายเมนู: สถานะกฎ + ลิงก์ตั้ง/แก้กฎ (ย้ายมาจากแถบสรุปที่ถอด 9 ธ.ค. 69) */
+.mkt-root .cl-more-foot { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 10px; margin:4px 0 0; padding-top:10px; border-top:1px solid var(--line); color:var(--ink-soft); font-size:12px; }
+.mkt-root .cl-more-link { color:var(--ink); font-weight:650; text-decoration:underline; text-decoration-color:var(--line); text-underline-offset:3px; }
+.mkt-root .cl-more-link:hover { text-decoration-color:currentColor; }
+.mkt-root .cl-more-link:focus-visible { outline:2px solid var(--focus); outline-offset:2px; border-radius:3px; }
+/* ค้นหาอยู่แถวหัวเป็นตัวแรก (กลับแถวเดิม 9 ธ.ค. 69) · สไตล์ช่องใช้ .ads-search กลาง */
+.mkt-root .cl .aw-controls .ads-search { margin-left:0; }
+@media(max-width:760px){.mkt-root .cl-more-body{right:auto;left:0}}
 
 /* สลับ ตาราง | การ์ด (25 ก.ย.) — ตารางครีเอทีฟกลางเป็นค่าเริ่ม */
-.mkt-root .cl-view-switch { display:inline-flex; gap:2px; margin:0; padding:3px; border:1px solid var(--line); border-radius:9px; background:var(--surface-2); }
-.mkt-root .cl-view-switch button { min-height:30px; padding:0 14px; border:0; border-radius:7px; background:none; color:var(--ink-soft); font:inherit; font-size:12px; font-weight:650; cursor:pointer; }
-.mkt-root .cl-view-switch button[aria-pressed="true"] { background:var(--surface); color:var(--ink); box-shadow:0 1px 2px rgb(0 0 0 / .12); }
-.cl-table-wrap { padding:6px 10px 10px; }
 
 /* แถบสรุปบรรทัดเดียว + ชิปผลกฎ (สเปก 2026-09-25 — แทนกล่องกฎ/สรุปผลกฎ/การ์ดสรุป 5 ใบ) */
 
 /* แผงสรุป + ผลกฎ (รื้อ 26 ก.ย.) — แผงเดียวสองชั้น · ตัวเลขแบบป้าย/ค่า · กรองผลกฎแบบแบ่งช่อง ขึ้นบรรทัดใหม่ได้ไม่ล้นขวา */
-.cl-bar { margin:14px 0 12px; border:1px solid var(--line); border-radius:12px; background:var(--surface); }
-.cl-bar-top { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px 20px; padding:12px 16px; }
-.cl-stats { display:flex; flex-wrap:wrap; gap:10px 28px; }
-.cl-stats > div { display:grid; gap:2px; }
-.cl-stats span { color:var(--ink-soft); font-size:11px; }
-.cl-stats b { color:var(--ink); font-size:17px; font-weight:700; font-variant-numeric:tabular-nums; line-height:1.2; }
-.cl-stats .warn b { color:var(--warn-text,var(--ink)); }
-.mkt-root .cl-bar-toggle, .cl-bar-toggle { display:inline-flex; align-items:center; gap:6px; min-height:34px; padding:0 12px; border:1px solid var(--line); border-radius:99px; background:none; color:var(--ink); font:inherit; font-size:12px; font-weight:650; cursor:pointer; }
-.cl-bar-toggle svg { transition:transform .16s ease; }
-.cl-bar-toggle[aria-expanded="true"] { background:var(--surface-2); }
-.cl-bar-toggle[aria-expanded="true"] svg { transform:rotate(180deg); }
-.cl-bar-rules { display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; padding:10px 16px; border-top:1px solid var(--line); }
-.cl-seg { display:flex; flex-wrap:wrap; gap:4px; padding:3px; border-radius:10px; background:var(--surface-2); }
-.mkt-root .cl-seg button, .cl-seg button { display:inline-flex; align-items:baseline; gap:6px; min-height:32px; padding:0 12px; border:0; border-radius:8px; background:none; color:var(--ink-soft); font:inherit; font-size:12px; font-weight:600; cursor:pointer; white-space:nowrap; }
-.cl-seg button b { color:var(--ink); font-weight:700; font-variant-numeric:tabular-nums; }
-.cl-seg button small { color:var(--ink-soft); font-size:11px; font-weight:500; font-variant-numeric:tabular-nums; }
-.cl-seg button.fail b { color:var(--bad-text); } .cl-seg button.pass b { color:var(--ok-text); }
-.mkt-root .cl-seg button[aria-pressed="true"], .cl-seg button[aria-pressed="true"] { background:var(--surface); color:var(--ink); box-shadow:0 1px 2px #00000014, inset 0 0 0 1px var(--line); }
-.cl-seg button:focus-visible, .cl-bar-toggle:focus-visible, .cl-bar-link:focus-visible { outline:2px solid var(--aw-accent,var(--accent)); outline-offset:2px; }
-.cl-bar-note { color:var(--warn-text,var(--ink-soft)); font-size:12px; } .cl-bar-note.muted { color:var(--ink-soft); }
-.cl-bar-link { color:var(--accent-text,var(--ink)); font-size:12px; font-weight:650; text-decoration:underline; text-decoration-color:var(--line); text-underline-offset:3px; }
-@media (max-width:700px) {
-  .cl-bar-top, .cl-bar-rules { padding:10px 12px; }
-  .cl-stats { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:100%; gap:10px 16px; }
-  .cl-bar-toggle { width:100%; justify-content:center; }
-  .cl-seg { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:100%; }
-  .mkt-root .cl-seg button, .cl-seg button { flex-wrap:wrap; justify-content:center; align-items:center; min-height:40px; white-space:normal; }
-}
 
-/* สูตรและที่มา — เชิงอรรถทั้งหน้าที่เดียว พับไว้ท้ายหน้า (26 ก.ย.) */
-.cl-notes { margin:18px 0 4px; }
-.cl-notes > summary { width:fit-content; color:var(--ink-soft); font-size:12px; font-weight:650; cursor:pointer; }
-.cl-notes ul { margin:8px 0 0; padding:12px 14px 12px 30px; border:1px solid var(--line); border-radius:10px; background:var(--surface); color:var(--ink-soft); font-size:12px; line-height:1.7; }
 
 /* กำลังโหลด / ภาพพัง (26 ก.ย.) */
 .cl-loading > span { display:block; margin:14px 0 10px; color:var(--ink-soft); font-size:12.5px; }

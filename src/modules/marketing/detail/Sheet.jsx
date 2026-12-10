@@ -20,7 +20,7 @@ const sheetStack = [];
  * @param {string}  [p.dirtyMessage]  ข้อความในกล่องยืนยันตอนจะปิดทั้งที่ยังไม่บันทึก
  */
 export function Sheet({
-  eyebrow, title, head, subhead, wide, compact, onClose, children, footer,
+  eyebrow, title, head, subhead, wide, compact, className, onClose, children, footer,
   dirty = false, dirtyMessage,
 }) {
   const boxRef = useRef(null);
@@ -67,7 +67,7 @@ export function Sheet({
   requestCloseRef.current = requestClose;
 
   return (<><div className="overlay" onClick={requestClose}>
-   <div ref={boxRef} className={`sheet ${wide ? "wide" : ""} ${compact ? "compact" : ""}`} role="dialog" aria-modal="true" aria-label={title ?? eyebrow ?? "dialog"} onClick={(e) => e.stopPropagation()}>
+   <div ref={boxRef} className={`sheet ${wide ? "wide" : ""} ${compact ? "compact" : ""} ${className ?? ""}`} role="dialog" aria-modal="true" aria-label={title ?? eyebrow ?? "dialog"} onClick={(e) => e.stopPropagation()}>
     {/* ไม่มีหัวเรื่อง = ไม่ต้องมีแถบหัว (กันพื้นที่ว่างเปล่า) — ปุ่มปิดลอยมุมขวา */}
     {head || title || eyebrow || subhead ? (<div className="sheet-head">
       <div className="sheet-head-row">

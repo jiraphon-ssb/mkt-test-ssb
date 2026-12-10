@@ -1,0 +1,172 @@
+/* ปุ่มลอยมุมขวาล่าง + แผงไปทุกที่ (แทน sidebar · 9 ธ.ค. 69) — อยู่นอก .mkt-root ใช้ --color-* ของ theme.css ตรงๆ
+   ชั้น: เหนือหัวตาราง sticky (≤45) ใต้ modal/ลิ้นชักของหน้า (≥60) · ปุ่ม 53 อยู่เหนือแผง 52 · กระดิ่งเปิดแผงที่ 80
+   น้ำเงิน (plan) = หน้าที่อยู่ + ขีด "ควรถึงวันนี้" เท่านั้น · ไม่ใช้วงขอบน้ำเงินตอนโฟกัส (อาร์ต: "ขอบๆ แบบนี้แปลก") */
+.isl-pill, .isl-panel, .isl-scrim {
+  --isl-bg: #1B212E; --isl-line: #333B4E; --isl-hair: #262D3C; --isl-raised: #242B3B; --isl-well: #2A3142;
+  --isl-ink: var(--color-zinc-100); --isl-ink-2: var(--color-zinc-400); --isl-ink-3: var(--color-zinc-500); --isl-faint: #6E778A; --isl-dim: #4A5468;
+  --isl-line-hi: #47506A; --isl-bar: #9AA4B8; --isl-scrim: rgba(7,10,16,.5);
+  --isl-actual: #DCE3EF; --isl-plan: var(--color-plan-500); --isl-plan-ink: var(--color-plan-300); --isl-plan-tint: rgba(91,147,245,.14);
+  --ease-sheet: cubic-bezier(.32,.72,0,1); --ease-out: cubic-bezier(.23,1,.32,1); --ease-io: cubic-bezier(.77,0,.175,1);
+}
+.isl-pill, .isl-panel {
+  background: var(--isl-bg); border: 1px solid var(--isl-line); color: var(--isl-ink); font-family: var(--font-sans);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.045), 0 1px 2px rgba(0,0,0,.45), 0 10px 24px -8px rgba(0,0,0,.55), 0 32px 64px -24px rgba(0,0,0,.7);
+}
+
+/* ── ปุ่ม: แบบ B ปุ่มกลม (อาร์ตเลือก 9 ธ.ค. 69) ── */
+.isl-pill {
+  position: fixed; z-index: 53; right: 24px; bottom: 24px;
+  display: grid; place-items: center; width: 60px; height: 60px; padding: 0;
+  border-radius: 50%; cursor: pointer;
+  transition: transform 160ms var(--ease-out), background-color 150ms ease, opacity 160ms ease 140ms, filter 160ms ease 140ms;
+}
+/* ปุ่มสีอ่อนบนหน้ามืด = เด่นที่สุดบนจอ (อาร์ต 9 ธ.ค. 69 "เอาเด่นๆ") · ตัวแปรของปุ่มเป็นชุดสว่าง ส่วนแผงยังมืด
+   ตอนยืด/หด ปุ่มจางทับแผง 160ms จึงเป็นการละลาย ไม่ใช่กะพริบ */
+.isl-pill {
+  --isl-ink: #121722; --isl-ink-3: #535C6F; --isl-well: #CDD4DF; --isl-ink-2: #3B4354;
+  background: #E4E8F0; border-color: #F4F6FA; color: var(--isl-ink);
+  box-shadow: 0 1px 2px rgba(0,0,0,.5), 0 16px 36px -10px rgba(0,0,0,.8);
+}
+@media (hover: hover) and (pointer: fine) { .isl-pill:hover { background: #F1F4F8; } }
+.isl-pill:active { transform: scale(.96); }
+.isl-pill.is-gone { opacity: 0; filter: blur(4px); pointer-events: none; transition: opacity 160ms ease, filter 160ms ease; }
+/* ปุ่มอยู่เหนือแผง (53 > 52) — ตอนแผงยืด/หดจากกรอบปุ่ม ปุ่มจางหาย/จางกลับ · is-snap = เปิด-ปิดด้วยคีย์บอร์ด สลับทันที */
+.isl-pill.is-snap, .isl-pill.is-snap .isl-tip { transition: none; }
+.isl-pill:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+
+/* ไอคอนของหน้า — เปลี่ยนหน้า = เบลอสลับ (key ใหม่ → เล่นใหม่) */
+.isl-ico { display: grid; place-items: center; animation: isl-swap 220ms var(--ease-out); }
+.isl-ico svg { width: 26px; height: 26px; stroke-width: 1.9; }
+/* มุมปุ่ม = แบรนด์ที่ดู · วงสีพื้นหน้ารอบ ๆ ให้ดูเป็นป้ายแปะ ไม่กลืนกับปุ่ม */
+.isl-badge { position: absolute; right: -4px; bottom: -4px; display: grid; border-radius: 7px; box-shadow: 0 0 0 2.5px var(--color-zinc-950); animation: isl-swap 220ms var(--ease-out); }
+.isl-badge .ads-brandmark, .isl-badge .isl-all { border-radius: 6px; }
+
+/* ป้ายชื่อหน้า: โผล่ตอนชี้ (หน่วงนิดกันวูบตอนเมาส์ผ่าน) หรือโฟกัสด้วยคีย์บอร์ด · ซ่อนทันทีตอนออก */
+.isl-tip {
+  position: absolute; right: calc(100% + 12px); top: 50%;
+  display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 12px; border: 1px solid #333B4E; border-radius: 10px;
+  background: #242B3B; color: var(--color-zinc-100); font-size: 13px; line-height: 1.2; white-space: nowrap;
+  box-shadow: 0 1px 2px rgba(0,0,0,.45), 0 10px 24px -8px rgba(0,0,0,.6);
+  opacity: 0; transform: translate(6px, -50%); pointer-events: none;
+  transition: opacity 120ms ease, transform 180ms var(--ease-out);
+}
+.isl-tip b { font: 600 14px/1.2 var(--font-display); }
+.isl-tip-brand { color: var(--color-zinc-400); margin-left: -4px; }
+.isl-tip kbd { padding: 3px 6px; border: 1px solid #47506A; border-radius: 6px; color: var(--color-zinc-400); font: 500 11px/1 var(--font-sans); }
+@media (hover: hover) and (pointer: fine) { .isl-pill:hover .isl-tip { opacity: 1; transform: translate(0, -50%); transition-delay: 150ms; } }
+.isl-pill:focus-visible .isl-tip { opacity: 1; transform: translate(0, -50%); }
+.isl-pill.is-gone .isl-tip { opacity: 0; transition: none; }
+/* เปลี่ยนชื่อ/ไอคอน = เบลอสลับ */
+@keyframes isl-swap { from { filter: blur(4px); opacity: 0; } }
+
+.isl-all { border-radius: 4px; }
+/* ชื่อหน้า/แบรนด์เปลี่ยน = เบลอสลับคำ (key ใหม่ → เล่นใหม่) */
+@keyframes isl-swap { from { filter: blur(4px); opacity: 0; } }
+
+.isl-all { display: inline-grid; place-items: center; flex: none; border-radius: 8px; background: var(--isl-well); color: var(--isl-ink-2); }
+.isl-pill .ads-brandmark, .isl-panel .ads-brandmark { display: inline-grid; place-items: center; flex: none; border-radius: 8px; object-fit: cover; font-weight: 700; }
+
+/* ── ฉากหลัง ── */
+.isl-scrim { position: fixed; inset: 0; z-index: 51; background: var(--isl-scrim); animation: isl-fade 280ms ease; transition: opacity 240ms ease; }
+.isl-scrim:not(.is-on) { opacity: 0; }
+@keyframes isl-fade { from { opacity: 0; } }
+
+/* ── แผง ── */
+.isl-panel {
+  position: fixed; z-index: 52; right: 20px; bottom: 20px;
+  width: min(620px, calc(100vw - 40px)); max-height: calc(100dvh - 40px); overflow: auto; overscroll-behavior: contain;
+  border-radius: 24px; font-size: 14px; line-height: 1.5;
+}
+.isl-panel .isl-rise { transition: opacity 220ms ease, transform 340ms var(--ease-out); }
+.isl-panel.is-anim .isl-rise { transition-delay: calc(40ms + var(--i, 0) * 22ms); }
+.isl-panel.is-pre .isl-rise { opacity: 0; transform: translateY(8px); transition: none; }
+.isl-panel.is-leaving .isl-rise { opacity: 0; transition: opacity 90ms ease; transition-delay: 0ms; }
+.isl-panel .isl-search.isl-rise { --i: 0; }
+.isl-panel .isl-foot.isl-rise { transition-delay: 0ms; }
+.isl-panel.is-anim .isl-foot.isl-rise { transition-delay: 200ms; }
+.isl-panel.is-leaving .isl-foot.isl-rise { transition-delay: 0ms; }
+
+.isl-search { display: flex; align-items: center; gap: 12px; height: 62px; padding: 0 20px; border-bottom: 1px solid var(--isl-hair); cursor: text; }
+.isl-search > svg { flex: none; width: 18px; height: 18px; color: var(--isl-ink-3); }
+.isl-search input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; color: var(--isl-ink); font: 500 16.5px/1 var(--font-sans); }
+.isl-search input:focus, .isl-search input:focus-visible { outline: none; }
+.isl-search input::placeholder { color: var(--isl-ink-3); }   /* #6E778A ได้แค่ 3.58:1 — ตก AA */
+@media (hover: none) { .isl-search kbd { display: none; } }   /* จอสัมผัสไม่มี ⌘K */
+.isl-search kbd { flex: none; padding: 4px 7px; border: 1px solid var(--isl-line); border-radius: 7px; color: var(--isl-ink-3); font: 500 11px/1 var(--font-sans); }
+
+.isl-body { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); }
+.isl-col { padding: 12px 10px 14px; }
+.isl-col + .isl-col { border-left: 1px solid var(--isl-hair); }
+.isl-col h2 { display: flex; justify-content: space-between; gap: 8px; margin: 10px 0 4px; padding: 0 10px; color: var(--isl-ink-3); font-size: 12px; font-weight: 500; }
+.isl-col section:first-child h2, .isl-col > h2:first-child { margin-top: 2px; }
+.isl-col h2 small { color: var(--isl-ink-3); font-size: 11.5px; font-weight: 400; }
+.isl-col ul { list-style: none; margin: 0; padding: 0; }
+.isl-col li.is-miss { opacity: .18; }
+
+.isl-go { position: relative; display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 12px; height: 40px; padding: 0 10px; border-radius: 10px; color: var(--isl-ink); text-decoration: none; transition: background-color 110ms ease; }
+.isl-go svg { width: 18px; height: 18px; color: var(--isl-ink-2); stroke-width: 1.8; }
+.isl-go b { overflow: hidden; font-size: 14.5px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.isl-go small { color: var(--isl-ink-3); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.isl-go[aria-current="page"] small:not([class]) { color: var(--isl-ink-2); }   /* ink-3 บนพื้นน้ำเงินจาง = 4.22:1 ไม่ถึง 4.5 */
+.isl-go small.is-good { color: var(--color-emerald-300); }
+.isl-go small.is-near { color: var(--color-amber-400); }
+.isl-go small.is-bad { color: var(--color-rose-400); }
+.isl-go[aria-current="page"] { background: var(--isl-plan-tint); }
+.isl-go[aria-current="page"]::before { content: ""; position: absolute; left: 0; top: 11px; bottom: 11px; width: 2.5px; border-radius: 2px; background: var(--isl-plan); }
+.isl-go[aria-current="page"] svg { color: var(--isl-plan-ink); }
+@media (hover: hover) and (pointer: fine) { .isl-go:hover { background: var(--isl-raised); } .isl-go[aria-current="page"]:hover { background: var(--isl-plan-tint); } }
+
+.isl-soon { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8px; padding: 0 10px !important; }
+/* ระบบที่ยังไม่มี = ตัวที่กดไม่ได้ ตั้งใจให้จาง (WCAG ยกเว้นส่วนที่ใช้งานไม่ได้) · หัว "เร็วๆ นี้" ใช้สีอ่านได้ปกติ */
+.isl-soon li { display: flex; align-items: center; gap: 9px; height: 30px; overflow: hidden; color: var(--isl-faint); font-size: 13px; white-space: nowrap; }
+.isl-soon svg { flex: none; width: 15px; height: 15px; color: var(--isl-dim); stroke-width: 1.8; }
+
+.isl-brand { width: 100%; display: grid; grid-template-columns: 28px minmax(0, 1fr) 64px 40px; align-items: center; gap: 11px; height: 48px; padding: 0 10px; border: 1px solid transparent; border-radius: 12px; background: none; color: var(--isl-ink-2); text-align: left; cursor: pointer; font: inherit; transition: background-color 110ms ease, border-color 110ms ease, color 110ms ease, transform 160ms var(--ease-out); }
+.isl-brand:active { transform: scale(.98); }
+/* เมาส์กระพริบตรงขอบปุ่ม (อาร์ต 10 ธ.ค. 69) — ต้นเหตุ: Chrome คิดพื้นที่ชี้ตามขอบมน มุมโค้งของปุ่มจึงไม่ใช่ของปุ่ม
+   ปุ่มเรียงติดกันบน-ล่าง = ตรงรอยต่อมีช่องมุมที่ไม่ใช่ของใครเลย · ลากเมาส์ตามขอบ เคอร์เซอร์สลับมือ↔ลูกศร + พื้น hover ดับ-ติด
+   แผ่นใสสี่เหลี่ยมเต็มแถวคืนมุมให้ปุ่ม (ภาพยังมนเหมือนเดิม) · inset -1px ของแบรนด์ = ครอบขอบ 1px ด้วย */
+.isl-brand { position: relative; }
+.isl-go::after, .isl-brand::after { content: ""; position: absolute; inset: 0; }
+.isl-brand::after { inset: -1px; }
+.isl-brand b { overflow: hidden; font-size: 14px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.isl-brand em { color: var(--isl-ink-3); font: 600 12.5px/1 var(--font-display); font-style: normal; text-align: right; font-variant-numeric: tabular-nums; }
+.isl-bar { position: relative; height: 5px; border-radius: 3px; background: var(--isl-well); }
+.isl-bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--isl-bar); transition: width 620ms var(--ease-io), background-color 150ms ease; }
+.isl-bar s { position: absolute; top: -4px; bottom: -4px; left: 70%; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--isl-plan); }
+@media (hover: hover) and (pointer: fine) { .isl-brand:hover { background: var(--isl-raised); color: var(--isl-ink); } }
+.isl-brand[aria-pressed="true"] { border-color: var(--isl-line); background: var(--isl-raised); color: var(--isl-ink); }
+.isl-brand[aria-pressed="true"] .isl-bar i { background: var(--isl-actual); }
+
+/* ลูกศรเลือก / โฟกัสด้วยคีย์บอร์ด = พื้นสว่างขึ้น + เส้นในจางๆ (แทนวงขอบน้ำเงิน) */
+/* เส้นเทา #8A93A6 บนพื้น #242B3B = 4.59:1 (เกณฑ์ 3:1 ของ WCAG 1.4.11) — เดิม #47506A ได้แค่ 2:1 มองแทบไม่เห็น */
+.isl-go.is-kb, .isl-brand.is-kb,
+.isl-go:focus-visible, .isl-brand:focus-visible, .isl-tools :is(a, button):focus-visible { outline: none; background: var(--isl-raised); box-shadow: inset 0 0 0 1.5px var(--isl-ink-3); }
+
+/* จอเตี้ย แผงเลื่อนได้ — แถวล่าง (ผู้ใช้ ตั้งค่า ออก) ติดก้นแผงเสมอ ไม่ต้องเลื่อนหา */
+.isl-foot { position: sticky; bottom: 0; z-index: 1; display: flex; align-items: center; gap: 12px; height: 58px; padding: 0 12px 0 20px; border-top: 1px solid var(--isl-hair); background: var(--isl-bg); }
+.isl-me { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.isl-av { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 9px; background: var(--isl-well); font-size: 12px; font-weight: 600; }
+.isl-me b { display: block; overflow: hidden; font-size: 13px; font-weight: 500; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
+.isl-me span { display: block; color: var(--isl-ink-3); font-size: 12px; line-height: 1.3; }
+.isl-fresh { display: flex; align-items: center; gap: 7px; margin: 0 0 0 8px; color: var(--isl-ink-3); font-size: 12px; white-space: nowrap; }
+.isl-fresh i { width: 6px; height: 6px; border-radius: 50%; background: var(--color-emerald-400); }
+.isl-tools { display: flex; align-items: center; gap: 2px; margin-left: auto; }
+.isl-tools > a, .isl-tools > button { position: relative; width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 10px; background: none; color: var(--isl-ink-2); cursor: pointer; transition: background-color 110ms ease, transform 160ms var(--ease-out); }
+.isl-tools > a:active, .isl-tools > button:active { transform: scale(.94); }
+@media (hover: hover) and (pointer: fine) { .isl-tools > a:hover, .isl-tools > button:hover { background: var(--isl-raised); color: var(--isl-ink); } }
+.isl-tools svg { width: 18px; height: 18px; stroke-width: 1.8; }
+
+@media (max-width: 760px) {
+  .isl-pill { right: 14px; bottom: 14px; }
+  .isl-panel { right: 8px; bottom: 8px; width: calc(100vw - 16px); }
+  .isl-body { grid-template-columns: 1fr; }
+  .isl-col + .isl-col { border-left: 0; border-top: 1px solid var(--isl-hair); }
+  .isl-fresh { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .isl-panel .isl-rise { transform: none !important; }
+  .isl-bar i { transition: none; }
+  .isl-ico, .isl-badge { animation: none; }
+  .isl-pill, .isl-tip { transition-duration: 0ms !important; transition-delay: 0ms !important; }
+}

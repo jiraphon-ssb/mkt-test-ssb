@@ -18,3 +18,24 @@ describe("DateRangePicker — through", () => {
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ period: "7d", from: "2026-09-20", to: "2026-09-26" }));
   });
 });
+
+/* อาร์ต 9 ธ.ค. 69: หัวหน้าย้ายตัวกรองไปชิดขวา → popover ที่เปิดชิดซ้ายของปุ่มล้นขอบจอขวา (เดือนที่ 2 + ปุ่มยกเลิกโดนตัด)
+   ล้นขวาเมื่อไร = ชิดขวาของปุ่มแทน */
+describe("DateRangePicker — ไม่ล้นขอบจอ", () => {
+  const rectOf = (pop) => vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function () {
+    return this.classList.contains("drp-pop") ? { left: pop.left, right: pop.right, top: 0, bottom: 0, width: pop.right - pop.left, height: 0 } : { left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0 };
+  });
+  afterEach(() => vi.restoreAllMocks());
+  it("ล้นขวา = ชิดขวาของปุ่ม", () => {
+    rectOf({ left: 600, right: 1450 });
+    render(<DateRangePicker period="mtd" from="2026-12-01" to="2026-12-09" max="2026-12-09" onChange={() => {}} />);
+    fireEvent.click(document.querySelector(".drp-trigger"));
+    expect(document.querySelector(".drp-pop").classList.contains("drp-pop--end")).toBe(true);
+  });
+  it("พอดีจอ = ชิดซ้ายเหมือนเดิม", () => {
+    rectOf({ left: 40, right: 900 });
+    render(<DateRangePicker period="mtd" from="2026-12-01" to="2026-12-09" max="2026-12-09" onChange={() => {}} />);
+    fireEvent.click(document.querySelector(".drp-trigger"));
+    expect(document.querySelector(".drp-pop").classList.contains("drp-pop--end")).toBe(false);
+  });
+});

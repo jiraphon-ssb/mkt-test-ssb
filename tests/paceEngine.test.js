@@ -1,7 +1,7 @@
 /* Pace Engine กลาง — สูตรเดียวใช้ทั้ง ยอดขาย · งบ · ผลลัพธ์ (สเปก 2026-09-21 หัวข้อ 5)
    กติกาเหล็ก: ไม่รู้ = "ยังตัดสินใจไม่ได้" ห้ามแปลงเป็น 0 หรือเดาเป็นเขียว/แดง */
 import { describe, expect, it } from "vitest";
-import { monthClock, paceBucket, paceFlag, paceLabel, paceOf, paceTone, trendPaceState } from "../src/modules/marketing/ads/paceEngine.js";
+import { gaugeZones, monthClock, paceBucket, paceFlag, paceLabel, paceOf, paceTone, trendPaceState } from "../src/modules/marketing/ads/paceEngine.js";
 
 describe("monthClock", () => {
   it("นับวันที่ผ่านไปของเดือน · เดือนสั้นเดือนยาวถูกต้อง", () => {
@@ -85,7 +85,7 @@ describe("ยังตัดสินใจไม่ได้ — ต้อง�
 
 describe("ป้ายและโทนสี", () => {
   it("คำไทยตรงกับสถานะ · unknown ไม่ใช่สีเขียวหรือแดง", () => {
-    expect(paceLabel("ontrack")).toBe("เหนือแผน");
+    expect(paceLabel("ontrack", "higher", 1.2)).toBe("เหนือแผน");
     expect(paceLabel("warn")).toBe("ใกล้เป้า");
     expect(paceLabel("bad")).toBe("ช้ากว่าแผน");
     expect(paceLabel("unknown")).toBe("ยังตัดสินใจไม่ได้");
@@ -93,6 +93,18 @@ describe("ป้ายและโทนสี", () => {
     expect(paceLabel("warn", "spend")).toBe("ใช้เร็วกว่าแผน");
     expect(paceTone("unknown")).toBe("zinc");
     expect(paceTone("ontrack")).toBe("emerald");
+  });
+  /* 9 ธ.ค. 69 (อาร์ตเคาะ): 100.02% ห่างแผน ฿63 แต่ขึ้น "เหนือแผน" — 100–105% = "ตามแผน" · ≥105% = "เหนือแผน"
+     สถานะ/สีเดิม (ontrack เขียว) เปลี่ยนแค่คำ · ไม่ส่งค่ามา = "ตามแผน" (คำที่ไม่มีวันผิดเมื่อถึงแผน) */
+  it("ยอดถึงแผน: 100–105% = ตามแผน · ≥105% = เหนือแผน · ไม่รู้ค่า = ตามแผน", () => {
+    expect(paceLabel("ontrack", "higher", 1)).toBe("ตามแผน");
+    expect(paceLabel("ontrack", "higher", 1.0002)).toBe("ตามแผน");
+    expect(paceLabel("ontrack", "higher", 1.0499)).toBe("ตามแผน");
+    expect(paceLabel("ontrack", "higher", 1.05)).toBe("เหนือแผน");
+    expect(paceLabel("ontrack")).toBe("ตามแผน");
+    expect(paceLabel("ontrack", "spend", 1.3)).toBe("ตามแผน");             // งบใช้คำของตัวเอง ไม่แตะ
+    expect(paceLabel("ontrack", "rate_higher", 1.3)).toBe("ถึงเป้า");      // อัตราไม่แตะ
+    expect(paceLabel("warn", "higher", 0.9)).toBe("ใกล้เป้า");
   });
   it("paceFlag — ป้ายมุมการ์ด: บอกว่าต้องทำอะไร ไม่ซ้ำคำสถานะ · การ์ดปกติเงียบ (exception-based)", () => {
     expect(paceFlag("bad")).toEqual({ text: "ต้องเร่ง", tone: "rose" });            // ยอดช้า = เร่งยอด
@@ -160,4 +172,29 @@ describe("monthClockAsOf — คิดถึงวันที่ข้อมู
 it("forecastGap ตัดเป้าแบบเดียวกับที่แสดง (ไม่ปัด)", () => {
   const p = paceOf({ actual: 300, target: 1000.005, clock: { daysElapsed: 10, daysTotal: 30, elapsed: 10 / 30, daysLeft: 20 } });
   expect(p.forecastGap).toBe(-100);   // คาด 900.00 − เป้าที่แสดง 1,000.00
+});
+
+/* โซนเกณฑ์บนหน้าปัด (รื้อ UI 9 ธ.ค. 69) — วงในบางๆ บอกเกณฑ์ตรงบนหน้าปัด ต้องตรงกับเกณฑ์ที่ใช้ตัดสินจริงทุกข้อ */
+describe("gaugeZones", () => {
+  it("ยิ่งมากยิ่งดี (ยอด · ROAS): ต่ำกว่า 85% แย่ · 85–100% ใกล้ · 100% ขึ้นไปดี", () => {
+    const z = [[0, 0.85, "bad"], [0.85, 1, "warn"], [1, 2, "ok"]];
+    expect(gaugeZones("higher")).toEqual(z);
+    expect(gaugeZones("rate_higher")).toEqual(z);
+  });
+  it("ยิ่งน้อยยิ่งดี (%Ads): ถึงเพดานดี · เกินไม่เกิน 10% ใกล้ · เกินกว่านั้นแย่", () => {
+    expect(gaugeZones("rate_lower")).toEqual([[0, 1, "ok"], [1, 1.1, "warn"], [1.1, 2, "bad"]]);
+  });
+  it("งบ: ใช้ช้ากว่า 85% ไม่ใช่ความผิด (ไม่มีสี) · 85–110% ตามแผน · เกิน 110% ใช้เร็ว", () => {
+    expect(gaugeZones("spend")).toEqual([[0, 0.85, "none"], [0.85, 1.1, "ok"], [1.1, 2, "warn"]]);
+  });
+  it("เกณฑ์โซนตรงกับเกณฑ์ตัดสินจริง ที่ขอบทุกเส้น", () => {
+    for (const v of [0.84, 0.85, 0.99, 1, 1.5]) {
+      const zone = gaugeZones("higher").find(([a, b]) => v >= a && v < b)[2];
+      expect({ ok: "ontrack", warn: "warn", bad: "bad" }[zone]).toBe(trendPaceState({ ratio: v }));
+    }
+    for (const v of [0.84, 0.85, 1.1, 1.11]) {
+      const zone = gaugeZones("spend").find(([a, b]) => v >= a && (v < b || (b === 1.1 && v <= b)))[2];
+      expect({ none: "under", ok: "ontrack", warn: "warn" }[zone]).toBe(trendPaceState({ ratio: v, direction: "spend" }));
+    }
+  });
 });

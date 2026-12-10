@@ -1,7 +1,7 @@
 /* ตารางตัดสินใจของหน้า Overview (สเปก docs/superpowers/specs/2026-09-21-overview-redesign.md หัวข้อ 5, 7)
    คำถามเดียวที่ตอบ: วันนี้ต้องลงมือกับใครก่อน — ไม่ใช่ "ตัวเลขเป็นเท่าไร" ซึ่งการ์ดอื่นตอบอยู่แล้ว */
-import { fmtNum } from "../dash/charts/theme.js";
-import { paceBucket, paceReason } from "./paceEngine.js";
+import { fmtMoney, fmtNum } from "../dash/charts/theme.js";
+import { paceBucket, paceLabel, paceReason } from "./paceEngine.js";
 
 const pct = (value) => (value == null ? "—" : `${fmtNum(value * 100, 2)}%`);
 
@@ -46,7 +46,6 @@ export function brandAdvice({ revPace, budgetPace } = {}) {
 
 /* ทดสอบแบบใช้งานจริง 27 ก.ย. (อาร์ต "แก้เลยตามนี้"): ตารางแบรนด์เรียงตามความด่วน ไม่ใช่ลำดับชื่อ
    อันดับจากตารางตัดสินใจ (rank มาก = ด่วน) · เท่ากันเอาที่ขาดจากแผนมากกว่าก่อน · ตัดสินไม่ได้ (gap ไม่รู้) ไว้ท้าย */
-const URGENT_RANK = 2;   // ตั้งแต่ "ตามผลใกล้ชิด" ขึ้นไป = มีเรื่องต้องดู · ต่ำกว่านี้ (ตามแผน/โอกาสเพิ่มงบ) ไม่ใช่เรื่องด่วน
 export function byUrgency(brands = []) {
   const rank = (x) => x.pace2?.advice?.rank ?? 0;
   const gap = (x) => x.pace2?.rev?.gap;
@@ -55,16 +54,15 @@ export function byUrgency(brands = []) {
     || (gap(x) ?? 0) - (gap(y) ?? 0));
 }
 
-/** บรรทัดสรุปบนสุดของภาพรวม — คาดขาดเป้าเท่าไร · ค่าแอดเกินงบกี่แบรนด์ · เรื่องแรกคือแบรนด์ไหน
-    shortfall บวก = คาดขาด · ติดลบ = คาดเกินเป้า · null = ยังคาดไม่ได้ (ไม่มีเป้า/ข้อมูล) */
-export function overviewDigest({ overallPace, brands = [] } = {}) {
-  if (!overallPace) return null;
-  const forecastGap = overallPace.rev?.forecastGap;
-  const top = byUrgency(brands)[0];
-  return {
-    shortfall: forecastGap == null || !Number.isFinite(forecastGap) ? null : -forecastGap,
-    overBudget: brands.filter((x) => x.pace2?.advice?.overBudget).length,
-    companyOver: Boolean(overallPace.budget?.overTarget),   // งบรวมทั้งบริษัทใช้เกินแล้ว (ตรวจรอบ 27 ก.ย. ดึก)
-    first: top && (top.pace2?.advice?.rank ?? 0) >= URGENT_RANK ? { id: top.id, name: top.name, action: top.pace2.advice.action } : null,
-  };
+/** ประโยคตัดสินใจใต้หน้าปัดยอด — ต้องเร่งวันละเท่าไร หรือเหลืออีกเท่าไร
+    คำสถานะมาจาก paceLabel ชุดเดียวกับป้ายทั้งแอป (ถึงแผนแต่ไม่ถึง 105% = "ตามแผน" แล้วบอกส่วนเกินแยก) */
+export function decideLine(rev) {
+  if (!rev) return null;
+  if (rev.state === "unknown") return { tone: "zinc", text: `ยังตัดสินใจไม่ได้ — ${paceReason(rev.reason) ?? "ข้อมูลไม่ครบ"}` };
+  if (rev.gap == null) return null;
+  if (rev.gap < 0) return { tone: "rose", text: `ช้ากว่าแผน ${fmtMoney(-rev.gap)}`,
+    more: rev.requiredDaily == null ? null : `ต้องทำให้ได้เฉลี่ย ${fmtMoney(rev.requiredDaily)}/วัน ใน ${rev.daysLeft} วันที่เหลือ` };
+  const label = paceLabel("ontrack", "higher", rev.value);
+  return { tone: "emerald", text: label === "เหนือแผน" ? `เหนือแผน ${fmtMoney(rev.gap)}` : `ตามแผน · เกิน ${fmtMoney(rev.gap)}`,
+    more: rev.requiredDaily == null ? null : `รักษาเฉลี่ย ${fmtMoney(rev.requiredDaily)}/วัน อีก ${rev.daysLeft} วันก็ถึงเป้า` };
 }

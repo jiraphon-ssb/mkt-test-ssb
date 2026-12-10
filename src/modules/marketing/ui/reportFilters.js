@@ -7,7 +7,7 @@ import { PERIOD_PRESETS, isoDay, periodRange } from "../adsScope.js";
 export const SHARED_FILTER_DEFAULTS = { period: "mtd", compare: "previous", channel: "all", basis: "total", brand: "all" };
 const SHARED_KEYS = ["period", "from", "to", "compare", "channel", "basis", "brand"];
 const PERIODS = new Set([...PERIOD_PRESETS.map(([key]) => key), "custom"]);
-const ALLOWED = { compare: ["previous", "lastMonth"], basis: ["total", "new"] };
+const ALLOWED = { compare: ["previous", "lastMonth"], basis: ["total", "new", "old"] };
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 export const REPORT_FILTERS_SESSION_KEY = "ssb.report.filters";
 

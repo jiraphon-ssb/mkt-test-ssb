@@ -50,14 +50,7 @@ describe("สิทธิ์", () => {
     expect(await screen.findByText(/เฉพาะหัวหน้าทีม/)).toBeTruthy();
     expect(screen.queryByText(/฿150,807/)).toBeNull();
   });
-  it("แท็บ บิล & กระทบยอด เห็นเฉพาะ team_lead", async () => {
-    const { AdsSectionTabs } = await import("../src/modules/marketing/ads/AdsSectionTabs.jsx");
-    render(<MemoryRouter><AdsSectionTabs /></MemoryRouter>);
-    expect(screen.getByText("บิล & กระทบยอด")).toBeTruthy();
-    cleanup(); state.role = "staff";
-    render(<MemoryRouter><AdsSectionTabs /></MemoryRouter>);
-    expect(screen.queryByText("บิล & กระทบยอด")).toBeNull();
-  });
+  /* เมนูบิลเห็นเฉพาะ team_lead — ย้ายไปเทสที่ tests/sidebar.component.test.jsx (แท็บเดิมกลายเป็นเมนู sidebar 9 ธ.ค. 69) */
 });
 
 describe("1) จ่ายไปเท่าไหร่ + ปกติไหม", () => {
@@ -389,5 +382,133 @@ describe("ขอบเขตเดือน + โหลดไม่สำเร�
     cleanup(); state.adsSource = "mock";
     show();
     expect((await screen.findByRole("alert")).textContent).not.toContain("ยังถูกต้อง");
+  });
+});
+
+/* รื้อหน้า 10 ธ.ค. 69 (อาร์ต: "รื้อมาได้ทั้งหมด ทำแบบสุด") — หัวหน้าเดียวกับหน้า Sync · กราฟตัดบัตรรายวัน
+   รางบัญชีด้านซ้ายของใบเสร็จบอกยอด+จำนวนใบของแต่ละบัญชี (ใช้กรองด้วย) · ระดับเรื่องเป็นคำ ไม่ใช่สีอย่างเดียว */
+describe("หน้าตาใหม่ (รื้อ 10 ธ.ค. 69)", () => {
+  const setup = () => {
+    state.snapshots = [{ external_account_id: "999000999", account_name: "Finix2", account_status: 1, balance_cents: 0, month_spend: { "2026-09": 300050 } }];
+    state.charges = [
+      bill("111000111", "2026-09-03", 7000, "t-1"), bill("111000111", "2026-09-10", 1541.92, "t-2"),
+      bill("999000999", "2026-09-05", 3000.5, "t-3"), bill("111000111", "2026-09-12", 7000, "failed:2026-09-12T03:00:00+0000", "failed"),
+    ];
+  };
+  const rail = () => screen.findByRole("group", { name: "เลือกบัญชี" });
+  const chart = () => screen.queryByRole("img", { name: /ตัดบัตรรายวัน/ });
+  const dayCol = (iso) => document.querySelector(`.bl-days [data-day="${iso}"]`);
+
+  it("หัวหน้าแบบเดียวกับหน้า Sync (ไม่มีกรอบ) · ปุ่มเดือนยังอยู่", async () => {
+    show();
+    const h1 = await screen.findByRole("heading", { level: 1, name: "บิลค่าแอด" });
+    expect(h1.closest(".aw-toolbar--bare")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "เดือนก่อนหน้า" })).toBeTruthy();
+  });
+  it("รางบัญชี: ทั้งหมด + แต่ละบัญชีบอกยอดที่ตัดสำเร็จและจำนวนใบ · บัญชีที่ยังไม่มีบิลบอกตรงๆ", async () => {
+    setup(); show();
+    await list();
+    const group = await rail();
+    const all = within(group).getByRole("button", { name: /^ทั้งหมด/ });
+    expect(all.textContent).toContain("฿11,542.42");
+    expect(all.textContent).toContain("3 ใบ");
+    const td = within(group).getByRole("button", { name: /^TEAMDEE/ });
+    expect(td.textContent).toContain("฿8,541.92");          // ตัดไม่ผ่านไม่นับ
+    expect(td.textContent).toContain("2 ใบ");
+    cleanup(); state.snapshots = []; state.charges = [];
+    show();
+    expect(within(await rail()).getByRole("button", { name: /^TEAMDEE/ }).textContent).toContain("ยังไม่มีบิล");
+  });
+  it("กราฟตัดบัตรรายวัน: ช่องละวันทั้งเดือน · รวมเฉพาะที่ตัดสำเร็จ · วันที่ยังไม่ถึงจาง · เลือกบัญชีแล้ววันอื่นจาง", async () => {
+    setup(); show();
+    await list();
+    await waitFor(() => expect(chart()).toBeTruthy());
+    expect(document.querySelectorAll(".bl-days [data-day]")).toHaveLength(30);
+    expect(dayCol("2026-09-03").getAttribute("title")).toContain("3 ก.ย. · ฿7,000.00 · 1 ใบ");
+    expect(dayCol("2026-09-12").getAttribute("title")).toContain("ไม่มีการตัดบัตร");     // ตัดไม่ผ่าน = ไม่มีเงินออก
+    expect(dayCol("2026-09-28").classList.contains("is-today")).toBe(true);
+    expect(dayCol("2026-09-29").classList.contains("is-future")).toBe(true);
+    await chip("Finix2");
+    expect(dayCol("2026-09-05").getAttribute("title")).toContain("Finix2 ฿3,000.50");
+    expect(dayCol("2026-09-03").classList.contains("is-dim")).toBe(true);
+  });
+  it("ยังไม่มีบิล = ไม่มีกราฟ", async () => {
+    show();
+    await screen.findAllByText(/เดือนนี้ยังไม่มีรายการตัดบัตร —/);
+    expect(chart()).toBeNull();
+  });
+  it("ใบเสร็จวันเดียวกันติดกัน = แถวหลังไม่พิมพ์วันซ้ำ (ชื่อปุ่มยังบอกวัน)", async () => {
+    state.charges = [bill("111000111", "2026-09-05", 100, "a"), bill("111000111", "2026-09-05", 200, "b"), bill("111000111", "2026-09-04", 300, "c")];
+    show();
+    const rows = await items();
+    expect(rows[0].querySelector(".bl-item-date").classList.contains("is-cont")).toBe(false);
+    expect(rows[1].querySelector(".bl-item-date").classList.contains("is-cont")).toBe(true);
+    expect(rows[2].querySelector(".bl-item-date").classList.contains("is-cont")).toBe(false);
+    expect(within(rows[1]).getByRole("button").getAttribute("aria-label")).toContain("5 ก.ย.");
+  });
+  it("เรื่องที่ต้องดูมีระดับเป็นคำ: แดง = ต้องแก้ · เหลือง = เตือน", async () => {
+    state.snapshots = [{ external_account_id: "111000111", account_name: "Finix1", account_status: 1, balance_cents: 52000 }];
+    state.charges = [upload("TX-1", "2026-09-05", 100000), bill("111000111", "2026-09-12", 7000, "failed:2026-09-12T03:00:00+0000", "failed")];
+    show();
+    await waitFor(() => expect(issues()).toContain("ยอดค้างใน Meta"));
+    const levels = [...screen.getByRole("region", { name: "เรื่องที่ต้องดู" }).querySelectorAll(".bl-level")].map((el) => el.textContent);
+    expect(levels).toContain("ต้องแก้");
+    expect(levels).toContain("เตือน");
+  });
+});
+describe("เลือกบัญชีที่ยังไม่มีบิล", () => {
+  it("บอกว่าบัญชีนั้นยังไม่มีบิล ไม่ใช่ 'เดือนนี้ยังไม่มีรายการ' (บัญชีอื่นมี)", async () => {
+    state.charges = [bill("999000999", "2026-09-05", 3000.5, "t-3")];
+    state.snapshots = [{ external_account_id: "999000999", account_name: "Finix2", account_status: 1, balance_cents: 0 }];
+    show();
+    await list();
+    await chip("TEAMDEE");
+    expect(await screen.findByText(/TEAMDEE ยังไม่มีบิลใน ก\.ย\. 2569 — บัญชีอื่นมี 1 รายการ/)).toBeTruthy();
+    expect(screen.queryByText(/เดือนนี้ยังไม่มีรายการตัดบัตร/)).toBeNull();
+  });
+});
+
+/* หน้าต่างรายละเอียดบิล รื้อ 10 ธ.ค. 69 — หัว: แบรนด์ซ้าย ยอดขวา (ไม่มีหัวเล็กเหนือชื่อ) · เลขรายการ+คัดลอกบรรทัดเดียว
+   ยอดบิลแตกเป็นส่วนประกอบที่บวกกันลงตัว · แท่งรายวันมีป้ายวัน+ยอดทุกแท่ง (ไม่ใช่สีน้ำเงิน — สีน้ำเงินสงวนให้แผน) */
+describe("หน้าต่างรายละเอียดบิล (รื้อ 10 ธ.ค. 69)", () => {
+  const open = async (re) => { fireEvent.click(await screen.findByRole("button", { name: re })); return screen.findByRole("dialog"); };
+  it("หัว: ชื่อแบรนด์ + ยอด + สถานะและเวลา · ชื่อหน้าต่างสำหรับโปรแกรมอ่านจอบอกบัญชีและยอด", async () => {
+    state.charges = [bill("111000111", "2026-09-05", 100000, "t-1")];
+    show();
+    const dialog = await open(/ดูรายละเอียดบิล 5 ก\.ย\. TEAMDEE/);
+    expect(dialog.getAttribute("aria-label")).toBe("TEAMDEE · ฿100,000.00");
+    const head = dialog.querySelector(".bs-head");
+    expect(head.querySelector(".bs-amount").textContent).toBe("฿100,000.00");
+    expect(head.textContent).toContain("สำเร็จ · 5 ก.ย. 10:00 น.");
+    expect(dialog.querySelector(".sheet-eyebrow")).toBeNull();
+  });
+  it("เลขรายการกับปุ่มคัดลอกอยู่แถวเดียวกัน · ลิงก์ Billing hub ของบัญชีนั้น", async () => {
+    state.charges = [bill("111000111", "2026-09-05", 100000, "29286742461012791-29336455886041445", "charge", { transaction_id: "29286742461012791-29336455886041445" })];
+    show();
+    const dialog = await open(/ดูรายละเอียดบิล 5 ก\.ย\. TEAMDEE/);
+    const ref = dialog.querySelector(".bs-ref");
+    expect(ref).toBeTruthy();
+    expect(within(ref).getByRole("button", { name: /คัดลอกเลขรายการ/ })).toBeTruthy();
+    expect(within(dialog).getByRole("link", { name: /Billing hub/ }).getAttribute("href")).toContain("asset_id=111000111");
+  });
+  it("ยอดบิลแตกเป็นส่วนประกอบที่บวกกันได้ยอดบิลพอดี", async () => {
+    state.charges = [upload("TX-1", "2026-09-05", 107000, { vat: 7000 })];
+    show();
+    const dialog = await open(/ดูรายละเอียดบิล 5 ก\.ย\. TEAMDEE/);
+    const parts = within(dialog).getByRole("list", { name: "ยอดบิลนี้ประกอบด้วย" });
+    const values = [...parts.querySelectorAll("[data-amount]")].map((el) => Number(el.getAttribute("data-amount")));
+    expect(Math.round(values.reduce((n, v) => n + v, 0) * 100)).toBe(10700000);
+    expect(parts.textContent).toContain("ค่าแอด");
+    expect(parts.textContent).toContain("VAT ที่ Meta เก็บ");
+  });
+  it("แท่งรายวัน: ทุกแท่งมีวันกำกับ · วันที่จ่ายบางส่วนบอกเป็นคำ", async () => {
+    state.charges = [bill("111000111", "2026-09-05", 100000, "t-1")];
+    show();
+    const dialog = await open(/ดูรายละเอียดบิล 5 ก\.ย\. TEAMDEE/);
+    const days = dialog.querySelectorAll(".bs-day[data-day]");
+    expect(days).toHaveLength(1);
+    expect(days[0].textContent).toContain("5 ก.ย.");
+    expect(days[0].textContent).toContain("บางส่วน");
+    expect(days[0].getAttribute("title")).toContain("฿100,000.00 จาก ฿180,807.37");
   });
 });

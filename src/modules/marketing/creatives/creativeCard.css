@@ -1,33 +1,67 @@
-/* การ์ดครีเอทีฟตัวเดียว — จากการ์ดแผงแคมเปญเดิม (v0.13.0) · token กลางทั้งหมด (สว่าง/มืดชุดเดียว) */
-.mkt-root .cc, .cc { display:flex; flex-direction:column; min-width:0; overflow:hidden; border:1px solid var(--line); border-radius:12px; background:var(--surface); cursor:pointer; transition:border-color .12s ease-out; }
-.cc:hover { border-color:var(--line-strong, color-mix(in srgb,var(--ink) 25%,var(--line))); }
-.cc.is-fatigue { border-color:color-mix(in srgb,var(--warn) 45%,var(--line)); }
-.cc-body { display:flex; flex:1; flex-direction:column; gap:8px; min-width:0; padding:12px 13px 13px; }
-.cc-title { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; }
-.cc-title > b { display:-webkit-box; overflow:hidden; color:var(--ink); font-size:13px; font-weight:650; line-height:1.4; overflow-wrap:anywhere; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
-.cc-action { flex:none; padding:2px 9px; border:1px solid var(--line); border-radius:99px; font-size:11px; font-weight:700; white-space:nowrap; }
-.cc-action--rose { color:var(--bad-text); border-color:color-mix(in srgb,var(--bad) 45%,var(--line)); background:color-mix(in srgb,var(--bad) 10%,transparent); }
-.cc-action--emerald { color:var(--ok-text); border-color:color-mix(in srgb,var(--ok) 45%,var(--line)); background:color-mix(in srgb,var(--ok) 10%,transparent); }
-.cc-action--amber { color:var(--warn-text,var(--ink)); border-color:color-mix(in srgb,var(--warn) 45%,var(--line)); background:color-mix(in srgb,var(--warn) 10%,transparent); }
-.cc-action--zinc { color:var(--ink-soft); }
-.cc-facts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 12px; margin:0; padding:9px 0; border-block:1px solid var(--line); }
-.cc-facts dt { color:var(--ink-soft); font-size:11px; }
-.cc-facts dd { margin:3px 0 0; color:var(--ink); font-size:13px; font-weight:650; font-variant-numeric:tabular-nums; }
-.cc-facts dd.bad { color:var(--bad-text); }
-.cc-rule { margin:0; font-size:11.5px; color:var(--ink-soft); }
-.cc-rule--fail b { color:var(--bad-text); } .cc-rule--pass b { color:var(--ok-text); }
-.cc-foot { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:auto; padding-top:2px; color:var(--ink-soft); font-size:11.5px; }
-.cc-links { display:flex; align-items:center; gap:10px; }
-.cc-links a { display:inline-flex; align-items:center; gap:3px; min-height:24px; color:var(--accent-text,var(--ink)); font-weight:700; text-decoration:none; }
-.cc-links a:focus-visible, .cc:focus-visible { outline:2px solid var(--aw-accent,var(--accent)); outline-offset:2px; }
-.cc-check { display:inline-flex; align-items:center; gap:4px; min-height:24px; cursor:pointer; }
-.cc-check input { width:15px; height:15px; }
-.cc-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr)); gap:12px; }
-.cc-rule { display:grid; gap:2px; }
-.cc-rule span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+/* การ์ดครีเอทีฟตัวเดียว — ใช้ทั้งหน้าคลังและ drawer แคมเปญ · token กลางทั้งหมด
+   รื้อ 9 ธ.ค. 69 (อาร์ต "ทำดีๆหน่อย ไม่เอา ui slop"): แยกกลุ่มด้วยระยะและเส้นบาง ไม่ใช้กล่อง/ป้ายลอย
+   ลำดับ: รูป → ชื่อ (เต็มแถว 2 บรรทัด) → คำตัดสิน · เหตุผล → [ผลกฎ] → ตัวเลข 4 ช่อง (ชิดล่าง) → สถานะ · แคมเปญ · ลิงก์
+   ตัวเลขชิดล่างทุกใบ → การ์ดแถวเดียวกันตัวเลขอยู่ระดับเดียวกัน ไล่สายตาข้ามใบเทียบได้ */
+.mkt-root .cc, .cc { container-type:inline-size; display:flex; flex-direction:column; min-width:0; overflow:hidden; border:1px solid var(--line); border-radius:12px; background:var(--surface); cursor:pointer; transition:border-color .16s ease-out, box-shadow .2s ease-out; }
+@media (hover:hover) {
+  .cc:hover { border-color:var(--line-strong, color-mix(in srgb,var(--ink) 25%,var(--line))); box-shadow:0 10px 28px -14px rgb(0 0 0 / .7); }
+}
+.cc.is-fatigue { border-color:color-mix(in srgb,var(--warn) 40%,var(--line)); }
+.cc-body { display:flex; flex:1; flex-direction:column; min-width:0; padding:14px 14px 12px; }
 
-/* ชื่อชิ้นงาน = ปุ่มเปิดหน้าต่าง (หน้าตาเหมือนข้อความเดิม) */
-.mkt-root .cc-open, .cc-open { display:block; min-width:0; padding:0; border:0; background:none; color:inherit; font:inherit; text-align:left; cursor:pointer; }
-.cc-open:focus-visible { outline:2px solid var(--aw-accent,var(--accent)); outline-offset:3px; border-radius:4px; }
-/* กฎยังตัดสินไม่ได้/ไม่มีข้อมูล — โทนกลาง ไม่ใช่แดง/เขียว (รีวิวโค้ด 28 ก.ย.: เดิมไม่มีกฎของสถานะนี้) */
-.cc-rule--pending b, .cc-rule--nodata b, .cc-rule--na b { color:var(--ink); }
+/* ชื่อ: ไม่เกิน 2 บรรทัด · ไม่จองที่ (ตัวเลขชิดล่างอยู่แล้ว จองที่ทำให้ชื่อบรรทัดเดียวมีช่องโหว่) */
+.mkt-root .cc-title, .cc-title { margin:0; font:inherit; }
+.cc-title b { display:-webkit-box; overflow:hidden; color:var(--ink); font-size:14px; font-weight:650; line-height:1.4; letter-spacing:-.005em; overflow-wrap:anywhere; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+.mkt-root .cc-open, .cc-open { display:block; width:100%; min-width:0; padding:0; border:0; background:none; color:inherit; font:inherit; text-align:left; cursor:pointer; }
+.cc-open:focus-visible { outline:2px solid var(--focus); outline-offset:3px; border-radius:4px; }
+@media (hover:hover) { .cc:hover .cc-title b { text-decoration:underline; text-decoration-color:var(--line-strong,var(--line)); text-underline-offset:3px; } }
+
+/* คำตัดสิน · เหตุผล — จุดสีบอกโทน + คำ (ไม่ใช้สีอย่างเดียว) · เหตุผลตัดบรรทัดเดียว เต็มอยู่ใน title และหน้าต่าง */
+.mkt-root .cc-verdict, .cc-verdict { display:flex; align-items:center; gap:7px; min-width:0; margin:6px 0 0; font-size:12.5px; line-height:1.4; }
+.cc-verdict > i { flex:none; width:7px; height:7px; border-radius:50%; background:var(--ink-faint,var(--ink-soft)); }
+.cc-verdict--emerald > i { background:var(--ok-fill,var(--ok)); }
+.cc-verdict--amber > i { background:var(--warn-fill,var(--warn)); }
+.cc-verdict--rose > i { background:var(--bad-fill,var(--bad)); }
+.cc-action { flex:none; font-weight:650; white-space:nowrap; color:var(--ink); }
+.cc-action--emerald { color:var(--ok-text); }
+.cc-action--amber { color:var(--warn-text,var(--ink)); }
+.cc-action--rose { color:var(--bad-text); }
+.cc-why { min-width:0; overflow:hidden; color:var(--ink-soft); text-overflow:ellipsis; white-space:nowrap; }
+.cc-why::before { content:"·"; margin-right:7px; color:var(--ink-faint,var(--ink-soft)); }
+
+/* ผลกฎ (หน้าคลังที่เปิดกฎ) — บรรทัดเดียว ต่อจากคำตัดสิน */
+.mkt-root .cc-rule, .cc-rule { display:grid; gap:2px; margin:4px 0 0 14px; color:var(--ink-soft); font-size:12px; line-height:1.4; }
+.cc-rule span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.cc-rule--fail b { color:var(--bad-text); } .cc-rule--pass b { color:var(--ok-text); }
+.cc-rule--pending b, .cc-rule--nodata b, .cc-rule--na b { color:var(--ink); }   /* ยังตัดสินไม่ได้ = โทนกลาง */
+
+/* ตัวเลข 4 ช่อง: การ์ดแคบ = 2×2 เส้นตั้งคั่นกลาง · การ์ดกว้างพอ = แถวเดียวคั่นเส้นตั้ง · เส้นนอนมีเส้นเดียวบนสุด */
+.mkt-root .cc-facts, .cc-facts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); margin:auto 0 0; padding:0; border-top:1px solid var(--line); }
+.mkt-root .cc-body > :nth-last-child(3) { margin-bottom:14px; }   /* ระยะขั้นต่ำก่อนตัวเลข (ตัวเลขชิดล่างด้วย margin auto) */
+.cc-facts > div { min-width:0; padding:10px 0 0 12px; }
+.cc-facts > div:nth-child(odd) { padding-left:0; padding-right:12px; }
+.cc-facts > div:nth-child(even) { border-left:1px solid var(--line); }
+.cc-facts > div:nth-child(n+3) { padding-top:12px; padding-bottom:2px; }
+.cc-facts dt { overflow:hidden; color:var(--ink-soft); font-size:11px; line-height:1.3; text-overflow:ellipsis; white-space:nowrap; }
+.mkt-root .cc-facts dd, .cc-facts dd { margin:3px 0 0; color:var(--ink); font-size:14px; font-weight:650; line-height:1.25; font-variant-numeric:tabular-nums; letter-spacing:-.01em; white-space:nowrap; }
+.cc-facts dd.bad { color:var(--bad-text); }
+@container (min-width:400px) {
+  .cc-facts { grid-template-columns:repeat(4,minmax(0,1fr)); }
+  .cc-facts > div, .cc-facts > div:nth-child(odd), .cc-facts > div:nth-child(n+3) { padding:10px 12px 2px; }
+  .cc-facts > div:first-child { padding-left:0; }
+  .cc-facts > div + div { border-left:1px solid var(--line); }
+}
+
+/* ท้ายการ์ด: สถานะเปิด/ปิด · อยู่ใน N แคมเปญ | FB IG */
+.cc-foot { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:12px; color:var(--ink-soft); font-size:11.5px; }
+.cc-where { display:flex; align-items:center; gap:8px; min-width:0; white-space:nowrap; }
+.cc-where .cv-status { font-size:11.5px; font-weight:550; }
+.cc-where .cv-status + span::before { content:"·"; margin-right:8px; color:var(--ink-faint,var(--ink-soft)); }
+.cc-links { display:flex; align-items:center; gap:4px; }
+.cc-links a { display:inline-flex; align-items:center; gap:3px; min-height:24px; padding:0 6px; border-radius:6px; color:var(--ink-soft); font-weight:650; text-decoration:none; transition:color .12s ease-out, background-color .12s ease-out; }
+.cc-links a:hover { color:var(--ink); background:var(--surface-2); }
+.cc-links a:focus-visible, .cc:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
+
+.cc-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr)); gap:12px; }
+
+@media (prefers-reduced-motion:reduce) { .cc, .cc-links a { transition:none; } }

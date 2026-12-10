@@ -13,6 +13,35 @@ const num = (value) => {
   return Number.isFinite(n) ? n : null;
 };
 const positive = (value) => { const n = num(value); return n !== null && n > 0 ? n : null; };
+
+/* %Ads หารยอดลูกค้าใหม่ (นิยามหน้าเป้าหมายของพี่ทัช) — ยกเว้นแบรนด์ในชุดนี้ที่หารยอดรวม
+   JUNTAKARN (b_jt): เป้ามาจาก TMK มีแค่เป้ายอดรวม + งบแอด ไม่มีเป้าลูกค้าใหม่ → เพดาน %Ads = งบ ÷ เป้ายอด = 1/ROAS
+   ค่าจริงจึงต้องหารยอดรวมด้วย ไม่งั้นเทียบคนละฐานแล้วดูเกินเพดานตลอด (อาร์ตเคาะ 10 ธ.ค. 69) */
+export const PCT_ADS_TOTAL_BASIS = new Set(["b_jt"]);
+export const pctAdsOnTotal = (brandId) => PCT_ADS_TOTAL_BASIS.has(brandId);
+/** ตัวหารของ %Ads — แถวจาก salesFactsByBrand มี adsBase เสมอ · ก้อนที่ประกอบเองไม่มี = ยอดลูกค้าใหม่ตามนิยามเดิม */
+const adsBaseOf = (x) => (x ? x.adsBase ?? x.revenueNew ?? null : null);
+
+/* ฐานยอดขาย 3 แบบ (อาร์ต 9 ธ.ค. 69 — เดิมมีแค่ ยอดใหม่/ยอดรวม):
+   total = ทุกออเดอร์ · new = ลูกค้าใหม่ (revenue_new) · old = ลูกค้าเก่า = รวม − ใหม่ (revenue_new เป็นส่วนหนึ่งของ gross_revenue)
+   ไม่รู้ตัวใดตัวหนึ่ง = null ไม่เดา · %Ads ยังหารยอดลูกค้าใหม่เสมอ (นิยามของพี่ทัช) ไม่เปลี่ยนตามฐาน */
+export const REVENUE_BASES = ["total", "new", "old"];
+export function revenueOf(x, basis = "total") {
+  if (!x) return null;
+  if (basis === "new") return x.revenueNew ?? null;
+  if (basis === "old") return x.revenue == null || x.revenueNew == null ? null : Math.max(0, x.revenue - x.revenueNew);
+  return x.revenue ?? null;
+}
+/** เป้ายอดตามฐาน · เป้าลูกค้าเก่า = เป้ารวม − เป้าลูกค้าใหม่ (ไม่มีเป้าใหม่ หรือเหลือ ≤ 0 = ไม่มีเป้า) */
+export function targetOf(goal, basis = "total") {
+  if (!goal) return null;
+  if (basis === "new") return positive(goal.sales_new_target);
+  if (basis === "old") {
+    const all = positive(goal.sales_target), fresh = positive(goal.sales_new_target);
+    return all == null || fresh == null ? null : positive(all - fresh);
+  }
+  return positive(goal.sales_target);
+}
 const dateLabel = (iso) => {
   try { return new Intl.DateTimeFormat("th-TH", { day: "numeric", month: "short" }).format(new Date(`${iso}T00:00:00Z`)); }
   catch { return iso; }
@@ -20,13 +49,14 @@ const dateLabel = (iso) => {
 
 /** เป้าระบบขายของเดือนนั้น → เป้าที่ goalsFor ใช้ (หน่วยเดียวกับ normalizeTargets: pctAds เป็นสัดส่วน 0–1)
     CPL ใช้เพดาน (caps.cpl) ก่อน เพราะเป็นเส้นที่หน้าเป้าหมายของพี่ทัชบอกว่า "ต้องคุม" · ไม่มีค่อยใช้ CPL ที่ต้องทำได้ */
+const ratioOf = (a, b) => { const x = positive(a), y = positive(b); return x == null || y == null ? null : x / y; };
 export function goalTargetsByBrand(goalRows = [], month) {
   const out = new Map();
   for (const goal of goalRows ?? []) {
     if (!goal?.brand_id || String(goal.month ?? "").slice(0, 10) !== month) continue;
     out.set(goal.brand_id, {
       roas: positive(goal.roas),
-      pctAds: positive(goal.pct_ads_new),
+      pctAds: positive(goal.pct_ads_new) ?? (pctAdsOnTotal(goal.brand_id) ? ratioOf(goal.ad_budget, goal.sales_target) : null),
       cpl: positive(goal.caps?.cpl) ?? positive(goal.cpl),
       inquiries: positive(goal.inquiry_target),
       qualified: positive(goal.leads_target),
@@ -83,7 +113,7 @@ export function plansFromSalesGoals({ goals = [], month, basis = "total" } = {})
       done.add(channel);
       adBudgets.push({ brand_id: goal.brand_id, channel, month, amount });
     }
-    const target = basis === "new" ? positive(goal.sales_new_target) : positive(goal.sales_target);
+    const target = targetOf(goal, basis);
     if (target != null) salesTargets.push({ brand_id: goal.brand_id, month, amount: target });
   }
   return { adBudgets, salesTargets };
@@ -100,9 +130,10 @@ export function salesFactsByBrand(facts = [], { from, to, today = null } = {}) {
   for (const fact of facts ?? []) {
     const day = fact?.fact_date;
     if (!fact?.brand_id || !ISO.test(String(day ?? "")) || (from && day < from) || (to && day > to)) continue;
-    const s = out.get(fact.brand_id) ?? { revenue: 0, revenueNew: 0, orders: 0, ordersNew: 0, leads: 0, leadsNew: 0, inquiries: 0, inquiryFilledDays: 0, days: 0, deposits: 0, depositValue: 0, cash: 0, cancelled: 0, cancelledValue: 0, refunds: 0, cashTracked: false };
+    const s = out.get(fact.brand_id) ?? { revenue: 0, revenueNew: 0, adsBase: 0, orders: 0, ordersNew: 0, leads: 0, leadsNew: 0, inquiries: 0, inquiryFilledDays: 0, days: 0, deposits: 0, depositValue: 0, cash: 0, cancelled: 0, cancelledValue: 0, refunds: 0, cashTracked: false };
     s.revenue += num(fact.gross_revenue) ?? 0;
     s.revenueNew += num(fact.revenue_new) ?? 0;
+    s.adsBase += num(pctAdsOnTotal(fact.brand_id) ? fact.gross_revenue : fact.revenue_new) ?? 0;   // ตัวหารของ %Ads
     s.orders += num(fact.orders) ?? 0;
     s.ordersNew += num(fact.orders_new) ?? 0;
     s.leads += num(fact.qualified_leads) ?? 0;
@@ -144,12 +175,12 @@ export function applySalesToBrands(rows = [], { sales = new Map(), prevSales = n
     if (!s) {
       return {
         ...row, salesSource, revenue: null, revenueNew: null, prevRevenue: null, revPct: null, revChangePct: null,
-        revPace: revenuePace(null, row.revTarget ?? null, elapsed), roas: null, roasNew: null, pctAds: null, cpl: null, cac: null,
+        revPace: revenuePace(null, row.revTarget ?? null, elapsed), roas: null, roasNew: null, pctAds: null, adsBase: null, cpl: null, cac: null,
         salesLeads: null, salesOrders: null,
       };
     }
     const p = prevSales.get(row.id) ?? null;
-    const pick = (x) => (basis === "new" ? x.revenueNew : x.revenue);
+    const pick = (x) => revenueOf(x, basis);
     const revenue = pick(s);
     const prevRevenue = p ? pick(p) : null;
     return {
@@ -163,7 +194,8 @@ export function applySalesToBrands(rows = [], { sales = new Map(), prevSales = n
       revPace: revenuePace(revenue, row.revTarget ?? null, elapsed),
       roas: roasOf(revenue, row.spend),
       roasNew: roasOf(s.revenueNew, row.spend),
-      pctAds: share(row.spend, s.revenueNew),     // %Ads ต่อยอดลูกค้าใหม่ — นิยามเดียวกับหน้าเป้าหมายของพี่ทัช
+      adsBase: adsBaseOf(s),
+      pctAds: share(row.spend, adsBaseOf(s)),     // %Ads ต่อยอดลูกค้าใหม่ (JUNTAKARN ต่อยอดรวม) — ดู PCT_ADS_TOTAL_BASIS
       cpl: share(row.spend, s.leads),
       cac: share(row.spend, s.ordersNew),
       salesLeads: s.leads,
@@ -196,7 +228,7 @@ export function applySalesToSummary(summary = {}, rows = [], asOf) {
     revChangePct: change(revenue, prevRevenue),
     // กล่องงบ Meta ใช้ค่าแอดทุกแบรนด์ (อาร์ตยืนยัน 17 ก.ย.) — งบคงเหลือ/เฉลี่ย/คาดใช้ ต้องคิดจากยอดเดียวกับหัวกล่อง
     pace: budgetPace(summary.spend ?? includedSpend, budget, asOf),
-    pctAds: included.length ? share(includedSpend, included.reduce((n, row) => n + (row.revenueNew ?? 0), 0)) : null,
+    pctAds: included.length ? share(includedSpend, included.reduce((n, row) => n + (adsBaseOf(row) ?? 0), 0)) : null,
     targetExcluded: missing((row) => row.revTarget),
     budgetExcluded: missing((row) => row.budget),
     prevExcluded: missing((row) => row.prevRevenue),
@@ -219,7 +251,7 @@ export function salesPipeline({ sales = null, prevSales = null, metaInquiries = 
     if (!s || !depositsSince) return null;
     return (to ?? from ?? depositsSince) < depositsSince ? null : s.deposits;
   };
-  const revenueOf = (s) => (s ? (basis === "new" ? s.revenueNew : s.revenue) : null);
+  const revenueAt = (s) => revenueOf(s, basis);
 
   const inquiries = only("inquiries", inquiriesOf(sales));
   const leads = only("qualified", sales ? sales.leads : null);
@@ -246,7 +278,7 @@ export function salesPipeline({ sales = null, prevSales = null, metaInquiries = 
     { key: "inquiries", label: "คนทัก (ทีมกรอก)", value: inquiries, before: inquiriesOf(prevSales), sub: inquirySub || null },
     { key: "qualified", label: "Lead", value: leads, before: only("qualified", prevSales ? prevSales.leads : null), conv: share(leads, previousStage("qualified")),
       sub: !has("qualified") ? MISSING_STAGE : !sales ? none : leads == null ? `มีข้อมูลตั้งแต่ ${dateLabel(LEADS_TRACKED_SINCE)} (ก่อนหน้านั้นกรอกใน sheet)` : null },
-    { key: "deposits", label: "ได้ออเดอร์", value: deposits, before: only("deposits", depositsOf(prevSales)), conv: share(deposits, previousStage("deposits")),
+    { key: "deposits", label: "มัดจำ", value: deposits, before: only("deposits", depositsOf(prevSales)), conv: share(deposits, previousStage("deposits")),
       sub: has("deposits") ? depositSub : MISSING_STAGE },
     { key: "closed", label: "ยืนยันออเดอร์", value: orders, before: only("closed", prevSales ? prevSales.orders : null), conv: share(orders, previousStage("closed")), sub: sales ? null : none },
   ].map((stage) => ({ sense: "higher", fmt: "int", conv: null, ...stage }));
@@ -260,8 +292,8 @@ export function salesPipeline({ sales = null, prevSales = null, metaInquiries = 
     worstKey,
     items: [
       ...stageItems,
-      { key: "roas", label: "ROAS", value: roasOf(revenueOf(sales), spend), before: roasOf(revenueOf(prevSales), prevSpend), sense: "higher", fmt: "roas", sub: sales ? metaNote : none },
-      { key: "pctAds", label: "%Ads", value: share(spend, sales?.revenueNew ?? null), before: share(prevSpend, prevSales?.revenueNew ?? null), sense: "lower", fmt: "pct1", sub: sales ? `ต่อยอดลูกค้าใหม่ · ${metaNote}` : none },
+      { key: "roas", label: "ROAS", value: roasOf(revenueAt(sales), spend), before: roasOf(revenueAt(prevSales), prevSpend), sense: "higher", fmt: "roas", sub: sales ? metaNote : none },
+      { key: "pctAds", label: "%Ads", value: share(spend, adsBaseOf(sales)), before: share(prevSpend, adsBaseOf(prevSales)), sense: "lower", fmt: "pct1", sub: sales ? `ต่อยอดลูกค้าใหม่ (JUNTAKARN ต่อยอดรวม) · ${metaNote}` : none },
       { key: "cpl", label: "CPL", value: share(spend, leads), before: has("qualified") ? share(prevSpend, prevSales?.leads ?? null) : null, sense: "lower", fmt: "money",
         sub: !has("qualified") ? MISSING_STAGE : sales ? `ต่อ Lead ในระบบขาย · ${metaNote}` : none },
       { key: "cac", label: "CAC", value: share(spend, sales?.ordersNew ?? null), before: share(prevSpend, prevSales?.ordersNew ?? null), sense: "lower", fmt: "money", sub: sales ? `ต่อลูกค้าใหม่ · ${metaNote}` : none },
@@ -280,12 +312,13 @@ export function campaignSalesSummary({ sales = [], brandIds = [], spendByBrand =
   const sum = (pick) => included.reduce((n, id) => n + (pick(id) ?? 0), 0);
   const revenueTotal = sum((id) => byBrand.get(id).revenue);
   const revenueNew = sum((id) => byBrand.get(id).revenueNew);
+  const adsBase = sum((id) => byBrand.get(id).adsBase);
   const spend = sum((id) => num(spendByBrand[id]));
   // ปุ่ม ยอดใหม่/ยอดรวม: การ์ดและ ROAS ใช้ฐานเดียวกับที่เลือก · %Ads หารยอดลูกค้าใหม่เสมอ (นิยามเป้าของระบบขาย)
-  const revenue = basis === "new" ? revenueNew : revenueTotal;
+  const revenue = revenueOf({ revenue: revenueTotal, revenueNew }, basis);
   return {
     basis, revenue, revenueTotal, revenueNew, orders: sum((id) => byBrand.get(id).orders), spend,
-    roas: roasOf(revenue, spend), pctAds: share(spend, revenueNew),
+    roas: roasOf(revenue, spend), pctAds: share(spend, adsBase),
     excludedWaiting, excludedNoData,
   };
 }
@@ -297,7 +330,7 @@ export const SPEND_TREND_KEYS = ["roas", "cpl", "cac", "pctAds"];
 
 /** ค่าของกราฟแนวโน้มช่วงหนึ่ง (วันเดียวหรือทั้งช่วง) จากระบบขาย — นิยามเดียวกับ hero และ funnel ด้านบน
     ROAS = ยอดขาย ÷ ค่าแอด Meta · CPL = ค่าแอด Meta ÷ Lead · CAC = ค่าแอด ÷ ออเดอร์ลูกค้าใหม่ · %Ads = ค่าแอด ÷ ยอดใหม่
-    คนทักนับเฉพาะวันที่ทีมกรอก · ได้ออเดอร์ก่อนวันแรกที่ระบบขายมีข้อมูล = null (ไม่มีประวัติสเตจ ไม่ใช่ 0)
+    คนทักนับเฉพาะวันที่ทีมกรอก · มัดจำก่อนวันแรกที่ระบบขายมีข้อมูล = null (ไม่มีประวัติสเตจ ไม่ใช่ 0)
     ไม่มีแถว = null (วันที่ยังไม่ sync ไม่ใช่ยอด 0) · key อื่น = undefined ให้ผู้เรียกใช้ของ Meta
     coverage = ผลของ metricCoverage(sales) ส่งมาได้เพื่อไม่ต้องคิดซ้ำทุกจุดบนกราฟ */
 export function salesTrendValue({ sales = [], key, brandIds = [], spend = null, basis = "total", from, to, coverage = null } = {}) {
@@ -307,7 +340,7 @@ export function salesTrendValue({ sales = [], key, brandIds = [], spend = null, 
   if (!ids.length) return null;
   const rows = ids.map((id) => byBrand.get(id));
   const sum = (pick) => rows.reduce((n, row) => n + (pick(row) ?? 0), 0);
-  const revenue = sum((row) => (basis === "new" ? row.revenueNew : row.revenue));
+  const revenue = sum((row) => revenueOf(row, basis));
   switch (key) {
     case "revenue": return revenue;
     case "roas": return roasOf(revenue, spend);
@@ -315,7 +348,7 @@ export function salesTrendValue({ sales = [], key, brandIds = [], spend = null, 
     case "orders": return sum((row) => row.orders);
     case "cpl": return rows.some((row) => row.leads == null) ? null : share(spend, sum((row) => row.leads));
     case "cac": return share(spend, sum((row) => row.ordersNew));
-    case "pctAds": return share(spend, sum((row) => row.revenueNew));
+    case "pctAds": return share(spend, sum((row) => row.adsBase));
     case "deposits": {
       const since = coverage ?? metricCoverage(sales);
       const ready = ids.every((id) => {

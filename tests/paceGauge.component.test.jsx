@@ -29,9 +29,34 @@ describe("PaceGauge", () => {
     const svg = gauge({ pace: paceOf({ actual: 700, target: 1000, clock }) });
     expect(svg.querySelector(".pg-val").getAttribute("stroke-linecap")).toBe("butt");
   });
-  it("รางสองโทน — ครึ่งซ้าย (ยังไม่ถึงแผน) กับครึ่งขวา (เกินแผน) คนละเส้น", () => {
+  /* รื้อ UI 9 ธ.ค. 69 — แทนรางสองโทนด้วย "โซนเกณฑ์" วงในบางๆ: เห็นเลยว่าค่าตกโซนไหน ไม่ต้องหาหมุดก่อน */
+  it("รางเดียว + โซนเกณฑ์ 3 ช่วง + ขีดแผน 100% สีน้ำเงิน", () => {
     const svg = gauge({ pace: paceOf({ actual: 700, target: 1000, clock }) });
-    expect(svg.querySelectorAll(".pg-track")).toHaveLength(2);
+    expect(svg.querySelectorAll(".pg-track")).toHaveLength(1);
+    expect(svg.querySelectorAll(".pg-zone")).toHaveLength(3);
+    expect(svg.querySelectorAll(".pg-plan")).toHaveLength(1);
+  });
+  it("ปลายค่าจริงมีขีดเคอร์เซอร์ · ไม่รู้ค่า = ไม่มีเคอร์เซอร์", () => {
+    expect(gauge({ pace: paceOf({ actual: 700, target: 1000, clock }) }).querySelector(".pg-cursor")).toBeTruthy();
+    cleanup();
+    expect(gauge({ pace: paceOf({ actual: 100, target: null, clock }) }).querySelector(".pg-cursor")).toBeNull();
+  });
+  it("หน้าปัดใหญ่มีขีดสเกลทุก 10% · หน้าปัดเล็กมีแค่ขีดหลัก", () => {
+    expect(gauge({ pace: paceOf({ actual: 700, target: 1000, clock }) }).querySelectorAll(".pg-tick").length).toBeGreaterThanOrEqual(18);
+    cleanup();
+    const mini = gauge({ mini: true, pace: paceOf({ actual: 700, target: 1000, clock }) });
+    expect(mini.querySelectorAll(".pg-tick.minor")).toHaveLength(0);
+  });
+  it("ส่งค่าเดือนก่อนมา = มีสามเหลี่ยมโปร่งบอกตำแหน่ง และอ่านออกเสียงได้ · ไม่ส่ง = ไม่มี", () => {
+    const svg = gauge({ pace: paceOf({ actual: 700, target: 1000, clock }), prev: 0.9 });
+    expect(svg.querySelector(".pg-ghost")).toBeTruthy();
+    expect(svg.getAttribute("aria-label")).toContain("เดือนก่อน 90.00%");
+    cleanup();
+    expect(gauge({ pace: paceOf({ actual: 700, target: 1000, clock }) }).querySelector(".pg-ghost")).toBeNull();
+  });
+  it("โซนงบ: ช่วงใช้ช้าไม่มีสีสถานะ", () => {
+    const svg = gauge({ pace: paceOf({ actual: 300, target: 1000, clock, direction: "spend" }), kind: "spend" });
+    expect([...svg.querySelectorAll(".pg-zone")].map((z) => z.getAttribute("data-zone"))).toEqual(["none", "ok", "warn"]);
   });
   it("ทะลุ 200% = ตรึงส่วนโค้งแต่ตัวเลขพิมพ์เต็ม", () => {
     render(<PaceGauge pace={paceOf({ actual: 1680, target: 1000, clock })} />);

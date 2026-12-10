@@ -2,16 +2,20 @@
    กรอบ 1:1 · แสดงทั้งชิ้น (contain) บนพื้นเบลอ · specificity (0,2,0) ชนะ reset ของ .mkt-root */
 .mkt-root .cl-media { position:relative; display:block; aspect-ratio:1/1; overflow:hidden; background:#0b0c0e; isolation:isolate; }
 .mkt-root .cl-media[data-multi] { touch-action:pan-y; }   /* ปัดแนวนอน = เปลี่ยนภาพ · แนวตั้งยังเลื่อนหน้าได้ */
-.mkt-root .cl-media:focus-visible { outline:3px solid var(--aw-accent,var(--accent)); outline-offset:-3px; }
+.mkt-root .cl-media:focus-visible { outline:3px solid var(--focus); outline-offset:-3px; }
 .mkt-root .cl-media-backdrop { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; transform:scale(1.2); filter:blur(22px) saturate(1.15); opacity:.6; z-index:0; }
 .mkt-root .cl-media-img { position:relative; z-index:1; display:block; width:100%; height:100%; object-fit:contain; opacity:0; transition:opacity .2s ease-out; }
 .mkt-root .cl-media[data-state="loaded"] .cl-media-img { opacity:1; }
 .mkt-root .cl-media-skeleton { position:absolute; inset:0; z-index:3; background:linear-gradient(100deg,var(--surface-2) 30%,color-mix(in srgb,var(--surface-2) 70%,var(--surface)) 50%,var(--surface-2) 70%); background-size:220% 100%; animation:cl-media-shimmer 1.2s linear infinite; }
 @keyframes cl-media-shimmer { from { background-position:120% 0; } to { background-position:-120% 0; } }
-.mkt-root .cl-media--none, .mkt-root .cl-media[data-state="error"] { background:repeating-linear-gradient(135deg,var(--surface-2),var(--surface-2) 10px,color-mix(in srgb,var(--surface-2) 80%,var(--surface)) 10px,color-mix(in srgb,var(--surface-2) 80%,var(--surface)) 20px); }
-.mkt-root .cl-media-fallback { position:absolute; inset:0; z-index:3; display:grid; place-content:center; justify-items:center; gap:6px; padding:16px 52px; color:var(--ink-soft); text-align:center; }
-.mkt-root .cl-media-fallback strong { color:var(--ink); font-size:13px; }
-.mkt-root .cl-media-fallback small { max-width:22ch; font-size:11px; line-height:1.45; }
+/* ไม่มีภาพ/ภาพพัง: พื้นเรียบ ไม่ใช้ลายเส้นทแยง (รื้อ 9 ธ.ค. 69) — ให้ตัวหนังสือบอกเอง */
+.mkt-root .cl-media--none, .mkt-root .cl-media[data-state="error"] { background:color-mix(in srgb,var(--surface-2) 55%,var(--surface)); }
+.mkt-root .cl-media-fallback { position:absolute; inset:0; z-index:3; display:grid; place-content:center; justify-items:center; gap:4px; padding:16px 52px; color:var(--ink-soft); text-align:center; }
+.mkt-root .cl-media-fallback svg { margin-bottom:4px; color:var(--ink-faint,var(--ink-soft)); }
+.mkt-root .cl-media-fallback b { color:var(--ink); font-size:13px; font-weight:650; }
+.mkt-root .cl-media-fallback strong { color:var(--ink); font-size:13px; font-weight:650; }
+.mkt-root .cl-media-fallback b + strong { color:var(--ink-soft); font-size:12px; font-weight:500; }   /* มีรูปแบบนำ → "ยังไม่มีภาพ" เป็นบรรทัดรอง */
+.mkt-root .cl-media-fallback small { max-width:24ch; color:var(--ink-soft); font-size:11px; line-height:1.45; }
 .mkt-root .cl-media-play { position:absolute; left:50%; top:50%; z-index:4; display:grid; place-items:center; width:52px; height:52px; border-radius:50%; background:#000b; color:#fff; box-shadow:0 0 0 1px #fff3; transform:translate(-50%,-50%); transition:transform .15s ease-out,background-color .15s; pointer-events:none; }
 .mkt-root .cl-media-play svg { margin-left:3px; }
 .mkt-root .cl-media-badge, .mkt-root .cl-media-count { position:absolute; top:10px; z-index:4; display:inline-flex; align-items:center; gap:5px; height:24px; padding:0 9px; border-radius:99px; background:#000c; color:#fff; font-size:11px; font-weight:600; line-height:1; pointer-events:none; }
@@ -21,7 +25,7 @@
 
 /* กดทั้งกรอบเพื่อดูตัวอย่าง — ปุ่มซ้อนทับ (ไม่ห่อปุ่มเลื่อนภาพไว้ข้างใน) */
 .mkt-root .cl-media-open { position:absolute; inset:0; z-index:5; display:block; width:100%; height:100%; padding:0; border:0; background:none; cursor:pointer; }
-.mkt-root .cl-media-open:focus-visible { outline:3px solid var(--aw-accent,var(--accent)); outline-offset:-3px; }
+.mkt-root .cl-media-open:focus-visible { outline:3px solid var(--focus); outline-offset:-3px; }
 .mkt-root .cl-media-hint { position:absolute; inset:auto 0 0; display:flex; align-items:center; justify-content:center; height:36px; background:#000c; color:#fff; font-size:12px; font-weight:600; opacity:0; transform:translateY(100%); transition:opacity .15s ease-out,transform .15s ease-out; }
 .mkt-root .cl-media-open:hover .cl-media-hint, .mkt-root .cl-media-open:focus-visible .cl-media-hint { opacity:1; transform:none; }
 .mkt-root .cl-media:has(.cl-media-open:hover) .cl-media-play { background:#000; transform:translate(-50%,-50%) scale(1.06); }
@@ -34,7 +38,7 @@
 .mkt-root .cl-media-nav--next { right:4px; }
 .mkt-root .cl-media-nav:hover::before { background:#000; }
 .mkt-root .cl-media-nav:focus-visible { outline:none; }
-.mkt-root .cl-media-nav:focus-visible::before { box-shadow:0 0 0 3px var(--aw-accent,var(--accent)); }
+.mkt-root .cl-media-nav:focus-visible::before { box-shadow:0 0 0 3px var(--focus); }
 .mkt-root .cl-media-nav:disabled { opacity:0; pointer-events:none; }
 .mkt-root .cl-media-dots { position:absolute; left:50%; bottom:12px; z-index:4; display:flex; gap:5px; padding:4px 6px; border-radius:99px; background:#0008; transform:translateX(-50%); pointer-events:none; transition:opacity .15s ease-out; }
 .mkt-root .cl-media-dots i { width:6px; height:6px; border-radius:50%; background:#fff7; transition:background-color .15s,transform .15s; }
@@ -51,4 +55,4 @@
 }
 
 /* ไม่มีภาพ = ไม่จองพื้นที่เท่ารูปจริง (รีวิว UX 25 ก.ย.: การ์ดว่างสูงเต็มสี่เหลี่ยมจัตุรัส ดันตัวเลขลงไปครึ่งการ์ด) */
-.mkt-root .cl-media--none { aspect-ratio:2/1; }
+.mkt-root .cl-media--none { aspect-ratio:5/2; }   /* ไม่มีภาพ = กรอบเตี้ยลง ไม่ให้ที่ว่างกินครึ่งการ์ด (9 ธ.ค. 69) */
