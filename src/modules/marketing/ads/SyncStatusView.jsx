@@ -31,7 +31,7 @@ import { ImportSpendPanel } from "./ImportSpendPanel.jsx";
 import { FileAccountDialog } from "./FileAccountDialog.jsx";
 import { SALES_BRAND_IDS, jkSourceRow, JK_BRAND_ID, backfillRanges, creativeRunView, goalGaps, latestBy } from "./syncSources.js";
 import { ago, agoHours, creativeSourceRow, fileImportSourceRow, historyTimeline, lastClock, metaSourceRow, nextSyncAt, openAiSourceRow, salesSourceRow, snapshotSourceRow, syncIssues, syncVerdict } from "./syncOverview.js";
-import { ALL_STEPS, newRun, runEnded, runHeadline, setStep, stepRows } from "./syncProgress.js";
+import { ALL_STEPS, factsLabel, newRun, runEnded, runHeadline, setStep, stepRows } from "./syncProgress.js";
 import { LeaveGuard } from "./LeaveGuard.jsx";
 import { freshnessTrack } from "./freshnessTrack.js";
 import { mergeGoals, mergedGoalRows } from "./goalOverrides.js";
@@ -365,6 +365,7 @@ export function SyncStatusView() {
   }, []);
   /* บัญชีที่ปุ่มดึงค่าแอดดึงได้: Meta + ChatGPT Ads (API key) ที่เชื่อมอยู่ · Creative ดึงเฉพาะ Meta (metaConnectionIds) */
   const syncable = [...metaAccounts, ...openAiAccounts].filter((row) => row.connectionId && row.connected);
+  const syncLabel = factsLabel(syncable.map((row) => row.providerId));   // "ค่าแอด Meta + ChatGPT Ads" ตามบัญชีที่ดึงจริง
   const metaConnectionIds = new Set(metaAccounts.map((row) => row.connectionId).filter(Boolean));
   const [snapBusy, setSnapBusy] = useState(false);
   const busy = Boolean(syncing) || reconciling || Boolean(salesBusy) || snapBusy;
@@ -498,7 +499,7 @@ export function SyncStatusView() {
   const startRun = async (keys, kind) => {
     closeMenu();
     if (busy) return;
-    setRun(newRun(keys, { kind }));
+    setRun(newRun(keys, { kind, labels: { facts: syncLabel } }));
     const results = [];
     if (keys.includes("facts")) results.push(await runAdsSync());
     if (keys.includes("sales")) {
@@ -612,14 +613,14 @@ export function SyncStatusView() {
       <header className="aw-header"><div className="aw-title"><h1>สถานะ Sync</h1></div>
         <div className="aw-controls sy-head-actions">
           <button type="button" className="sy-btn" onClick={reload} disabled={anyLoading} aria-busy={anyLoading}><RefreshCw size={14} className={anyLoading ? "spin" : ""} aria-hidden="true" />{anyLoading ? "กำลังตรวจ…" : "ตรวจใหม่"}</button>
-          {canSync && <button type="button" className="sy-btn primary" onClick={syncAll} disabled={busy} aria-busy={busy} title={`ค่าแอด Meta + Creative + ยอดขาย + เป้า + ยอดค้างบัญชี — ชุดเดียวกับรอบอัตโนมัติ ${DAILY_RUN_LABEL}`}><Download size={14} aria-hidden="true" />ดึงข้อมูลทั้งหมด</button>}
+          {canSync && <button type="button" className="sy-btn primary" onClick={syncAll} disabled={busy} aria-busy={busy} title={`${syncLabel} + Creative + ยอดขาย + เป้า + ยอดค้างบัญชี — ชุดเดียวกับรอบอัตโนมัติ ${DAILY_RUN_LABEL}`}><Download size={14} aria-hidden="true" />ดึงข้อมูลทั้งหมด</button>}
           {canSync && <details className="sy-menu" ref={menuRef}>
             <summary className="sy-btn" aria-label="งานอื่น"><span>งานอื่น</span><ChevronDown size={14} aria-hidden="true" /></summary>
             {/* จัดกลุ่ม + บอกใต้ชื่อว่าแต่ละอันทำอะไร — ชื่ออย่างเดียวแยกไม่ออกว่า "ตรวจการเชื่อมต่อ" ต่างจาก "สำรวจแหล่งข้อมูล" ยังไง */}
             <div className="sy-menu-list" role="menu">
               <p className="sy-menu-group" role="presentation">ดึงแหล่งเดียว</p>
               <button type="button" role="menuitem" onClick={syncNow} disabled={busy || !syncable.length}>
-                <Download size={14} aria-hidden="true" /><span><b>ดึงค่าแอด Meta เท่านั้น</b><small>เติมช่วงวันที่ขาด + 3 วันล่าสุด แล้วดึง Creative ต่อ</small></span>
+                <Download size={14} aria-hidden="true" /><span><b>ดึง{syncLabel} เท่านั้น</b><small>เติมช่วงวันที่ขาด + 3 วันล่าสุด แล้วดึง Creative ต่อ</small></span>
               </button>
               <button type="button" role="menuitem" onClick={syncSales} disabled={busy}>
                 <ShoppingBag size={14} aria-hidden="true" /><span><b>ดึงยอดขายเท่านั้น</b><small>ย้อน 14 วัน ทุกแบรนด์ที่เชื่อมแหล่งแล้ว</small></span>

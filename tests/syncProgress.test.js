@@ -1,6 +1,20 @@
 /* ไทม์ไลน์รอบดึงข้อมูล — ปุ่มเดียวทำหลายขั้น ต้องอ่านออกว่าอยู่ขั้นไหนและขั้นไหนล้ม */
 import { describe, expect, it } from "vitest";
-import { newRun, runEnded, runHeadline, setStep, stepRows } from "../src/modules/marketing/ads/syncProgress.js";
+import { factsLabel, newRun, runEnded, runHeadline, setStep, stepRows } from "../src/modules/marketing/ads/syncProgress.js";
+
+/* ป้ายขั้นค่าแอดตามบัญชีที่ดึงจริง — เดิมเขียนตายตัว "ค่าแอด Meta" ทั้งที่รอบเดียวกันดึง ChatGPT Ads ด้วย (อาร์ต 10 ธ.ค.) */
+describe("factsLabel", () => {
+  it("ตั้งชื่อตามช่องทางที่มีบัญชีดึง", () => {
+    expect(factsLabel(["meta"])).toBe("ค่าแอด Meta");
+    expect(factsLabel(["meta", "openai", "meta"])).toBe("ค่าแอด Meta + ChatGPT Ads");
+    expect(factsLabel(["openai"])).toBe("ค่าแอด ChatGPT Ads");
+    expect(factsLabel([])).toBe("ค่าแอด Meta");
+  });
+  it("newRun รับป้ายของรอบนี้ แล้ว stepRows ใช้ป้ายนั้น", () => {
+    const rows = stepRows(newRun(["facts", "creatives"], { labels: { facts: factsLabel(["meta", "openai"]) } }));
+    expect(rows.map((row) => row.label)).toEqual(["ค่าแอด Meta + ChatGPT Ads", "Creative Meta"]);
+  });
+});
 
 const all = () => newRun(["facts", "creatives", "sales"]);
 

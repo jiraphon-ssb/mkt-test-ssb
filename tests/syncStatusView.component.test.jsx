@@ -495,6 +495,16 @@ describe("SyncStatusView — ChatGPT Ads (API key)", () => {
     await act(async () => {});
     expect(new Set(syncLog.facts)).toEqual(new Set(["c1", "o1"]));
     expect(syncLog.creatives).toEqual(["c1"]);
+    // ป้ายขั้นค่าแอดบอกช่องทางที่ดึงจริง — เดิมเขียน "ค่าแอด Meta" ทั้งที่ดึง ChatGPT Ads ด้วย (อาร์ต 10 ธ.ค.)
+    expect(screen.getByText("ค่าแอด Meta + ChatGPT Ads")).toBeTruthy();
+    expect(screen.queryByText("ค่าแอด Meta", { selector: ".sy-step b, .sy-step strong" })).toBeNull();
+  });
+
+  it("เมนูและคำอธิบายปุ่มบอกว่าดึงทั้ง Meta และ ChatGPT Ads", async () => {
+    show();
+    await settleAll([meta, openai, fileRow]);
+    expect(screen.getByRole("button", { name: /ดึงข้อมูลทั้งหมด/ }).title).toMatch(/^ค่าแอด Meta \+ ChatGPT Ads \+ Creative/);
+    expect(screen.getByText("ดึงค่าแอด Meta + ChatGPT Ads เท่านั้น")).toBeTruthy();
   });
 
   /* M5 (รีวิวรอบ 1): เรื่องที่ควรดูของ ChatGPT Ads เดิมพาไปแท็บ "บัญชี Meta" — ต้องไปแท็บบัญชีของหน้าตั้งค่า (ที่วาง key) */

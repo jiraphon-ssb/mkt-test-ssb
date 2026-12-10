@@ -22,9 +22,16 @@ const STATE_LABEL = { waiting: "รอคิว", running: "กำลังท�
 const ENDED = ["done", "failed", "skipped"];
 const TONE = { waiting: "muted", running: "run", done: "ok", failed: "bad", skipped: "muted" };
 
-/** เริ่มรอบใหม่ — keys = ขั้นที่รอบนี้จะทำ (เรียงตามลำดับที่ทำจริง) */
-export function newRun(keys = [], { kind = "all" } = {}) {
-  return { kind, keys: (keys ?? []).filter((key) => STEP_LABEL[key]), items: {} };
+/* ขั้น facts ดึงค่าแอดทุกบัญชีที่เชื่อมผ่าน API (Meta + ChatGPT Ads) ในรอบเดียว — ป้ายต้องบอกช่องทางที่ดึงจริง */
+const FACTS_PROVIDER_NAME = { meta: "Meta", openai: "ChatGPT Ads" };
+export function factsLabel(providers = []) {
+  const names = Object.keys(FACTS_PROVIDER_NAME).filter((id) => providers.includes(id)).map((id) => FACTS_PROVIDER_NAME[id]);
+  return `ค่าแอด ${names.length ? names.join(" + ") : FACTS_PROVIDER_NAME.meta}`;
+}
+
+/** เริ่มรอบใหม่ — keys = ขั้นที่รอบนี้จะทำ (เรียงตามลำดับที่ทำจริง) · labels = ป้ายเฉพาะรอบนี้ (เช่น facts ตามช่องทางที่ดึง) */
+export function newRun(keys = [], { kind = "all", labels = {} } = {}) {
+  return { kind, keys: (keys ?? []).filter((key) => STEP_LABEL[key]), labels, items: {} };
 }
 
 /** อัปเดตขั้นหนึ่ง — คืน object ใหม่เสมอ (ใช้กับ setState ได้ตรงๆ) · ขั้นที่ไม่ได้อยู่ในรอบนี้ไม่มีผล */
@@ -40,7 +47,7 @@ export function stepRows(run) {
     const item = run.items?.[key] ?? {};
     const state = STATE_LABEL[item.state] ? item.state : "waiting";
     return {
-      key, index, step: index + 1, label: STEP_LABEL[key], sub: STEP_SUB[key],
+      key, index, step: index + 1, label: run.labels?.[key] ?? STEP_LABEL[key], sub: STEP_SUB[key],
       state, stateLabel: STATE_LABEL[state], tone: TONE[state], detail: item.detail ?? null,
       last: index === run.keys.length - 1,
     };
