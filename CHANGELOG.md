@@ -4,6 +4,11 @@
 
 ## [Unreleased]
 
+## [0.19.1] — 2026-12-10
+### fixed
+- **เป้าจากระบบขายหายทุกครั้งที่กดบันทึกหน้าตั้งค่า** — `mkt_save_state` ลบ `mkt_brand` ทั้งตารางแล้วใส่คืน และ FK ของ `ad_sales_goals` เป็น `on delete cascade` → เป้าทุกแบรนด์หายจนรอบดึงยอดขายถัดไป (หน้าภาพรวม/Sync ขึ้น "ยังไม่ตั้งเป้าเดือนนี้") · migration 0019 เปลี่ยนเป็น `no action deferrable initially deferred` เหมือนอีก 5 ตารางที่ผูกแบรนด์ · apply แล้ว · ทดสอบกับของจริง: บันทึก 2 ครั้ง เป้าอยู่ครบ 8 แถว · rollback `0019_down.sql` (295207b)
+- ป้ายขั้นค่าแอดในหน้า Sync บอกช่องทางที่ดึงจริง ("ค่าแอด Meta + ChatGPT Ads") — เดิมเขียน "ค่าแอด Meta" ตายตัวทั้งที่ดึง ChatGPT Ads ด้วย · ใช้ทั้งไทม์ไลน์ · คำอธิบายปุ่ม · เมนู (7699e5c)
+
 ## [0.19.0] — 2026-12-10
 ### added
 - **ดึงค่าแอด ChatGPT Ads ผ่าน OpenAI Advertiser API** (อ่านอย่างเดียว 3 endpoint มีเทสสัญญาคุม) — team_lead วาง API key ในหน้าตั้งค่า (หลาย key · เปลี่ยน key ได้) · key เก็บแบบเข้ารหัส · ผูกบัญชีกับแบรนด์ แล้วเลื่อนบัญชีแบบไฟล์เป็น API · ตรวจชื่อเหตุการณ์ pixel กับ OpenAI ก่อนบันทึก · ผลลัพธ์ของ TEAMDEE = `contact_line_clicked` · Edge Function ใหม่ `ads-key-connect` · migration 0018 (a1438dd)
