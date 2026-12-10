@@ -129,7 +129,7 @@
 
 ผลเลื่อนขั้นบัญชี TEAMDEE (10 ธ.ค. 2569): API แทนแถวไฟล์ ต.ค.–20 พ.ย. ทั้งหมด ไม่เหลือแถว `account` ของบัญชีนี้ · ยอดไฟล์เทียบ API ช่วงเดียวกัน: 6–10 ต.ค. 728.27 / 728.26 · 22–31 ต.ค. 1,536.55 / 1,536.56 · 1–10 พ.ย. 2,103.89 / 2,111.96 (บาท)
 
-ผลต่อ SSB PLATFORM: แถว `openai` เปลี่ยนจาก `account` เป็น `ad` ยังอยู่ในข้อตกลง `level in ('ad','account')` ยอดรวมรายวันเท่าเดิม · ข้อความแจ้ง: `docs/handoff/2026-12-10-chatgpt-ads-to-ssb-platform.md` (สถานะ: รออาร์ตส่ง)
+ผลต่อ SSB PLATFORM: แถว `openai` เปลี่ยนจาก `account` เป็น `ad` ยังอยู่ในข้อตกลง `level in ('ad','account')` ยอดรวมรายวันเท่าเดิม · ข้อความแจ้ง: `docs/handoff/2026-12-10-chatgpt-ads-to-ssb-platform.md` (อาร์ตส่งแล้ว 10 ธ.ค. 2569 · platform ตอบว่าผ่าน อ่านถึงเมื่อวาน: `docs/handoff/2026-12-10-chatgpt-ads-reply-from-platform.md`)
 
 ## ข้อตกลงกับ SSB PLATFORM: ยอดขาย JUNTAKARN (10 พ.ย. 2569)
 
