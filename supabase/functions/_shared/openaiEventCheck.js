@@ -10,7 +10,7 @@ const dayBefore = (day) => new Date(Date.parse(`${day}T00:00:00Z`) - 86400000).t
  * @param {{ plan: any, existing?: any[], liveAuthIds: Set<string>, now?: Date,
  *   decryptFor: (authorizationId: string) => Promise<string>,
  *   fetchEvents: (request: any, apiKey: string) => Promise<any> }} args
- * @returns {Promise<{ plan: any, abortCode: string | null, abortAt: { brandId: string, accountId: string } | null }>}
+ * @returns {Promise<{ plan: any, abortCode: string | null, abortAt: { brandId: string, accountId: string } | null, abortAuthorizationId?: string | null }>}
  */
 export async function checkOpenAiEvents({ plan, existing = [], liveAuthIds, now = new Date(), decryptFor, fetchEvents }) {
   const rows = [...(plan.promotions ?? []), ...(plan.upserts ?? [])];
@@ -29,7 +29,8 @@ export async function checkOpenAiEvents({ plan, existing = [], liveAuthIds, now 
     } catch (error) {
       const code = error?.code;
       if (code !== "OPENAI_EVENT_UNKNOWN") {
-        return { plan, abortCode: typeof code === "string" && /^OPENAI_[A-Z_]+$/.test(code) ? code : "CONNECTIONS_SAVE_FAILED", abortAt: at };
+        // abortAuthorizationId ใช้ฝั่ง server (ตี key ตายว่า expired) — ไม่อยู่ใน abortAt ที่ส่งกลับหน้าเว็บ
+        return { plan, abortCode: typeof code === "string" && /^OPENAI_[A-Z_]+$/.test(code) ? code : "CONNECTIONS_SAVE_FAILED", abortAt: at, abortAuthorizationId: authId };
       }
       dropped.add(`${row.brand_id}:${row.external_account_id}`);
       errors.push({ ...at, code: "OPENAI_EVENT_UNKNOWN" });

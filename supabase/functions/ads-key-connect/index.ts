@@ -2,7 +2,7 @@
    key ดิบอยู่ในตัวแปร apiKey เท่านั้น: ส่งให้ fetchOpenAi + encryptToken แล้วทิ้ง · ไม่ลง response / log / error / คอลัมน์อื่น */
 import { corsHeaders, encryptToken, json, requireTeamLead } from "../_shared/adsOAuth.ts";
 import { accountRequest, accountFromPayload, fetchOpenAi } from "../_shared/openaiAdsReports.js";
-import { cleanApiKey, keyAuthorizationRow, keyAuthorizedAccountRow } from "../_shared/openaiKeyConnect.js";
+import { cleanApiKey, keyAuthorizationRow, keyAuthorizedAccountRow, revivedConnectionPatch } from "../_shared/openaiKeyConnect.js";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const STATUS: Record<string, number> = {
@@ -30,6 +30,10 @@ Deno.serve(async (request) => {
     const { error: accountError } = await db.from("ad_authorized_accounts")
       .upsert(keyAuthorizedAccountRow({ authorizationId: authorization.id, account }), { onConflict: "authorization_id,external_account_id" });
     if (accountError) throw Object.assign(new Error("KEY_CONNECT_FAILED"), { code: "KEY_CONNECT_FAILED" });
+    // บัญชีที่ key เดิมตายแล้ว (expired) กลับมาดึงข้อมูลด้วย key นี้ทันที — key นี้ผ่าน GET /ad_account ของบัญชีนี้แล้ว
+    const { error: reviveError } = await db.from("ad_connections").update(revivedConnectionPatch({ authorizationId: authorization.id }))
+      .eq("provider", "openai").eq("external_account_id", account.id).eq("status", "expired");
+    if (reviveError) throw Object.assign(new Error("KEY_CONNECT_FAILED"), { code: "KEY_CONNECT_FAILED" });
 
     return json(request, {
       account: { id: account.id, name: account.name, currency: account.currency, timezone: account.timezone, status: account.status },

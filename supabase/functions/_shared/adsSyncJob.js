@@ -157,4 +157,8 @@ export function publicSyncCode(error, fallback = "SYNC_FAILED") {
 }
 
 /* token หมดอายุ = สถานะ expired (ให้หน้าจอชวนต่อใหม่) ไม่ใช่ error ทั่วไปที่ชวนให้ไปไล่บั๊ก */
+/* key ของ ChatGPT Ads ตาย (401) = ตี authorization ว่า expired ด้วย — ไม่งั้น liveTeamAccounts ยังเลือก key นี้
+   (ของผู้บันทึกได้ก่อน) แล้วการบันทึกการผูกล้มทั้งก้อนซ้ำทุกครั้ง · วาง key ใหม่ = upsert กลับเป็น connected */
+export const authorizationFailureStatus = (code) => (code === "OPENAI_KEY_INVALID" ? "expired" : null);
+
 export const syncFailureStatus = (code) => code === "META_TOKEN_INVALID" || code === "TOKEN_EXPIRED" || code === "OPENAI_KEY_INVALID" ? "expired" : "error";

@@ -2,7 +2,7 @@
    สิทธิ์: team_lead (verify_jwt) · token ถอดรหัสฝั่ง server เท่านั้น · ข้อมูลไม่ครบ = run failed และไม่เขียนยอด */
 import { activeMemberUserIds, adminClient, corsHeaders, decryptTokenFor, env, graphVersion, isServiceRole, json, metaTokenExpiry, requireTeamLead } from "../_shared/adsOAuth.ts";
 import { authorizationTokenPatch, tokenCheckDue } from "../_shared/metaTokenDebug.js";
-import { API_SYNC_PROVIDERS, collectGoogleFacts, collectMetaFacts, collectOpenAiFacts, emptyResultFilter, pickSyncMode, publicSyncCode, syncFailureStatus } from "../_shared/adsSyncJob.js";
+import { API_SYNC_PROVIDERS, authorizationFailureStatus, collectGoogleFacts, collectMetaFacts, collectOpenAiFacts, emptyResultFilter, pickSyncMode, publicSyncCode, syncFailureStatus } from "../_shared/adsSyncJob.js";
 import { refreshGoogleAccessToken } from "../_shared/googleOAuth.js";
 import { syncError, syncRange, todayInTimeZone } from "../_shared/metaInsights.js";
 import { validateExplicitRange } from "../_shared/adsBackfill.js";
@@ -23,6 +23,7 @@ Deno.serve(async (request) => {
   let db: Awaited<ReturnType<typeof requireTeamLead>>["db"] | null = null;
   let runId: string | null = null;
   let connectionId: string | null = null;
+  let authorizationId: string | null = null;
   try {
     // คนกดเอง = team_lead · pg_cron เรียกผ่าน ads-cron = service role (ไม่มี user ผูกกับ run)
     const auth = isServiceRole(request) ? { db: adminClient(), user: null } : await requireTeamLead(request);
@@ -44,6 +45,7 @@ Deno.serve(async (request) => {
     if (!authorization || authorization.status !== "connected") throw syncError("AUTHORIZATION_NOT_READY");
     // token ต้องเป็นของช่องทางเดียวกับบัญชี — ไม่ตรง = หยุดก่อนถอดรหัส
     if (authorization.provider !== connection.provider) throw syncError("AUTHORIZATION_NOT_READY");
+    authorizationId = authorization.id;
     // เจ้าของ token ต้องยังเป็นสมาชิกที่ active — คนออกจากทีมแล้ว token ไม่ถูกใช้ต่อ
     if (!(await activeMemberUserIds(db)).has(authorization.user_id)) throw syncError("AUTHORIZATION_NOT_READY");
     if (authorization.expires_at && new Date(authorization.expires_at).getTime() <= Date.now()) throw syncError("META_TOKEN_INVALID");
@@ -133,6 +135,11 @@ Deno.serve(async (request) => {
     }
     if (db && connectionId && (runId || code.startsWith("META_") || code === "OPENAI_KEY_INVALID")) {
       await db.from("ad_connections").update({ status: syncFailureStatus(code), last_error_code: code, last_error_at: new Date().toISOString() }).eq("id", connectionId);
+    }
+    // key ของ ChatGPT Ads ตาย = authorization ใช้ไม่ได้ด้วย — liveTeamAccounts จะไม่เลือกตัวนี้ผูกบัญชีอีก (วาง key ใหม่ = กลับเป็น connected)
+    const authStatus = authorizationFailureStatus(code);
+    if (db && authorizationId && authStatus) {
+      await db.from("ad_provider_authorizations").update({ status: authStatus }).eq("id", authorizationId);
     }
     return json(request, { error: code, runId }, statusFor(code));
   }

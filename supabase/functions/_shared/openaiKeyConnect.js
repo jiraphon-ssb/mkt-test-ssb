@@ -22,6 +22,12 @@ export function keyAuthorizationRow({ userId, account, encrypted, now }) {
   };
 }
 
+/* วาง key ใหม่ของบัญชีที่ key เดิมตายแล้ว (connection ถูกตีว่า expired) = ชี้ไปที่ key ใหม่และกลับมาดึงข้อมูล
+   ไม่ต้องรอแก้ mapping แล้วกดบันทึก (ปุ่มบันทึกปิดเมื่อไม่มีอะไรเปลี่ยน) · ใช้กับ connection ที่ expired เท่านั้น */
+export function revivedConnectionPatch({ authorizationId }) {
+  return { authorization_id: authorizationId, status: "connected", last_error_code: null, last_error_at: null };
+}
+
 export function keyAuthorizedAccountRow({ authorizationId, account }) {
   return {
     authorization_id: authorizationId, external_account_id: account.id, account_name: account.name,

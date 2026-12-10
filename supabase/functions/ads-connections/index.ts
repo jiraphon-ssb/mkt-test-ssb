@@ -4,6 +4,7 @@ import { activeMemberUserIds, corsHeaders, decryptTokenFor, json, publicErrorCod
 import { liveTeamAccounts, planConnections } from "../_shared/adsConnections.js";
 import { fetchOpenAi } from "../_shared/openaiAdsReports.js";
 import { checkOpenAiEvents } from "../_shared/openaiEventCheck.js";
+import { authorizationFailureStatus } from "../_shared/adsSyncJob.js";
 import { todayInTimeZone } from "../_shared/metaInsights.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -74,6 +75,11 @@ Deno.serve(async (request) => {
       });
       if (checked.abortCode) {
         console.error("[ads-connections] event check", checked.abortCode);
+        // key ตาย (401) = ตี authorization ว่า expired — บันทึกครั้งหน้า liveTeamAccounts ข้ามไปใช้ key ที่ยังใช้ได้ ไม่ล้มซ้ำ
+        const authStatus = authorizationFailureStatus(checked.abortCode);
+        if (authStatus && checked.abortAuthorizationId) {
+          await db.from("ad_provider_authorizations").update({ status: authStatus }).eq("id", checked.abortAuthorizationId);
+        }
         return json(request, { error: checked.abortCode, ...checked.abortAt }, 502);
       }
       plan = checked.plan;
