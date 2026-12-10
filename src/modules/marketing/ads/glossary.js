@@ -30,6 +30,16 @@ export const METRIC_LABEL = {
   deposits: "มัดจำ",               // ขั้น funnel ระบบขาย = จ่ายมัดจำแล้ว
 };
 
+/** คำของผลลัพธ์ต่อแคมเปญ (10 ธ.ค. 69): ChatGPT Ads นับเหตุการณ์ pixel ที่ตั้งไว้ (เช่น กด LINE) ไม่ใช่แชท
+    → ใช้ชื่อเหตุการณ์ · ไม่รู้เหตุการณ์ = "ผลลัพธ์ pixel" · ช่องทางอื่นคง "แชท" (อาร์ต 9 ธ.ค.) */
+export const resultNounOf = (row) => row?.platform === "ChatGPT Ads" ? (row.resultLabel || "ผลลัพธ์ pixel") : METRIC_LABEL.chats;
+/** หัวคอลัมน์ / ยอดรวม: ทุกแถวคำเดียวกัน = คำนั้น · ปนกันหรือไม่มีแถว = "แชท" (อาร์ตเคาะ 10 ธ.ค.: มุมมองรวมคงแชท) */
+export function resultNounOfRows(rows = []) {
+  const nouns = new Set(rows.map(resultNounOf));
+  return nouns.size === 1 ? [...nouns][0] : METRIC_LABEL.chats;
+}
+export const costPerNoun = (noun) => noun === METRIC_LABEL.chats ? METRIC_LABEL.costPerChat : `ต้นทุนต่อ${noun}`;
+
 /** ดีขึ้น/แย่ลงจาก % เปลี่ยน — ตัวเดียวใช้ทุกหน้า · เปลี่ยนน้อยกว่า 5% = "ทรงตัว" (สีจาง)
     ตรวจรอบ 28 ก.ย.: "ความถี่ ▲1.72% แย่ลง" เปลี่ยนนิดเดียวก็ขึ้นแย่ลง ทำให้หน้ารกและคนตกใจเกินเหตุ
     sense: "higher" ยิ่งมากยิ่งดี · "lower" ยิ่งน้อยยิ่งดี (CPL · %Ads · ความถี่) · "neutral" ไม่บอกดี/แย่ */

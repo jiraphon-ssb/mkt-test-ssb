@@ -50,6 +50,25 @@ const show = (props = {}) => render(
   />,
 );
 
+/* 10 ธ.ค. 69: ChatGPT Ads นับเหตุการณ์ pixel (กด LINE) ไม่ใช่แชท — เลือกเฉพาะ ChatGPT ต้องไม่ขึ้นคำของ Meta
+   · มุมมองรวมหลายช่องทางคง "แชท" (อาร์ตเคาะ) */
+describe("CampaignsTable — ป้ายผลลัพธ์ตามช่องทาง", () => {
+  const chatgpt = (id, label = "กด LINE") => card(id, 4, { campaign: "TD | Clicks", ad_platform: "ChatGPT Ads", brief: { channels: ["ChatGPT Ads"], publish_at: null }, result_label: label });
+  const rowsOf = (list) => withSpendShare(campaignRows(list, RANGE, { brands: BRANDS, today: "2026-07-15" })).map((row) => ({ ...row, decision: campaignDecision(row, null) }));
+  it("เฉพาะ ChatGPT Ads: หัวคอลัมน์ ยอดรวม และตัวเลือกเรียง ใช้ กด LINE", () => {
+    const { container } = render(<CampaignsTable rows={rowsOf([chatgpt("g1")])} compareLabel="ช่วงก่อนหน้า" revenueLabel="ยอดรวม" renderDetail={() => null} />);
+    const totals = container.querySelector(".cp-totals").textContent;
+    expect(totals).toContain("กด LINE");
+    expect(totals).toContain("ต้นทุนต่อกด LINE");
+    expect(totals).not.toContain("แชท");
+    expect(container.textContent).not.toContain("ต้นทุนต่อแชท");
+  });
+  it("มุมมองรวม Meta + ChatGPT: หัวคอลัมน์และยอดรวมคง แชท", () => {
+    const { container } = render(<CampaignsTable rows={rowsOf([...cards, chatgpt("g1")])} compareLabel="ช่วงก่อนหน้า" revenueLabel="ยอดรวม" renderDetail={() => null} />);
+    expect(container.querySelector(".cp-totals").textContent).toContain("ต้นทุนต่อแชท");
+  });
+});
+
 describe("CampaignsTable — สิ่งที่เห็นบนหน้าจอ", () => {
   it("ขึ้นครบทุกแคมเปญพร้อมจำนวนรายการ", () => {
     show();

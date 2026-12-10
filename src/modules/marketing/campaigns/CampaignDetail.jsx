@@ -5,12 +5,13 @@ import { CreativeViewer } from "../creatives/CreativeViewer.jsx";
 import { campaignStatusIndex } from "../creatives/creativeStatus.js";
 import { ChartBox } from "../dash/charts/ChartBox.jsx";
 import { baseOpts, chartColor, dayLabel, fmtCompact, fmtMoney, fmtPct, lineSeries, fmtNum, fmtInt } from "../dash/charts/theme.js";
-import { FATIGUE_LABEL, METRIC_LABEL, trendOf } from "../ads/glossary.js";
+import { FATIGUE_LABEL, METRIC_LABEL, costPerNoun, resultNounOf, trendOf } from "../ads/glossary.js";
 
 /* สีน้ำเงิน = แผนเท่านั้น (รื้อ UI 9 ธ.ค. 69) — ชุดเดียวกับกราฟแนวโน้มหน้าภาพรวม (WorkspaceTrends) */
 const ACTUAL = "#DCE1EA", PLAN = "#5B93F5";
 const daysInMonth = (iso) => { const [y, m] = String(iso).split("-").map(Number); return new Date(y, m, 0).getDate(); };
-const METRICS = [["spend", "ค่าแอด", "money"], ["leads", METRIC_LABEL.chats, "int"], ["cpl", METRIC_LABEL.costPerChat, "money"], ["roas", METRIC_LABEL.roasMeta, "roas"]];
+/* ชื่อผลลัพธ์ตามแคมเปญ: ChatGPT Ads = เหตุการณ์ที่ตั้งไว้ (กด LINE) · อื่นๆ = แชท (10 ธ.ค. 69) */
+const metricsFor = (noun) => [["spend", "ค่าแอด", "money"], ["leads", noun, "int"], ["cpl", costPerNoun(noun), "money"], ["roas", METRIC_LABEL.roasMeta, "roas"]];
 const fmt = (kind, v) => (v == null ? "—" : kind === "money" ? fmtMoney(v) : kind === "roas" ? `${fmtNum(v, 2)}×` : fmtInt(v));
 
 const deltaText = (d, sense = "higher") => {
@@ -39,6 +40,8 @@ function List({ title, items }) {
 export function CampaignDetail({ row, compareLabel, canPreview = false }) {
   const [metric, setMetric] = useState("spend");
   const [openIndex, setOpenIndex] = useState(null);
+  const noun = resultNounOf(row);
+  const METRICS = metricsFor(noun);
   const [, label, kind] = METRICS.find((m) => m[0] === metric);
   /* เส้นประงบต่อวันเฉพาะกราฟค่าแอด และแคมเปญที่ตั้งงบ — งบเดือน ÷ จำนวนวันของเดือนนั้น */
   const dailyBudget = metric === "spend" && row.budget != null && row.series.days.length ? row.budget / daysInMonth(row.series.days[0]) : null;
@@ -70,8 +73,8 @@ export function CampaignDetail({ row, compareLabel, canPreview = false }) {
 
     <section className="cd-kpis" role="group" aria-label="ตัวเลขหลัก">
       <Kpi label="ค่าแอด" value={fmtMoney(row.spend)} delta={deltaText(row.delta.spend, "neutral")} />
-      <Kpi label={METRIC_LABEL.chats} value={fmtInt(row.leads)} delta={deltaText(row.delta.leads, "higher")} />
-      <Kpi label={METRIC_LABEL.costPerChat} value={row.cpl == null ? "—" : fmtMoney(row.cpl)} delta={deltaText(row.delta.cpl, "lower")} />
+      <Kpi label={noun} value={fmtInt(row.leads)} delta={deltaText(row.delta.leads, "higher")} />
+      <Kpi label={costPerNoun(noun)} value={row.cpl == null ? "—" : fmtMoney(row.cpl)} delta={deltaText(row.delta.cpl, "lower")} />
       {/* ช่องที่ 4 = ความถี่ (อาร์ตเคาะ 26 ก.ย.) — มีค่าจริงทุกแคมเปญ · ROAS ของ Meta ย้ายไปรายการยอดขาย (Meta) */}
       <Kpi label="ความถี่" value={row.frequency == null ? "—" : `${fmtNum(row.frequency, 2)}×`} delta={deltaText(row.delta.frequency, "lower")} />
     </section>

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Dot } from "../creatives/CreativeViewer.jsx";
 import { campaignDeliveryOf } from "../creatives/creativeStatus.js";
 import { campaignTotals, openKeyFor, sortCampaigns } from "../adsCampaigns.js";
-import { FATIGUE_LABEL, METRIC_LABEL } from "../ads/glossary.js";
+import { FATIGUE_LABEL, METRIC_LABEL, costPerNoun, resultNounOf, resultNounOfRows } from "../ads/glossary.js";
 import { PlatformIcon, platformMeta } from "../ads/PlatformIcon.jsx";
 import { fmtInt, fmtMoney, fmtPct, fmtNum } from "../dash/charts/theme.js";
 import { Icon } from "../mktIcon.jsx";
@@ -17,10 +17,11 @@ import { actionGroupOf, groupByAction } from "./actionGroups.js";
 /* รื้อ UI 9 ธ.ค. 69 (mockup docs/mockups/campaigns-2026-12-09 · อาร์ต: "ไม่เอาคำเยอะๆ")
    แถบ "ค่าแอดไปอยู่ไหน" แทนแท็บกลุ่ม 8 อัน · ตารางเรียงตามสิ่งที่ต้องทำมีหัวกลุ่ม · แถวละบรรทัด
    คอลัมน์ "ควรทำต่อ" ถอด (หัวกลุ่มบอกแล้ว เหตุผลอยู่ในแผง) · กราฟรวมถอด (ดูรายแคมเปญในแผง) */
-const SORTS = [
+/* noun = คำของผลลัพธ์ตามแถวที่เห็น (แชท · กด LINE ของ ChatGPT Ads — 10 ธ.ค. 69) */
+const sortsFor = (noun) => [
   ["action", "", "ตามสิ่งที่ต้องทำ"],
   ["spend", "desc", "ค่าแอดมากสุด"], ["spend", "asc", "ค่าแอดน้อยสุด"],
-  ["leads", "desc", "แชทมากสุด"], ["cpl", "asc", "ต้นทุนต่อแชทต่ำสุด"],
+  ["leads", "desc", `${noun}มากสุด`], ["cpl", "asc", `${costPerNoun(noun)}ต่ำสุด`],
   ["roas", "desc", "ROAS (Meta) สูงสุด"], ["name", "asc", "ชื่อ A–Z"],
 ];
 const PAGE_SIZES = [10, 20, 50];
@@ -67,8 +68,8 @@ const tagOf = (r, grouped) => {
 function Cells({ r, compareLabel, hasBudget }) {
   return <>
     <SpendCell r={r} compareLabel={compareLabel} />
-    <NumCell label={METRIC_LABEL.chats} value={fmtInt(r.leads)} />
-    <NumCell label={METRIC_LABEL.costPerChat} value={r.cpl != null ? fmtMoney(r.cpl) : "—"} />
+    <NumCell label={resultNounOf(r)} value={fmtInt(r.leads)} />
+    <NumCell label={costPerNoun(resultNounOf(r))} value={r.cpl != null ? fmtMoney(r.cpl) : "—"} />
     {/* Meta ไม่เห็นยอดขาย (แคมเปญทักแชท) = "—" ไม่ใช่ 0 */}
     <NumCell label={METRIC_LABEL.roasMeta} value={r.roas != null ? `${fmtNum(r.roas, 2)}×` : "—"} />
     <NumCell label="CTR ลิงก์" value={r.linkCtr != null ? fmtPct(r.linkCtr) : "—"} />
@@ -78,14 +79,14 @@ function Cells({ r, compareLabel, hasBudget }) {
 }
 
 /* ค่าแอดไปอยู่ไหน — แท่งเดียวแบ่งตามสิ่งที่ควรทำ · กดแท่งหรือป้าย = กรองตาราง (กดซ้ำ = ทั้งหมด) */
-function MoneySplit({ groups, totals, pick, onPick, unit }) {
+function MoneySplit({ groups, totals, pick, onPick, unit, noun }) {
   const shownGroups = groups.filter((g) => g.count > 0);
   return <section className="cp-money" aria-labelledby="cp-money-h">
     <header><h2 id="cp-money-h">ค่าแอดไปอยู่ไหน</h2>
       <dl className="cp-totals">
         <div><dt>ค่าแอด</dt><dd className="mono">{fmtMoney(totals.spend)}</dd></div>
-        <div><dt>{METRIC_LABEL.chats}</dt><dd className="mono">{fmtInt(totals.leads)}</dd></div>
-        <div><dt>{METRIC_LABEL.costPerChat}</dt><dd className="mono">{totals.cpl != null ? fmtMoney(totals.cpl) : "—"}</dd></div>
+        <div><dt>{noun}</dt><dd className="mono">{fmtInt(totals.leads)}</dd></div>
+        <div><dt>{costPerNoun(noun)}</dt><dd className="mono">{totals.cpl != null ? fmtMoney(totals.cpl) : "—"}</dd></div>
       </dl></header>
     <div className={`cp-split${pick ? " has-pick" : ""}`} role="group" aria-label="ค่าแอดแบ่งตามสิ่งที่ควรทำ">
       {shownGroups.map((g) => <button key={g.key} type="button" className={`cp-g cp-g--${g.key}`} style={{ flexGrow: g.spend }} aria-pressed={pick === g.key} aria-label={`${g.label} ${g.count} ${unit} ค่าแอด ${fmtMoney(g.spend)}`} title={`${g.label} · ${fmtMoney(g.spend)}`} onClick={() => onPick(g.key)} />)}
@@ -128,6 +129,7 @@ export function CampaignsTable({ search = null, rows, loading = false, loadError
   const grouped = sortKey === "action";
   const groups = useMemo(() => groupByAction(base), [base]);
   const totals = useMemo(() => campaignTotals(base), [base]);
+  const noun = useMemo(() => resultNounOfRows(base), [base]);
   const groupAt = useMemo(() => Object.fromEntries(groups.map((g) => [g.key, g])), [groups]);
   /* โหมดกลุ่ม: เรียงในกลุ่มตามค่าแอด แล้วต่อกันตามลำดับกลุ่ม · โหมดอื่น: เรียงทั้งรายการ */
   const shown = useMemo(() => {
@@ -142,8 +144,8 @@ export function CampaignsTable({ search = null, rows, loading = false, loadError
   const unit = "แคมเปญ";
   const columns = [
     /* ความกว้างขั้นต่ำรวมต้องพอดีจอ 1024 (ชุด B ข้อ 4) */
-    ["name", unit, "minmax(200px,2fr)"], ["spend", "ค่าแอด", "minmax(104px,.85fr)"], ["leads", METRIC_LABEL.chats, "minmax(44px,.4fr)"],
-    ["cpl", METRIC_LABEL.costPerChat, "minmax(92px,.75fr)"], ["roas", METRIC_LABEL.roasMeta, "minmax(78px,.6fr)"],
+    ["name", unit, "minmax(200px,2fr)"], ["spend", "ค่าแอด", "minmax(104px,.85fr)"], ["leads", noun, "minmax(44px,.4fr)"],
+    ["cpl", costPerNoun(noun), "minmax(92px,.75fr)"], ["roas", METRIC_LABEL.roasMeta, "minmax(78px,.6fr)"],
     ["ctr", "CTR ลิงก์", "minmax(60px,.5fr)"], ["freq", "ความถี่", "minmax(56px,.45fr)"],
     ...(hasBudget ? [["budget", "งบเดือน", "minmax(120px,.9fr)"]] : []),
     ["expand", "", "28px"],
@@ -197,12 +199,12 @@ export function CampaignsTable({ search = null, rows, loading = false, loadError
   };
   const ready = !loading && !loadError;
   return <>
-    {ready && base.length > 0 && <MoneySplit groups={groups} totals={totals} pick={pick} onPick={onPick} unit={unit} />}
+    {ready && base.length > 0 && <MoneySplit groups={groups} totals={totals} pick={pick} onPick={onPick} unit={unit} noun={noun} />}
     {loading && !loadError && <MoneySplitSkeleton />}
     <section className="cp-workspace cp-view--campaign">
     <div className="cp-list-head">
       <div><h2>รายการแคมเปญ</h2>{ready && <span>{pick ? `${groupAt[pick].label} · ` : ""}{shown.length} รายการ</span>}</div>
-      <div className="cp-list-tools">{search}<Dropdown label="เรียง" align="end" options={SORTS.map(([key, dir, label]) => [`${key}:${dir}`, label])} value={sortValue} onChange={setSortValue} /></div>
+      <div className="cp-list-tools">{search}<Dropdown label="เรียง" align="end" options={sortsFor(noun).map(([key, dir, label]) => [`${key}:${dir}`, label])} value={sortValue} onChange={setSortValue} /></div>
     </div>
     {/* กำลังโหลด (สเปก 2026-09-26): ห้ามบอกว่าไม่มีข้อมูลระหว่างรอ */}
     {loadError ? <div className="cp-empty cp-load-failed" role="alert"><b>โหลดตัวเลขไม่สำเร็จ{loadErrorText ? ` · ${loadErrorText}` : ""}</b><span>ยังแสดงแคมเปญไม่ได้ ไม่ได้แปลว่าช่วงนี้ไม่มีแคมเปญ</span><button type="button" onClick={() => onRetry?.()}>ลองใหม่</button></div>

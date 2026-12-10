@@ -70,8 +70,11 @@ export function campaignRows(cards, range, { brands = [], adBudgets = [], campai
     /* ROAS: Meta ไม่เห็นยอด (รายได้ 0/ไม่รู้) = null ไม่ใช่ 0.00x — กติกาเดียวกับครีเอทีฟ (สเปก 2026-09-26) */
     const cpl = share(m.spend, m.leads), roas = m.revenue > 0 ? roasOf(m.revenue, m.spend) : null;
     const delivery = deliveryOf(m);
+    /* ชื่อเหตุการณ์ผลลัพธ์ของแคมเปญ (ChatGPT Ads = เหตุการณ์ pixel ที่ตั้งไว้) · หลายแบบปนกัน = ไม่ระบุ */
+    const resultLabels = new Set(g.cards.map((c) => c.result_label ?? c.metrics?.result_label).filter(Boolean));
     return {
       key: g.key, brandId: g.brandId, brand: g.brand, platform: g.platform, name: g.name,
+      resultLabel: resultLabels.size === 1 ? [...resultLabels][0] : null,
       objective: meta?.objective ?? null, status: meta?.status ?? "unknown",
       spend: m.spend, spendShare: share(m.spend, scopeSpend), budget, monthSpend, pace: budgetPace(monthSpend, budget, today),
       leads: m.leads, revenue: m.revenue, cpl, roas, pctAds: share(m.spend, m.revenue),
