@@ -218,3 +218,11 @@ spec ข้างบนเลือกไฟล์ก่อนส่วนหน
    และตั้ง `attributed_conversions = null` ไว้ เพราะยังไม่รู้ว่าอันไหนคือการซื้อ **ห้ามเดา**
    ถ้าต้องแยกชนิด ต้องเพิ่ม `segments.conversion_action` ใน GAQL
 3. **timezone ของบัญชี** — รายงาน Google ยึด timezone ของบัญชี ถ้าไม่ใช่ Asia/Bangkok ยอดรายวันจะเหลื่อมกับ Meta
+
+---
+
+## เปลี่ยนทิศ 10 ธ.ค. 2569 — ChatGPT Ads ดึงผ่าน API
+
+ข้อ "ตัวนำเข้าไฟล์ใช้กับ ChatGPT ตลอดไป" ด้านบนไม่จริงแล้ว: OpenAI เปิด Advertiser API (อ่านอย่างเดียว) บัญชี ChatGPT Ads ของ TEAMDEE ย้ายมาดึงผ่าน API ระดับ `ad` ตั้งแต่ 10 ธ.ค. 2569 · แถวไฟล์เดิมถูกแทนด้วยแถว API ของวันเดียวกัน · ตัวนำเข้าไฟล์ยังอยู่ แต่รับเฉพาะบัญชีที่ตั้ง `source = 'file'` · Google Ads ยังนำเข้าไฟล์ตามเดิม
+
+สเปกใหม่ (เก็บในเครื่อง ไม่อยู่ใน git): `docs/superpowers/specs/2026-12-10-chatgpt-ads-api-design.md` · สรุปข้อตกลงข้อมูลอยู่ที่ `docs/ADS-DATA-INTEGRATION.md` หัวข้อ "ChatGPT Ads ผ่าน API"

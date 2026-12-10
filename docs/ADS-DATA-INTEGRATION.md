@@ -117,6 +117,19 @@
 - แมปแบรนด์ฝั่ง platform: `b_td` = TD · `b_jk` = JD (JK Design) · `b_ta` = TA · `b_jt` = JK (JUNTAKARN) — รหัส `JK` ฝั่งเขาคือ JUNTAKARN ไม่ใช่ `b_jk`
 - view `ad_spend_daily` ใช้กติกากันซ้ำเดียวกัน (account > campaign > ad_group > ad) สำหรับผู้ใช้ที่ไม่ต้องการรายบัญชี
 
+## ChatGPT Ads ผ่าน API (10 ธ.ค. 2569)
+
+- provider `openai` ดึงจาก OpenAI Advertiser API แบบอ่านอย่างเดียว (3 endpoint: ข้อมูลบัญชี · insights · events) ด้วย API key ต่อบัญชีที่เก็บเข้ารหัสฝั่ง server · เชื่อมที่หน้าตั้งค่า → ChatGPT Ads → "เชื่อมด้วย API key"
+- เขียน `ad_daily_facts` ระดับ **`ad`** (campaign · ad group · ad ครบ) ไม่ใช่ `account` แบบไฟล์อีกแล้ว
+- **บัญชีหนึ่งป้อนทางเดียว**: บัญชีที่เลื่อนจากไฟล์เป็น API — รอบดึงจะลบแถวไฟล์ (`level = 'account'`, `import_batch_id is not null`) เฉพาะวันที่ API ส่งแถวมา แล้วบันทึกจำนวนแถวและยอดที่ถูกแทนไว้ใน `ad_sync_runs.summary.superseded` · วันที่ไฟล์มีแต่ API ไม่มี แถวไฟล์อยู่ต่อ · ตัวนำเข้าไฟล์รับเฉพาะบัญชีที่ `config.source = 'file'`
+- `leads` ของ `openai` = จำนวนเหตุการณ์ pixel ที่เลือกต่อบัญชี (`config.leadEvent`) ดู **ChatGPT result** ใน `CONTEXT.md` · attribution ล็อก `30d_click_1d_view`
+- เปลี่ยน `leadEvent` แล้ว แถวที่ดึงไปแล้วยังนับเหตุการณ์เดิม จนกว่าจะดึงช่วงนั้นใหม่
+- key หมดอายุหรือถูกเพิกถอน → authorization เป็น `expired` · วาง key ใหม่แล้วบัญชีกลับมาดึงต่อเอง
+
+ผลเลื่อนขั้นบัญชี TEAMDEE (10 ธ.ค. 2569): API แทนแถวไฟล์ ต.ค.–20 พ.ย. ทั้งหมด ไม่เหลือแถว `account` ของบัญชีนี้ · ยอดไฟล์เทียบ API ช่วงเดียวกัน: 6–10 ต.ค. 728.27 / 728.26 · 22–31 ต.ค. 1,536.55 / 1,536.56 · 1–10 พ.ย. 2,103.89 / 2,111.96 (บาท)
+
+ผลต่อ SSB PLATFORM: แถว `openai` เปลี่ยนจาก `account` เป็น `ad` ยังอยู่ในข้อตกลง `level in ('ad','account')` ยอดรวมรายวันเท่าเดิม · สถานะแจ้ง: รออาร์ตส่ง
+
 ## ข้อตกลงกับ SSB PLATFORM: ยอดขาย JUNTAKARN (10 พ.ย. 2569)
 
 อาร์ตเคาะ 10 พ.ย.: นับเฉพาะออเดอร์ช่อง **Facebook + LINE** · ยอดลงวันออเดอร์ · ใช้ฐานเดียวกันทั้งหน้า ads ของ pipeline และ SSB PLATFORM · ฝั่ง platform ดึงผ่านท่อ `ads-sync` เดิม (ไม่เรียกระบบ TMK ตรง)
