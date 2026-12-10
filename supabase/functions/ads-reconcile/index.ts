@@ -1,7 +1,7 @@
 /* ads-reconcile — ตรวจยอด: เทียบค่าแอด 7/30 วัน (จบเมื่อวาน) ระหว่าง ad_daily_facts กับ Meta ระดับบัญชี
    สิทธิ์ team_lead · token ถอดรหัสฝั่ง server · ผลเก็บเป็น ad_sync_runs โหมด reconcile (summary.kind = "reconcile")
    ไม่แตะยอดใน ad_daily_facts — อ่านอย่างเดียวทั้งสองฝั่ง */
-import { activeMemberUserIds, adminClient, corsHeaders, decryptToken, graphVersion, isServiceRole, json, requireTeamLead } from "../_shared/adsOAuth.ts";
+import { activeMemberUserIds, adminClient, corsHeaders, decryptTokenFor, graphVersion, isServiceRole, json, requireTeamLead } from "../_shared/adsOAuth.ts";
 import { publicSyncCode } from "../_shared/adsSyncJob.js";
 import { syncError, todayInTimeZone } from "../_shared/metaInsights.js";
 import { buildAccountSpendUrl, buildReconcileSummary, compareSpend, fetchRemoteSpend, reconcileWindows, sumLocalSpend, RECONCILE_WINDOW_KEYS } from "../_shared/adsReconcile.js";
@@ -38,14 +38,14 @@ Deno.serve(async (request) => {
       try {
         if (!connection.authorization_id) { fail("CONNECTION_NOT_READY"); continue; }
         const { data: authorization } = await db.from("ad_provider_authorizations")
-          .select("id,user_id,token_ciphertext,token_iv,status,expires_at").eq("id", connection.authorization_id).maybeSingle();
+          .select("id,provider,user_id,token_ciphertext,token_iv,status,expires_at").eq("id", connection.authorization_id).maybeSingle();
         if (!authorization || authorization.status !== "connected" || !activeUsers.has(authorization.user_id)
           || (authorization.expires_at && new Date(authorization.expires_at).getTime() <= Date.now())) { fail("AUTHORIZATION_NOT_READY"); continue; }
         // กำลัง sync อยู่ = ยอดฝั่งเรากำลังเปลี่ยน เทียบตอนนี้จะเพี้ยน
         const { data: active } = await db.from("ad_sync_runs").select("id").eq("connection_id", connection.id).in("status", ["queued", "running"]).limit(1);
         if (active?.length) { fail("SYNC_ALREADY_RUNNING"); continue; }
 
-        const token = await decryptToken(authorization.token_ciphertext, authorization.token_iv);
+        const token = await decryptTokenFor(authorization, "meta");
         const windows = reconcileWindows(todayInTimeZone(new Date(), connection.timezone));
         const attribution = connection.config?.attribution ?? "platform_default";
         const perWindow: Record<string, ReturnType<typeof compareSpend>> = {};

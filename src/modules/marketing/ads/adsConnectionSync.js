@@ -107,14 +107,15 @@ export async function runSyncJobs(jobs = [], sync, onProgress = () => {}) {
   return { byConnection, failed, total: jobs.length };
 }
 
-/** จำนวนวันที่ขาด (missingDaysOf) → mapping.missingDays ให้ syncAccountRows/adsDataHealth ใช้ */
-export function applyCoverage(config = {}, missingByConnection = new Map()) {
+/** จำนวนวันที่ขาด (missingDaysOf) → mapping.missingDays ให้ syncAccountRows/adsDataHealth ใช้
+    provider: ค่าเริ่ม meta (ของเดิม) · หน้า Sync เรียกซ้ำให้ openai (ChatGPT Ads ผ่าน API key) */
+export function applyCoverage(config = {}, missingByConnection = new Map(), provider = "meta") {
   if (!missingByConnection.size) return config;
-  const meta = { ...(config.mappings?.meta ?? {}) };
-  for (const [brandId, row] of Object.entries(meta)) {
-    if (row?.connectionId && missingByConnection.has(row.connectionId)) meta[brandId] = { ...row, missingDays: missingByConnection.get(row.connectionId) };
+  const rows = { ...(config.mappings?.[provider] ?? {}) };
+  for (const [brandId, row] of Object.entries(rows)) {
+    if (row?.connectionId && missingByConnection.has(row.connectionId)) rows[brandId] = { ...row, missingDays: missingByConnection.get(row.connectionId) };
   }
-  return { ...config, mappings: { ...(config.mappings ?? {}), meta } };
+  return { ...config, mappings: { ...(config.mappings ?? {}), [provider]: rows } };
 }
 
 /** ดึง creative ของบัญชีหนึ่งจนครบ (Edge Function คืน nextCursor) · ไม่ throw — คืนผลที่ได้ + รหัส error

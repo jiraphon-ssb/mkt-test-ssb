@@ -30,7 +30,7 @@ import { dayLabel, fmtInt, fmtPct } from "../dash/charts/theme.js";
 import { ImportSpendPanel } from "./ImportSpendPanel.jsx";
 import { FileAccountDialog } from "./FileAccountDialog.jsx";
 import { SALES_BRAND_IDS, jkSourceRow, JK_BRAND_ID, backfillRanges, creativeRunView, goalGaps, latestBy } from "./syncSources.js";
-import { ago, agoHours, creativeSourceRow, fileImportSourceRow, historyTimeline, lastClock, metaSourceRow, nextSyncAt, salesSourceRow, snapshotSourceRow, syncIssues, syncVerdict } from "./syncOverview.js";
+import { ago, agoHours, creativeSourceRow, fileImportSourceRow, historyTimeline, lastClock, metaSourceRow, nextSyncAt, openAiSourceRow, salesSourceRow, snapshotSourceRow, syncIssues, syncVerdict } from "./syncOverview.js";
 import { ALL_STEPS, newRun, runEnded, runHeadline, setStep, stepRows } from "./syncProgress.js";
 import { LeaveGuard } from "./LeaveGuard.jsx";
 import { freshnessTrack } from "./freshnessTrack.js";
@@ -44,11 +44,14 @@ const when = (value) => value ? new Intl.DateTimeFormat("th-TH", { dateStyle: "m
 const clock = (value) => value ? new Intl.DateTimeFormat("th-TH", { hour: "2-digit", minute: "2-digit" }).format(new Date(value)) : "—";
 
 const TABS = [["meta", "บัญชี Meta"], ["sales", "ยอดขาย"], ["access", "สิทธิ์และคีย์"], ["history", "ประวัติ"]];
+/* ช่องทางที่ปุ่ม "ดึงค่าแอด" ดึงผ่าน API ได้ — Google ยังไม่แตะ (spec 2026-12-10) · ขั้น Creative เป็นของ Meta อย่างเดียว */
+const API_SYNC_PROVIDERS = ["meta", "openai"];
 const LEVEL = { bad: "ต้องแก้", warn: "เตือน", wait: "รอคนอื่น" };
 const STATE_ICON = { ok: CheckCircle2, bad: AlertTriangle, warn: AlertTriangle, waiting: Clock3, muted: Clock3, loading: LoaderCircle };
 const SOURCE_ICON = { meta: Database, creative: ImageIcon, sales: ReceiptText, billing: CalendarClock, upload: FileUp };
 /* เรื่องที่ควรดูแต่ละเรื่องอยู่แท็บไหน — ใช้ทั้งปุ่ม "ดูรายละเอียด" และป้ายจำนวนบนแท็บ */
-const tabOfIssue = (issue) => issue.key === "token" ? "access" : issue.tab ?? (issue.source === "sales" ? "sales" : issue.source ? "meta" : null);
+/* ChatGPT Ads ไม่มีแท็บในหน้านี้ (รีวิวรอบ 1 ข้อ M5) — ไม่ผูกกับแท็บ Meta · ไปหน้าตั้งค่าแทน (ดู issueAction) */
+const tabOfIssue = (issue) => issue.key === "token" ? "access" : issue.tab ?? (issue.source === "sales" ? "sales" : issue.source === "openai" ? null : issue.source ? "meta" : null);
 const worstTone = (list) => list.some((item) => item.level === "bad") ? "bad" : list.some((item) => item.level === "warn") ? "warn" : "muted";
 const HISTORY_FILTERS = [["all", "ทั้งหมด"], ["meta", "Meta"], ["sales", "ยอดขาย"], ["creatives", "Creative"], ["cron", "รอบอัตโนมัติ"]];
 
@@ -273,12 +276,15 @@ export function SyncStatusView() {
 
   /* สถานะบัญชีจริงจากฐานทับ mapping ใน settings (แสดงผลเท่านั้น ไม่บันทึกกลับ) */
   const saved = data.settings?.ads_control;
-  const dbConnections = useMemo(() => (res.connections?.data ?? null)?.filter((c) => c.provider === "meta") ?? null, [res.connections?.data]);
+  /* บัญชีที่ดึงผ่าน API: Meta + ChatGPT Ads (API key) — แถวไฟล์ของ openai (config.source = file) ไม่ใช่การเชื่อม API ไม่นับตรงนี้ */
+  const dbConnections = useMemo(() => (res.connections?.data ?? null)?.filter((c) => API_SYNC_PROVIDERS.includes(c.provider) && c.config?.source !== "file") ?? null, [res.connections?.data]);
   const config = useMemo(() => {
-    const merged = dbConnections ? applyConnectionResult(saved ?? {}, { connections: dbConnections }) : (saved ?? {});
+    let merged = saved ?? {};
+    if (dbConnections) for (const provider of API_SYNC_PROVIDERS) merged = applyConnectionResult(merged, { connections: dbConnections.filter((c) => c.provider === provider) }, provider);
     const coverageRuns = res.coverage?.data ?? [];
     const missing = new Map((dbConnections ?? []).map((c) => [c.id, missingDaysOf(coverageRuns.filter((r) => r.connection_id === c.id), todayInTimeZone(new Date(), c.timezone), c.config?.backfillDays)]));
-    return applyReconciliation(applyCoverage(merged, missing), latestReconcileByConnection(res.recons?.data ?? []));
+    for (const provider of API_SYNC_PROVIDERS) merged = applyCoverage(merged, missing, provider);
+    return applyReconciliation(merged, latestReconcileByConnection(res.recons?.data ?? []));
   }, [saved, dbConnections, res.coverage?.data, res.recons?.data]);
   /* บัญชีที่ป้อนข้อมูลด้วยไฟล์ — ไม่ผ่าน OAuth จึงไม่อยู่ใน config/mapping ปกติ ติดชื่อแบรนด์ให้อ่านง่าย */
   const fileConnections = useMemo(() => {
@@ -288,6 +294,7 @@ export function SyncStatusView() {
   }, [res.connections?.data, brands]);
   const accounts = useMemo(() => syncAccountRows(config, brands), [config, brands]);
   const metaAccounts = accounts.filter((row) => row.providerId === "meta");
+  const openAiAccounts = accounts.filter((row) => row.providerId === "openai");
   const ticks = useMemo(() => normalizeCronTicks(dataOf("ticks", [])), [res.ticks?.data]); // eslint-disable-line react-hooks/exhaustive-deps
   const syncRuns = useMemo(() => normalizeSyncRuns(dataOf("syncRuns", [])), [res.syncRuns?.data]); // eslint-disable-line react-hooks/exhaustive-deps
   const pipes = dataOf("pipes", []);
@@ -301,6 +308,8 @@ export function SyncStatusView() {
 
   const rows = {
     meta: metaSourceRow({ accounts: metaAccounts, ready: ready("connections", "coverage", "recons"), now }),
+    // null เมื่อยังไม่ได้ผูกบัญชี ChatGPT Ads แบบ API — ไม่ขึ้นแถวเปล่า
+    openai: openAiSourceRow({ accounts: openAiAccounts, ready: ready("connections", "coverage"), now }),
     creatives: creativeSourceRow({ runs: pipes, accounts: metaAccounts, ready: ready("pipes", "connections"), now }),
     sales: salesSourceRow({ runs: pipes, facts, ready: ready("pipes", "facts"), today, now }),
     snapshots: snapshotSourceRow({ snapshots: res.snapshots?.data ?? [], ready: ready("snapshots"),
@@ -311,6 +320,7 @@ export function SyncStatusView() {
   // โหลดส่วนไหนไม่สำเร็จ = บอกที่แถวนั้น ไม่ปล่อยให้ดูเหมือนไม่มีข้อมูล
   const failedLoad = (keys, row) => keys.some((key) => res[key]?.error && res[key]?.data == null) ? { ...row, state: "bad", stateLabel: "โหลดสถานะไม่สำเร็จ", hint: "กดตรวจใหม่", fresh: null, complete: null, loadFailed: true } : row;
   rows.meta = failedLoad(["connections", "recons"], rows.meta);
+  if (rows.openai) rows.openai = failedLoad(["connections"], rows.openai);
   rows.creatives = failedLoad(["pipes"], rows.creatives);
   rows.sales = failedLoad(["pipes", "facts"], rows.sales);
   if (rows.snapshots.state !== "muted") rows.snapshots = failedLoad(["snapshots"], rows.snapshots);
@@ -353,7 +363,9 @@ export function SyncStatusView() {
     document.addEventListener("keydown", onKey);
     return () => { document.removeEventListener("pointerdown", onDown); document.removeEventListener("keydown", onKey); };
   }, []);
-  const syncable = metaAccounts.filter((row) => row.connectionId && row.connected);
+  /* บัญชีที่ปุ่มดึงค่าแอดดึงได้: Meta + ChatGPT Ads (API key) ที่เชื่อมอยู่ · Creative ดึงเฉพาะ Meta (metaConnectionIds) */
+  const syncable = [...metaAccounts, ...openAiAccounts].filter((row) => row.connectionId && row.connected);
+  const metaConnectionIds = new Set(metaAccounts.map((row) => row.connectionId).filter(Boolean));
   const [snapBusy, setSnapBusy] = useState(false);
   const busy = Boolean(syncing) || reconciling || Boolean(salesBusy) || snapBusy;
 
@@ -427,9 +439,9 @@ export function SyncStatusView() {
   const step = (key, state, detail = null) => setRun((prev) => setStep(prev, key, state, detail));
   const runAdsSync = async () => {
     if (!syncable.length) {
-      step("facts", "failed", "ยังไม่มีบัญชี Meta ที่เชื่อม");
+      step("facts", "failed", "ยังไม่มีบัญชีโฆษณาที่เชื่อม API");
       step("creatives", "skipped", "ต้องเชื่อมบัญชี Meta ก่อน");
-      return { tone: "bad", parts: ["ยังไม่มีบัญชี Meta ที่เชื่อม"] };
+      return { tone: "bad", parts: ["ยังไม่มีบัญชีโฆษณาที่เชื่อม API"] };
     }
     setSyncing({ phase: "plan", done: 0, total: 0 });
     step("facts", "running", "กำลังวางแผนช่วงที่ต้องดึง");
@@ -447,9 +459,10 @@ export function SyncStatusView() {
       const factsText = `${result.total - result.failed}/${result.total} ช่วง · ${written.toLocaleString("th-TH")} แถว`;
       step("facts", result.failed ? "failed" : "done", result.failed ? `${factsText} · ${adsErrorText(firstError, "บางช่วงไม่สำเร็จ")}` : factsText);
 
-      const okAccounts = Object.entries(result.byConnection).filter(([, s2]) => s2.ok > 0).map(([id]) => id);
+      // Creative มีเฉพาะ Meta — บัญชี ChatGPT Ads ดึงค่าแอดอย่างเดียว
+      const okAccounts = Object.entries(result.byConnection).filter(([id, s2]) => s2.ok > 0 && metaConnectionIds.has(id)).map(([id]) => id);
       let creatives = 0, creativeError = null, postEnriched = 0, needsReconnect = false;
-      if (!okAccounts.length) step("creatives", "skipped", "ไม่มีบัญชีที่ดึงค่าแอดสำเร็จในรอบนี้");
+      if (!okAccounts.length) step("creatives", "skipped", "ไม่มีบัญชี Meta ที่ดึงค่าแอดสำเร็จในรอบนี้");
       for (const [index, id] of okAccounts.entries()) {
         setSyncing({ phase: "creatives", done: index, total: okAccounts.length });
         step("creatives", "running", `${index + 1}/${okAccounts.length} บัญชี`);
@@ -538,9 +551,10 @@ export function SyncStatusView() {
 
   /* ปุ่มของแต่ละเรื่องที่ควรดู */
   const issueAction = (issue) => {
-    if (issue.source === "meta" && canSync) return <button type="button" onClick={syncNow} disabled={busy || !syncable.length}>ดึงค่าแอดตอนนี้</button>;
+    if ((issue.source === "meta" || issue.source === "openai") && canSync) return <button type="button" onClick={syncNow} disabled={busy || !syncable.length}>ดึงค่าแอดตอนนี้</button>;
     if (issue.source === "sales" && canSync) return <button type="button" onClick={syncSales} disabled={busy}>ดึงยอดขายตอนนี้</button>;
     if (issue.key === "token") return <Link to="/mkt/ads?panel=settings&tab=sources">ไปเชื่อม Meta</Link>;
+    if (issue.source === "openai") return <Link to="/mkt/ads?panel=settings&tab=sources">ไปหน้าตั้งค่า ChatGPT Ads</Link>;
     const target = tabOfIssue(issue);
     return target ? <button type="button" onClick={() => setTab(target)}>ดูรายละเอียด</button> : null;
   };
@@ -555,7 +569,7 @@ export function SyncStatusView() {
   /* โหมดเดโมที่ไม่ได้ต่อฐานข้อมูล: ทุกแหล่งโหลดไม่ได้อยู่แล้ว — บอกตรงๆ ครั้งเดียว ไม่ขึ้น "ต้องแก้ 3 เรื่อง" สีแดง
      (รีวิว UX 25 ก.ย.: คนเปิดเดโมเห็นแดงทั้งหน้านึกว่าระบบพัง) */
   /* บรรทัดใต้คำตัดสิน: นับแหล่งที่ปกติ + บัญชี Meta ที่เชื่อมอยู่ (เวลาไปอยู่บนรางความสดแล้ว) */
-  const sourceStates = [rows.meta, rows.creatives, rows.sales, rows.snapshots, rows.fileImport].filter(Boolean).map((row) => row.state)
+  const sourceStates = [rows.meta, rows.openai, rows.creatives, rows.sales, rows.snapshots, rows.fileImport].filter(Boolean).map((row) => row.state)
     .concat(jkBrand ? [jkReady ? (jk.state === "ok" ? "ok" : "warn") : "loading"] : []);
   const sourcesOk = sourceStates.filter((state) => state === "ok").length;
   const metaConnected = metaAccounts.filter((row) => row.connected).length;
@@ -659,8 +673,10 @@ export function SyncStatusView() {
       <header className="sy-card-head"><h2 id="sy-sources-title">แหล่งข้อมูล</h2></header>
       <div className="sy-src-table" role="table" aria-label="สถานะแหล่งข้อมูล">
         <div className="sy-src head" role="row"><span role="columnheader">แหล่ง</span><span role="columnheader">สถานะ</span><span role="columnheader">สดแค่ไหน</span><span role="columnheader">ครบแค่ไหน</span><span role="columnheader"><span className="sr-only">รายละเอียด</span></span></div>
-        <SourceGroup title="ค่าโฆษณา" states={[rows.meta, rows.creatives, rows.snapshots, rows.fileImport].filter(Boolean).map((row) => row.state)}>
+        <SourceGroup title="ค่าโฆษณา" states={[rows.meta, rows.openai, rows.creatives, rows.snapshots, rows.fileImport].filter(Boolean).map((row) => row.state)}>
           <SourceRow row={rows.meta} onOpen={() => setTab("meta")} />
+          {/* ChatGPT Ads ไม่มีแท็บรายละเอียดในหน้านี้ — กดแล้วไปแท็บบัญชีของหน้าตั้งค่า (ที่วาง key / ผูกแบรนด์) */}
+          {rows.openai && <SourceRow row={rows.openai} onOpen={() => navigate("/mkt/ads?panel=settings&tab=sources")} />}
           <SourceRow row={rows.creatives} onOpen={() => setTab("meta")} />
           {/* snapshot บัญชีแอด (หน้า บิล & กระทบยอด) — กดแล้วไปหน้าบิลตรงๆ ไม่ใช่แท็บในหน้านี้ */}
           <SourceRow row={rows.snapshots} onOpen={() => navigate("/mkt/ads/billing")} />
@@ -675,10 +691,10 @@ export function SyncStatusView() {
       {unusedProviders.length > 0 && <div className="sy-later"><span>ยังไม่ใช้</span><ul aria-label="แพลตฟอร์มแอดที่ยังไม่ใช้">{unusedProviders.map((name) => <li key={name}>{name}</li>)}</ul></div>}
     </section>
 
-    {/* ChatGPT ads ไม่มี API ให้ดึง — ค่าแอดเข้าระบบทางไฟล์เท่านั้น การ์ดนี้จึงอยู่คู่กับแหล่งข้อมูลอื่น */}
+    {/* บัญชีที่ยังไม่ได้เชื่อม API (ChatGPT Ads ที่ยังไม่วาง key · Google ระหว่างรอ) — ค่าแอดเข้าระบบทางไฟล์ การ์ดนี้จึงอยู่คู่กับแหล่งข้อมูลอื่น */}
     {canSync && <section className="sy-card" aria-labelledby="sy-import-title" ref={importRef}>
       <header className="sy-card-head">
-        <div><h2 id="sy-import-title" tabIndex={-1}>นำเข้าค่าแอดจากไฟล์</h2><p className="sy-card-sub">แพลตฟอร์มที่ยังไม่มี API ให้ดึง — อัปไฟล์รายงานรายวันจาก Ads Manager แทน</p></div>
+        <div><h2 id="sy-import-title" tabIndex={-1}>นำเข้าค่าแอดจากไฟล์</h2><p className="sy-card-sub">สำหรับบัญชีที่ยังไม่ได้เชื่อม API — อัปไฟล์รายงานจาก Ads Manager</p></div>
         <button type="button" className="sy-btn" onClick={() => setAddFileAccount(true)}><Plus size={14} aria-hidden="true" />เพิ่มบัญชี</button>
       </header>
       <ImportSpendPanel

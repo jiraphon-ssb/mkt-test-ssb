@@ -1,8 +1,8 @@
 /* ads-sync — ดึง Meta Insights รายวันของ connection เดียว แล้วแทนที่ยอดช่วงนั้นใน ad_daily_facts
    สิทธิ์: team_lead (verify_jwt) · token ถอดรหัสฝั่ง server เท่านั้น · ข้อมูลไม่ครบ = run failed และไม่เขียนยอด */
-import { activeMemberUserIds, adminClient, corsHeaders, decryptToken, env, graphVersion, isServiceRole, json, metaTokenExpiry, requireTeamLead } from "../_shared/adsOAuth.ts";
+import { activeMemberUserIds, adminClient, corsHeaders, decryptTokenFor, env, graphVersion, isServiceRole, json, metaTokenExpiry, requireTeamLead } from "../_shared/adsOAuth.ts";
 import { authorizationTokenPatch, tokenCheckDue } from "../_shared/metaTokenDebug.js";
-import { collectGoogleFacts, collectMetaFacts, pickSyncMode, publicSyncCode, syncFailureStatus } from "../_shared/adsSyncJob.js";
+import { API_SYNC_PROVIDERS, collectGoogleFacts, collectMetaFacts, collectOpenAiFacts, emptyResultFilter, pickSyncMode, publicSyncCode, syncFailureStatus } from "../_shared/adsSyncJob.js";
 import { refreshGoogleAccessToken } from "../_shared/googleOAuth.js";
 import { syncError, syncRange, todayInTimeZone } from "../_shared/metaInsights.js";
 import { validateExplicitRange } from "../_shared/adsBackfill.js";
@@ -36,12 +36,14 @@ Deno.serve(async (request) => {
       .eq("id", connectionId).maybeSingle();
     if (connectionError) throw connectionError;
     if (!connection) throw syncError("CONNECTION_NOT_FOUND");
-    if (connection.provider !== "meta" && connection.provider !== "google") throw syncError("PROVIDER_NOT_SUPPORTED");
+    if (!API_SYNC_PROVIDERS.includes(connection.provider)) throw syncError("PROVIDER_NOT_SUPPORTED");
     if (connection.status === "disabled" || !connection.authorization_id) throw syncError("CONNECTION_NOT_READY");
 
     const { data: authorization } = await db.from("ad_provider_authorizations")
-      .select("id,user_id,token_ciphertext,token_iv,status,expires_at,last_verified_at").eq("id", connection.authorization_id).maybeSingle();
+      .select("id,provider,user_id,token_ciphertext,token_iv,status,expires_at,last_verified_at").eq("id", connection.authorization_id).maybeSingle();
     if (!authorization || authorization.status !== "connected") throw syncError("AUTHORIZATION_NOT_READY");
+    // token ต้องเป็นของช่องทางเดียวกับบัญชี — ไม่ตรง = หยุดก่อนถอดรหัส
+    if (authorization.provider !== connection.provider) throw syncError("AUTHORIZATION_NOT_READY");
     // เจ้าของ token ต้องยังเป็นสมาชิกที่ active — คนออกจากทีมแล้ว token ไม่ถูกใช้ต่อ
     if (!(await activeMemberUserIds(db)).has(authorization.user_id)) throw syncError("AUTHORIZATION_NOT_READY");
     if (authorization.expires_at && new Date(authorization.expires_at).getTime() <= Date.now()) throw syncError("META_TOKEN_INVALID");
@@ -62,9 +64,9 @@ Deno.serve(async (request) => {
     if (runError) throw runError.code === "23505" ? syncError("SYNC_ALREADY_RUNNING") : runError;
     runId = run.id;
 
-    const token = await decryptToken(authorization.token_ciphertext, authorization.token_iv);
     let facts, summary;
     if (connection.provider === "google") {
+      const token = await decryptTokenFor(authorization, "google");
       /* ของ Google ที่เก็บไว้คือ refresh token — ต้องแลกเป็น access token สดก่อนทุกครั้ง (อายุ 1 ชม.)
          บัญชีลูกใต้บัญชีผู้จัดการต้องเรียกผ่าน login-customer-id ที่จำไว้ตอนค้นหาบัญชี */
       const { data: authorized } = await db.from("ad_authorized_accounts")
@@ -79,7 +81,8 @@ Deno.serve(async (request) => {
         customerId: connection.external_account_id, from: range.from, to: range.to, config,
         accessToken: fresh.accessToken, loginCustomerId: authorized?.login_customer_id ?? null, fetch, sleep,
       }));
-    } else {
+    } else if (connection.provider === "meta") {
+      const token = await decryptTokenFor(authorization, "meta");
       /* วันหมดอายุจริงจาก Meta วันละครั้งต่อ token — ads-cron ใช้ค่านี้เตือนล่วงหน้า 7 วัน (ตัว cron ไม่แตะ token เอง)
          ตรวจไม่ได้ = ดึงข้อมูลต่อตามปกติ · Meta บอกว่า token ใช้ไม่ได้แล้ว = หยุดเลย ไม่ยิง insights ให้เสียโควตา */
       if (tokenCheckDue(authorization)) {
@@ -94,20 +97,31 @@ Deno.serve(async (request) => {
         accountId: connection.external_account_id, from: range.from, to: range.to, config,
         version: graphVersion(), token, fetch, sleep,
       }));
+    } else if (connection.provider === "openai") {
+      ({ facts, summary } = await collectOpenAiFacts({
+        apiKey: await decryptTokenFor(authorization, "openai"), from: range.from, to: range.to, timezone: connection.timezone,
+        config, fetch, sleep,
+      }));
+    } else {
+      throw syncError("PROVIDER_NOT_SUPPORTED");
     }
     await db.from("ad_sync_runs").update({ rows_read: summary.rowsRead }).eq("id", runId);
     /* Meta ตอบ 200 พร้อม data: [] ได้ทั้งกรณี "ไม่มีโฆษณาวิ่งจริง" และกรณีขัดข้องฝั่งเขา
        RPC ลบช่วงวันก่อนเขียนเสมอ → ถ้าปล่อยผ่าน ข้อมูลที่เคยมีจะหายและถูกบันทึกว่า "สำเร็จ"
        จึงเช็คก่อน: ช่วงนี้เคยมีข้อมูลไหม ถ้าเคยมีแต่รอบนี้ว่าง = ถือว่าล้มเหลว ไม่แตะของเดิม */
     if (facts.length === 0) {
-      const { count, error: countError } = await db.from("ad_daily_facts")
+      const filter = emptyResultFilter(connection.provider);
+      let countQuery = db.from("ad_daily_facts")
         .select("id", { count: "exact", head: true })
         .eq("connection_id", connection.id).gte("fact_date", range.from).lte("fact_date", range.to);
+      if (filter) countQuery = countQuery.or(filter);
+      const { count, error: countError } = await countQuery;
       if (countError) { console.error("[ads-sync] guard", countError.message); throw syncError("SYNC_WRITE_FAILED"); }
       if ((count ?? 0) > 0) throw syncError("SYNC_EMPTY_RESULT", `${range.from}..${range.to} มี ${count} แถวเดิม`);
     }
     const { data: written, error: writeError } = await db.rpc("ads_replace_daily_facts", {
       p_run_id: runId, p_connection_id: connection.id, p_level: "ad", p_from: range.from, p_to: range.to, p_rows: facts, p_summary: summary,
+      ...(connection.provider === "openai" ? { p_supersede_file: true } : {}),
     });
     if (writeError) { console.error("[ads-sync] write", writeError.message); throw syncError("SYNC_WRITE_FAILED"); }
     return json(request, { runId, mode, from: range.from, to: range.to, rowsWritten: written, summary });
@@ -117,7 +131,7 @@ Deno.serve(async (request) => {
     if (db && runId) {
       await db.from("ad_sync_runs").update({ status: "failed", error_code: code, error_detail: code, finished_at: new Date().toISOString() }).eq("id", runId);
     }
-    if (db && connectionId && (runId || code.startsWith("META_"))) {
+    if (db && connectionId && (runId || code.startsWith("META_") || code === "OPENAI_KEY_INVALID")) {
       await db.from("ad_connections").update({ status: syncFailureStatus(code), last_error_code: code, last_error_at: new Date().toISOString() }).eq("id", connectionId);
     }
     return json(request, { error: code, runId }, statusFor(code));

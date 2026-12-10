@@ -11,14 +11,18 @@ vi.mock("../src/foundation/auth/AuthContext.jsx", () => ({ useAuth: () => auth }
 const oauthState = { authorizations: [], accounts: [], teamAccounts: [], isLead: true };
 const oauthImpl = { fn: null };
 const disconnectCalls = [];   // เทสที่ต้องคุมจังหวะคำตอบรายช่องทาง ใส่ฟังก์ชันตรงนี้
+/* ChatGPT Ads (10 ธ.ค. 69): จดอาร์กิวเมนต์ของ saveConnections / connectKey · เทสเปลี่ยนคำตอบได้ผ่าน *Impl.fn */
+const saveCalls = [], keyCalls = [], oauthCalls = [];
+const saveImpl = { fn: null }, keyImpl = { fn: null }, connectionsImpl = { fn: null };
 vi.mock("../src/foundation/data/apiClient.js", () => ({
   apiClient: {
     ads: {
-      oauthStatus: (provider) => (oauthImpl.fn ? oauthImpl.fn(provider) : Promise.resolve(oauthState)),
-      startOAuth: async () => "https://example.test/authorize",
+      oauthStatus: (provider) => { oauthCalls.push(provider); return oauthImpl.fn ? oauthImpl.fn(provider) : Promise.resolve(oauthState); },
+      startOAuth: async (...args) => { oauthCalls.push(`start:${args[0]}`); return "https://example.test/authorize"; },
       disconnectOAuth: async (...args) => { disconnectCalls.push(args); return { disconnected: true }; },
-      saveConnections: async () => ({ connections: [], errors: [] }),
-      connections: async () => [],
+      saveConnections: async (...args) => { saveCalls.push(args); return saveImpl.fn ? saveImpl.fn(...args) : { connections: [], errors: [] }; },
+      connectKey: async (...args) => { keyCalls.push(args); return keyImpl.fn ? keyImpl.fn(...args) : { account: null }; },
+      connections: async () => (connectionsImpl.fn ? connectionsImpl.fn() : []),
       reconciliations: async () => [],
       salesGoals: async () => [],
       goalOverrides: async () => [],
@@ -28,7 +32,8 @@ vi.mock("../src/foundation/data/apiClient.js", () => ({
 const { AdsControlCenter } = await import("../src/modules/marketing/ads/AdsControlCenter.jsx");
 
 afterEach(() => {
-  cleanup(); auth.user = { role: "team_lead" }; oauthImpl.fn = null; disconnectCalls.length = 0;
+  cleanup(); auth.user = { role: "team_lead" }; auth.demo = true; oauthImpl.fn = null; disconnectCalls.length = 0;
+  saveCalls.length = 0; keyCalls.length = 0; oauthCalls.length = 0; saveImpl.fn = null; keyImpl.fn = null; connectionsImpl.fn = null;
   oauthState.authorizations = []; oauthState.accounts = []; oauthState.teamAccounts = [];
 });
 const brands = [{ id: "b_td", name: "TEAMDEE" }];
@@ -222,12 +227,59 @@ describe("AdsControlCenter — เชื่อมหลายช่องทา�
     expect(document.querySelector(".acc-oauth").textContent).not.toContain("Meta");
   });
 
-  it("ChatGPT Ads ยังไม่มีปุ่มเชื่อม เพราะไม่มี API ให้ดึง — ต้องบอกว่าใช้การนำเข้าไฟล์", async () => {
+  /* 10 ธ.ค. 69 (spec chatgpt-ads-api): ChatGPT Ads เชื่อมด้วย API key ได้แล้ว — เดิมเคสนี้ล็อกว่า "ไม่มีปุ่มเชื่อม เพราะไม่มี API" */
+  it("ChatGPT Ads: ปุ่มเชื่อมเปิดกล่องวาง API key (ไม่ไปหน้า OAuth) · บอกว่าดึงอะไร", async () => {
     open();
     fireEvent.click(screen.getByRole("button", { name: /ChatGPT Ads/ }));
-    await screen.findByText(/ยังไม่เปิดเชื่อมต่อแพลตฟอร์มนี้/);
-    expect(screen.queryByRole("button", { name: /เชื่อมบัญชี/ })).toBeNull();
-    expect(document.body.textContent).toMatch(/นำเข้าจากไฟล์/);
+    expect(document.body.textContent).toContain("ค่าแอด · การแสดงผล · คลิก · ผลลัพธ์ pixel");
+    expect(document.body.textContent).not.toMatch(/ยังไม่เปิดเชื่อมต่อแพลตฟอร์มนี้|นำเข้าจากไฟล์/);
+    fireEvent.click(await screen.findByRole("button", { name: "เชื่อมด้วย API key" }));
+    expect(screen.getByRole("dialog", { name: "เชื่อม ChatGPT Ads ด้วย API key" })).toBeTruthy();
+    await act(async () => {});
+    expect(oauthCalls.some((call) => String(call).startsWith("start:"))).toBe(false);
+  });
+
+  it("ChatGPT Ads: เชื่อม key สำเร็จ → connectKey(\"openai\", key) → ใช้บัญชีนี้ = ปิดกล่องแล้วโหลดสถานะใหม่", async () => {
+    keyImpl.fn = async () => ({ account: { id: "adacct_1", name: "TD ChatGPT", currency: "THB", timezone: "Asia/Bangkok" } });
+    open();
+    fireEvent.click(screen.getByRole("button", { name: /ChatGPT Ads/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "เชื่อมด้วย API key" }));
+    fireEvent.change(screen.getByLabelText("API key"), { target: { value: "KEY-SECRET-1" } });
+    fireEvent.click(screen.getByRole("button", { name: "ตรวจและเชื่อม" }));
+    fireEvent.click(await screen.findByRole("button", { name: "ใช้บัญชีนี้" }));
+    expect(keyCalls).toEqual([["openai", "KEY-SECRET-1"]]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await act(async () => {});
+    expect(oauthCalls.filter((p) => p === "openai").length).toBeGreaterThanOrEqual(2);   // เปิดการ์ด + หลังเชื่อม
+    expect(document.body.innerHTML).not.toContain("KEY-SECRET");
+  });
+
+  it("ChatGPT Ads: ผลลัพธ์ที่ใช้วัด = เหตุการณ์ pixel ภาษาคน · Attribution อ่านอย่างเดียว คลิก 30 วัน + เห็น 1 วัน", async () => {
+    open();
+    fireEvent.click(screen.getByRole("button", { name: /ChatGPT Ads/ }));
+    await screen.findByRole("button", { name: "เชื่อมด้วย API key" });
+    const summary = document.querySelector(".acc-source-options summary").textContent;
+    expect(summary).toContain("คลิก 30 วัน + เห็น 1 วัน");
+    expect(summary).toContain("Lead (pixel)");
+    expect(screen.queryByRole("button", { name: "Attribution" })).toBeNull();
+    expect(document.querySelector(".acc-source-config").textContent).toContain("คลิก 30 วัน + เห็น 1 วัน");
+    fireEvent.click(screen.getByRole("button", { name: "ผลลัพธ์ที่ใช้วัด" }));
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Lead (pixel)", "กด LINE", "กดโทร"]);
+  });
+
+  it("ChatGPT Ads: ตัดการเชื่อม = บอกว่าลบ key ที่เก็บไว้ · เรียก disconnectOAuth(id, false)", async () => {
+    oauthImpl.fn = (provider) => Promise.resolve(provider === "openai"
+      ? { authorizations: [{ id: "k1", status: "connected" }], accounts: [{ external_account_id: "adacct_1", account_name: "TD ChatGPT", authorization_id: "k1" }], teamAccounts: [], isLead: true }
+      : oauthState);
+    open();
+    fireEvent.click(screen.getByRole("button", { name: /ChatGPT Ads/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "ตัดการเชื่อม TD ChatGPT" }));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.getAttribute("aria-label")).toContain("TD ChatGPT");   // I4: หัวกล่องยืนยันบอกว่าบัญชีไหน
+    expect(dialog.textContent).toContain("ระบบจะลบ key ที่เก็บไว้และหยุดดึงค่าแอดของบัญชีนี้ · ถ้าไม่ใช้ key นี้แล้วให้ลบใน Ads Manager ด้วย");
+    fireEvent.click(within(dialog).getByRole("button", { name: "ตัดการเชื่อม ChatGPT Ads" }));
+    await act(async () => {});
+    expect(disconnectCalls).toEqual([["k1", false]]);
   });
 });
 
@@ -288,8 +340,9 @@ describe("หน้าตั้งค่าโฉมใหม่ (10 ธ.ค. 69
     open();
     const ready = screen.getByRole("group", { name: "เชื่อมได้แล้ว" });
     const next = screen.getByRole("group", { name: "ลำดับถัดไป" });
-    expect(ready.textContent).toMatch(/Meta Ads.*Google Ads/);
-    expect(next.textContent).toMatch(/TikTok Ads.*Shopee Ads.*ChatGPT Ads/);
+    expect(ready.textContent).toMatch(/Meta Ads.*Google Ads.*ChatGPT Ads/);   // 10 ธ.ค. 69: ChatGPT Ads เชื่อมด้วย API key ได้แล้ว
+    expect(next.textContent).toMatch(/TikTok Ads.*Shopee Ads/);
+    expect(next.textContent).not.toMatch(/ChatGPT Ads/);
     expect(screen.getByRole("button", { name: /Meta Ads/ }).getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: /Google Ads/ }));
     expect(screen.getByRole("button", { name: /Google Ads/ }).getAttribute("aria-pressed")).toBe("true");
@@ -489,5 +542,202 @@ describe("แท็บตรวจยอด (รอบ 3)", () => {
     expect(document.body.textContent).toMatch(/ตรวจล่าสุด/);
     expect(document.querySelector(".acc-tolerance")).toBeNull();
     expect(document.querySelectorAll(".acc-health-pill")).toHaveLength(1);   // ที่หัวหน้าที่เดียว
+  });
+});
+
+/* ChatGPT Ads (spec 2026-12-10 หัวข้อ ช.): บันทึกส่ง provider ตัวที่สามไปด้วย (บั๊กเดิม: server เข้าใจเป็น meta ทุกครั้ง)
+   แบรนด์ที่มีบัญชีแบบไฟล์อยู่แล้ว → server ตอบ FILE_CONNECTION_EXISTS → ให้อาร์ตเลือกเองว่าจะใช้ key นี้แทนแถวไฟล์ไหม */
+describe("AdsControlCenter — บันทึกบัญชี ChatGPT Ads", () => {
+  const openaiAccounts = [{ external_account_id: "adacct_1", account_name: "TD ChatGPT", authorization_id: "k1", currency: "THB", timezone: "Asia/Bangkok" }];
+  const connectedOpenAi = () => {
+    oauthImpl.fn = (provider) => Promise.resolve(provider === "openai"
+      ? { authorizations: [{ id: "k1", status: "connected" }], accounts: openaiAccounts, teamAccounts: openaiAccounts, isLead: true }
+      : oauthState);
+  };
+  const saved = { mappings: { openai: { b_td: { accountId: "adacct_1", authorizationId: "k1", enabled: true, currency: "THB", timezone: "Asia/Bangkok" } } } };
+  const open = () => render(<MemoryRouter><AdsControlCenter brands={brands} saved={saved} onSave={() => {}} toast={() => {}} /></MemoryRouter>);
+  const editAndSave = async () => {
+    fireEvent.click(screen.getByRole("tab", { name: /^กฎ/ }));
+    fireEvent.change([...document.querySelectorAll(".acc-rule input")][0], { target: { value: "40" } });
+    fireEvent.click(screen.getByRole("button", { name: /^บันทึก$/ }));
+    await act(async () => {});
+  };
+  const fileConflict = (candidates) => async (rows, source, provider, options) => (provider === "openai" && !options?.replace?.b_td
+    ? { connections: [], errors: [{ brandId: "b_td", accountId: "adacct_1", code: "FILE_CONNECTION_EXISTS", candidates }] }
+    : { connections: [], errors: [] });
+
+  it("บันทึกแล้ว saveConnections ถูกเรียกด้วยอาร์กิวเมนต์ที่สาม \"openai\"", async () => {
+    connectedOpenAi();
+    open();
+    await editAndSave();
+    const call = saveCalls.find((args) => args[2] === "openai");
+    expect(call).toBeTruthy();
+    expect(call[0].b_td).toEqual(expect.objectContaining({ accountId: "adacct_1", enabled: true }));
+    expect(call[3]).toEqual({ replace: {} });
+  });
+
+  it("FILE_CONNECTION_EXISTS: แถวบอกเหตุผล + ปุ่มใช้ key นี้แทน → บันทึกซ้ำพร้อม replace[brandId] = candidate", async () => {
+    auth.demo = false;
+    connectedOpenAi();
+    saveImpl.fn = fileConflict(["conn_file_1"]);
+    open();
+    await editAndSave();
+    fireEvent.click(screen.getByRole("tab", { name: /^บัญชี/ }));
+    fireEvent.click(screen.getByRole("button", { name: /ChatGPT Ads/ }));
+    const row = await screen.findByRole("row", { name: /TEAMDEE/ });
+    expect(within(row).getByRole("alert").textContent).toContain("แบรนด์นี้มีบัญชีแบบไฟล์อยู่แล้ว");
+    fireEvent.click(await within(row).findByRole("button", { name: "ใช้ key นี้แทนบัญชีแบบไฟล์เดิม" }));
+    await act(async () => {});
+    expect(saveCalls.filter((args) => args[2] === "openai").at(-1)[3]).toEqual({ replace: { b_td: "conn_file_1" } });
+    await act(async () => {});
+    expect(within(screen.getByRole("row", { name: /TEAMDEE/ })).queryByRole("button", { name: "ใช้ key นี้แทนบัญชีแบบไฟล์เดิม" })).toBeNull();
+  });
+
+  it("FILE_CONNECTION_EXISTS หลายแถวไฟล์: เลือกแถวที่จะแทนจากรายการก่อน (ไม่เดา)", async () => {
+    auth.demo = false;
+    connectedOpenAi();
+    connectionsImpl.fn = async () => [
+      { id: "conn_file_1", provider: "openai", brand_id: "b_td", external_account_id: "adacct_old", account_name: "TD ไฟล์ปี 68", config: { source: "file" } },
+      { id: "conn_file_2", provider: "openai", brand_id: "b_td", external_account_id: "adacct_old2", account_name: "TD ไฟล์ปี 69", config: { source: "file" } },
+    ];
+    saveImpl.fn = fileConflict(["conn_file_1", "conn_file_2"]);
+    open();
+    await editAndSave();
+    fireEvent.click(screen.getByRole("tab", { name: /^บัญชี/ }));
+    fireEvent.click(screen.getByRole("button", { name: /ChatGPT Ads/ }));
+    const row = await screen.findByRole("row", { name: /TEAMDEE/ });
+    fireEvent.click(await within(row).findByRole("button", { name: "บัญชีแบบไฟล์ที่จะแทน TEAMDEE" }));
+    fireEvent.click(await screen.findByRole("option", { name: /TD ไฟล์ปี 69/ }));
+    fireEvent.click(within(row).getByRole("button", { name: "ใช้ key นี้แทนบัญชีแบบไฟล์เดิม" }));
+    await act(async () => {});
+    expect(saveCalls.filter((args) => args[2] === "openai").at(-1)[3]).toEqual({ replace: { b_td: "conn_file_2" } });
+  });
+});
+
+/* รีวิว Task 10 รอบ 1 (task-10-review.md) */
+describe("AdsControlCenter — รีวิวรอบ 1", () => {
+  const openaiAccounts = [{ external_account_id: "adacct_1", account_name: "TD ChatGPT", authorization_id: "k1", currency: "THB", timezone: "Asia/Bangkok" }];
+  const saved = { mappings: { openai: { b_td: { accountId: "adacct_1", authorizationId: "k1", enabled: true, currency: "THB", timezone: "Asia/Bangkok" } } } };
+  const editAndSave = async () => {
+    fireEvent.click(screen.getByRole("tab", { name: /^กฎ/ }));
+    fireEvent.change([...document.querySelectorAll(".acc-rule input")][0], { target: { value: "40" } });
+    fireEvent.click(screen.getByRole("button", { name: /^บันทึก$/ }));
+    await act(async () => {});
+  };
+  const rateLimited = () => { throw Object.assign(new Error("OPENAI_RATE_LIMIT"), { code: "OPENAI_RATE_LIMIT" }); };
+
+  /* I1: saveConnections โยน (502 ตอนตรวจเหตุการณ์ของ OpenAI · 400 REPLACE_TARGET_INVALID) — เดิมปุ่มค้าง "กำลังผูกบัญชี…" ไม่มี toast */
+  it("I1: saveConnections ล้ม = toast ภาษาไทย · ปุ่มบันทึกกลับมาใช้ได้ · ไม่มี unhandled rejection", async () => {
+    auth.demo = false;
+    const unhandled = [];
+    const onUnhandled = (reason) => unhandled.push(reason?.code ?? String(reason));
+    process.on("unhandledRejection", onUnhandled);
+    oauthImpl.fn = (provider) => Promise.resolve(provider === "openai" ? { authorizations: [{ id: "k1", status: "connected" }], accounts: openaiAccounts, teamAccounts: openaiAccounts, isLead: true } : oauthState);
+    saveImpl.fn = rateLimited;
+    const toast = vi.fn();
+    render(<MemoryRouter><AdsControlCenter brands={brands} saved={saved} onSave={() => {}} toast={toast} /></MemoryRouter>);
+    await editAndSave();
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+    process.off("unhandledRejection", onUnhandled);
+    expect(unhandled).toEqual([]);
+    expect(toast).toHaveBeenCalledWith(expect.stringContaining("OpenAI จำกัดจำนวนคำขอชั่วคราว"), "bad");
+    const button = document.querySelector(".acc-save");
+    expect(button.textContent).toMatch(/บันทึก$/);
+    expect(button.textContent).not.toMatch(/กำลังผูกบัญชี/);
+    expect(button.disabled).toBe(false);
+  });
+
+  it("I1: บันทึกซ้ำเพื่อแทนแถวไฟล์ล้ม = toast แล้วปุ่ม ใช้ key นี้แทน… ยังกดได้อีก", async () => {
+    auth.demo = false;
+    oauthImpl.fn = (provider) => Promise.resolve(provider === "openai" ? { authorizations: [{ id: "k1", status: "connected" }], accounts: openaiAccounts, teamAccounts: openaiAccounts, isLead: true } : oauthState);
+    saveImpl.fn = async (rows, source, provider, options) => {
+      if (options?.replace?.b_td) rateLimited();
+      return { connections: [], errors: [{ brandId: "b_td", accountId: "adacct_1", code: "FILE_CONNECTION_EXISTS", candidates: ["conn_file_1"] }] };
+    };
+    const toast = vi.fn();
+    render(<MemoryRouter><AdsControlCenter brands={brands} saved={saved} onSave={() => {}} toast={toast} /></MemoryRouter>);
+    await editAndSave();
+    fireEvent.click(screen.getByRole("tab", { name: /^บัญชี/ }));
+    fireEvent.click(screen.getByRole("button", { name: /ChatGPT Ads/ }));
+    const replace = await screen.findByRole("button", { name: "ใช้ key นี้แทนบัญชีแบบไฟล์เดิม" });
+    fireEvent.click(replace);
+    await act(async () => {});
+    expect(toast).toHaveBeenLastCalledWith(expect.stringContaining("OpenAI จำกัดจำนวนคำขอชั่วคราว"), "bad");
+    const before = saveCalls.length;
+    fireEvent.click(screen.getByRole("button", { name: "ใช้ key นี้แทนบัญชีแบบไฟล์เดิม" }));
+    await act(async () => {});
+    expect(saveCalls.length).toBeGreaterThan(before);
+  });
+
+  /* I2: key ถูกเก็บแล้วแต่ปิดกล่องด้วย ✕/Esc — เดิมหน้ายังขึ้น "ยังไม่ได้เชื่อม" เพราะโหลดสถานะเฉพาะตอนกด ใช้บัญชีนี้ */
+  it("I2: เชื่อม key สำเร็จแล้วปิดด้วย Escape = โหลดสถานะ openai ใหม่", async () => {
+    keyImpl.fn = async () => ({ account: { id: "adacct_1", name: "TD ChatGPT" } });
+    render(<MemoryRouter><AdsControlCenter brands={brands} saved={{}} onSave={() => {}} toast={() => {}} /></MemoryRouter>);
+    fireEvent.click(screen.getByRole("button", { name: /ChatGPT Ads/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "เชื่อมด้วย API key" }));
+    fireEvent.change(screen.getByLabelText("API key"), { target: { value: "KEY-1" } });
+    fireEvent.click(screen.getByRole("button", { name: "ตรวจและเชื่อม" }));
+    await screen.findByRole("button", { name: "ใช้บัญชีนี้" });
+    fireEvent.keyDown(document, { key: "Escape" });
+    await act(async () => {});
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(oauthCalls.filter((p) => p === "openai")).toHaveLength(2);   // เปิดการ์ด + หลัง key ถูกเก็บ (ไม่ต้องกด ใช้บัญชีนี้)
+  });
+
+  it("I2: กดปิดระหว่างรอ (ยืนยันทิ้ง) แล้ว server ตอบสำเร็จทีหลัง = ยังโหลดสถานะใหม่", async () => {
+    let release;
+    keyImpl.fn = () => new Promise((resolve) => { release = () => resolve({ account: { id: "adacct_1", name: "TD ChatGPT" } }); });
+    render(<MemoryRouter><AdsControlCenter brands={brands} saved={{}} onSave={() => {}} toast={() => {}} /></MemoryRouter>);
+    fireEvent.click(screen.getByRole("button", { name: /ChatGPT Ads/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "เชื่อมด้วย API key" }));
+    fireEvent.change(screen.getByLabelText("API key"), { target: { value: "KEY-1" } });
+    fireEvent.click(screen.getByRole("button", { name: "ตรวจและเชื่อม" }));
+    fireEvent.click(screen.getByRole("button", { name: "ปิด (Esc)" }));
+    fireEvent.click(screen.getByRole("button", { name: "ปิดโดยไม่บันทึก" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    const before = oauthCalls.filter((p) => p === "openai").length;
+    await act(async () => { release(); });
+    expect(oauthCalls.filter((p) => p === "openai").length).toBe(before + 1);
+  });
+
+  /* I4: 1 key = 1 บัญชีแอด (spec) — ต้องเพิ่ม key ของแบรนด์ที่สอง/เปลี่ยน key ได้โดยไม่ต้องตัดของเดิม · ตัดทีละบัญชี */
+  it("I4: เชื่อม 2 key = เห็นทั้งสองบัญชี · ปุ่มเพิ่มหรือเปลี่ยน key ยังอยู่ · ตัดบัญชีที่สองส่ง id ของบัญชีที่สอง", async () => {
+    const two = [
+      { external_account_id: "adacct_1", account_name: "TD ChatGPT", authorization_id: "k1" },
+      { external_account_id: "adacct_2", account_name: "JD ChatGPT", authorization_id: "k2" },
+    ];
+    oauthImpl.fn = (provider) => Promise.resolve(provider === "openai"
+      ? { authorizations: [{ id: "k1", status: "connected" }, { id: "k2", status: "connected" }], accounts: two, teamAccounts: two, isLead: true }
+      : oauthState);
+    render(<MemoryRouter><AdsControlCenter brands={brands} saved={{}} onSave={() => {}} toast={() => {}} /></MemoryRouter>);
+    fireEvent.click(screen.getByRole("button", { name: /ChatGPT Ads/ }));
+    const list = await screen.findByRole("list", { name: "บัญชี ChatGPT Ads ที่เชื่อมด้วย key" });
+    const items = within(list).getAllByRole("listitem");
+    expect(items.map((li) => li.textContent)).toEqual([expect.stringContaining("TD ChatGPT"), expect.stringContaining("JD ChatGPT")]);
+    expect(items[1].textContent).toContain("adacct_2");
+    expect(screen.getByRole("button", { name: "เพิ่มหรือเปลี่ยน key" })).toBeTruthy();
+    fireEvent.click(within(items[1]).getByRole("button", { name: "ตัดการเชื่อม JD ChatGPT" }));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.getAttribute("aria-label")).toContain("JD ChatGPT");
+    expect(dialog.textContent).toContain("ระบบจะลบ key ที่เก็บไว้และหยุดดึงค่าแอดของบัญชีนี้ · ถ้าไม่ใช้ key นี้แล้วให้ลบใน Ads Manager ด้วย");
+    fireEvent.click(within(dialog).getByRole("button", { name: "ตัดการเชื่อม ChatGPT Ads" }));
+    await act(async () => {});
+    expect(disconnectCalls).toEqual([["k2", false]]);
+  });
+
+  it("I4: Meta ยังเป็นแบบเดิม — เชื่อมแล้วมีปุ่ม ตัดการเชื่อม ปุ่มเดียว ไม่มีรายการ key", async () => {
+    oauthState.authorizations = [{ id: "m1", status: "connected" }];
+    render(<MemoryRouter><AdsControlCenter brands={brands} saved={{}} onSave={() => {}} toast={() => {}} /></MemoryRouter>);
+    expect(await screen.findByRole("button", { name: "ตัดการเชื่อม" })).toBeTruthy();
+    expect(screen.queryByRole("list", { name: /ที่เชื่อมด้วย key/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /เพิ่มหรือเปลี่ยน key|เชื่อมด้วย API key/ })).toBeNull();
+  });
+
+  /* M6: รหัสบัญชีของ ChatGPT Ads ขึ้นต้นด้วย adacct_ — placeholder เดิม "000000000" ชวนกรอกผิด */
+  it("M6: ช่องพิมพ์รหัสบัญชี ChatGPT Ads มี placeholder adacct_…", async () => {
+    render(<MemoryRouter><AdsControlCenter brands={brands} saved={{}} onSave={() => {}} toast={() => {}} /></MemoryRouter>);
+    fireEvent.click(screen.getByRole("button", { name: /ChatGPT Ads/ }));
+    await screen.findByRole("button", { name: "เชื่อมด้วย API key" });
+    expect(screen.getByRole("textbox", { name: "รหัสบัญชี TEAMDEE" }).getAttribute("placeholder")).toBe("adacct_…");
   });
 });

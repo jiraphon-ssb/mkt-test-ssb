@@ -72,7 +72,8 @@ export async function fetchAccountMonthSpend({ fetch, token, sleep, version, acc
     ทั้งที่ token ตัวอื่นในทีมยังใช้ได้ */
 export function pickSnapshotAuthorization(authorizations = [], { activeUsers = new Set(), now = Date.now() } = {}) {
   for (const auth of authorizations) {
-    if (!auth || auth.status !== "connected") continue;
+    if (!auth || auth.provider !== "meta") continue; // snapshot ยิง Graph API — token ช่องทางอื่นห้ามถูกหยิบ
+    if (auth.status !== "connected") continue;
     if (!activeUsers.has(auth.user_id)) continue;
     if (auth.expires_at && Date.parse(auth.expires_at) <= now) continue;
     return auth;

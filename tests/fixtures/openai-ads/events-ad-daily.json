@@ -1,0 +1,587 @@
+{
+  "object": "list",
+  "account_currency": "account_currency 1",
+  "count": 56,
+  "data": [
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 0,
+      "date": "2026-12-03",
+      "entity_id": "ad_1",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 0,
+      "date": "2026-12-04",
+      "entity_id": "ad_1",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 0,
+      "date": "2026-12-05",
+      "entity_id": "ad_1",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 0,
+      "date": "2026-12-06",
+      "entity_id": "ad_1",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 0,
+      "date": "2026-12-07",
+      "entity_id": "ad_1",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [
+        {
+          "attributed_event_count": 1,
+          "attributed_event_value_amount": null,
+          "attributed_event_value_count": 0,
+          "attributed_event_value_currency": null,
+          "click_through_conversions": 1,
+          "conversion_event_setting_breakdowns": [
+            {
+              "click_through_conversions": 1,
+              "conversion_event_setting_id": "id_55",
+              "view_through_conversions": 0
+            }
+          ],
+          "date": "2026-12-08",
+          "entity_id": "ad_1",
+          "event_kind": "event_kind 1",
+          "event_name": "lead_created",
+          "view_through_conversions": 0
+        }
+      ],
+      "click_through_conversions": 3,
+      "conversions": 3,
+      "date": "2026-12-08",
+      "entity_id": "ad_1",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 0,
+      "date": "2026-12-09",
+      "entity_id": "ad_1",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 0,
+      "date": "2026-12-03",
+      "entity_id": "ad_2",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 0,
+      "date": "2026-12-04",
+      "entity_id": "ad_2",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 0,
+      "date": "2026-12-05",
+      "entity_id": "ad_2",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 0,
+      "date": "2026-12-06",
+      "entity_id": "ad_2",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 0,
+      "date": "2026-12-07",
+      "entity_id": "ad_2",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 0,
+      "date": "2026-12-08",
+      "entity_id": "ad_2",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 0,
+      "date": "2026-12-09",
+      "entity_id": "ad_2",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 1,
+      "conversions": 1,
+      "date": "2026-12-03",
+      "entity_id": "ad_3",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 0,
+      "date": "2026-12-04",
+      "entity_id": "ad_3",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 0,
+      "date": "2026-12-05",
+      "entity_id": "ad_3",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 1,
+      "date": "2026-12-06",
+      "entity_id": "ad_3",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 1
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 2,
+      "conversions": 2,
+      "date": "2026-12-07",
+      "entity_id": "ad_3",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 0,
+      "date": "2026-12-08",
+      "entity_id": "ad_3",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 0,
+      "date": "2026-12-09",
+      "entity_id": "ad_3",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 0,
+      "date": "2026-12-03",
+      "entity_id": "ad_4",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 0,
+      "date": "2026-12-04",
+      "entity_id": "ad_4",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 0,
+      "date": "2026-12-05",
+      "entity_id": "ad_4",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 0,
+      "date": "2026-12-06",
+      "entity_id": "ad_4",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 0,
+      "date": "2026-12-07",
+      "entity_id": "ad_4",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 0,
+      "date": "2026-12-08",
+      "entity_id": "ad_4",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 0,
+      "date": "2026-12-09",
+      "entity_id": "ad_4",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 0,
+      "date": "2026-12-03",
+      "entity_id": "ad_5",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 0,
+      "date": "2026-12-04",
+      "entity_id": "ad_5",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 0,
+      "date": "2026-12-05",
+      "entity_id": "ad_5",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 0,
+      "date": "2026-12-06",
+      "entity_id": "ad_5",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 0,
+      "date": "2026-12-07",
+      "entity_id": "ad_5",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 0,
+      "date": "2026-12-08",
+      "entity_id": "ad_5",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 0,
+      "date": "2026-12-09",
+      "entity_id": "ad_5",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 0,
+      "date": "2026-12-03",
+      "entity_id": "ad_6",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 0,
+      "date": "2026-12-04",
+      "entity_id": "ad_6",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 0,
+      "date": "2026-12-05",
+      "entity_id": "ad_6",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 0,
+      "date": "2026-12-06",
+      "entity_id": "ad_6",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 0,
+      "date": "2026-12-07",
+      "entity_id": "ad_6",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 0,
+      "date": "2026-12-08",
+      "entity_id": "ad_6",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 0,
+      "date": "2026-12-09",
+      "entity_id": "ad_6",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 1,
+      "conversions": 1,
+      "date": "2026-12-03",
+      "entity_id": "ad_7",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 0,
+      "date": "2026-12-04",
+      "entity_id": "ad_7",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 0,
+      "date": "2026-12-05",
+      "entity_id": "ad_7",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 0,
+      "date": "2026-12-06",
+      "entity_id": "ad_7",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 0,
+      "date": "2026-12-07",
+      "entity_id": "ad_7",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 0,
+      "date": "2026-12-08",
+      "entity_id": "ad_7",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 0,
+      "date": "2026-12-09",
+      "entity_id": "ad_7",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 0,
+      "date": "2026-12-03",
+      "entity_id": "ad_8",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 1,
+      "conversions": 1,
+      "date": "2026-12-04",
+      "entity_id": "ad_8",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 0,
+      "date": "2026-12-05",
+      "entity_id": "ad_8",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 0,
+      "date": "2026-12-06",
+      "entity_id": "ad_8",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 0,
+      "date": "2026-12-07",
+      "entity_id": "ad_8",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 1,
+      "conversions": 1,
+      "date": "2026-12-08",
+      "entity_id": "ad_8",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    },
+    {
+      "attributed_events": [],
+      "click_through_conversions": 0,
+      "conversions": 0,
+      "date": "2026-12-09",
+      "entity_id": "ad_8",
+      "order_created_attributed_sales": "0",
+      "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+      "view_through_conversions": 0
+    }
+  ]
+}

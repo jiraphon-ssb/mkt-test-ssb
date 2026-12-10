@@ -2,7 +2,7 @@
    อ่านจาก /act_x/ads (Graph v26 เลิกรองรับ ?ids=) แล้วคัดเฉพาะ ad ที่มีค่าแอด สูงสุด 400 ตัวเรียงตามค่าแอด
    งบเวลา 90 วินาทีต่อคำขอ · ยังไม่จบคืน nextCursor ให้ client เรียกต่อ (คืนแค่ cursor ไม่คืน URL)
    สิทธิ์ team_lead · token ถอดรหัสฝั่ง server · ไม่เก็บไฟล์สื่อ เก็บ URL ที่ Meta ส่งมา (หมดอายุได้ ดึงใหม่ทับ) */
-import { activeMemberUserIds, adminClient, corsHeaders, decryptToken, graphVersion, isServiceRole, json, requireTeamLead } from "../_shared/adsOAuth.ts";
+import { activeMemberUserIds, adminClient, corsHeaders, decryptTokenFor, graphVersion, isServiceRole, json, requireTeamLead } from "../_shared/adsOAuth.ts";
 import { runTriggerOf } from "../_shared/serviceAuth.js";
 import { finishRun, runCode, startRun } from "../_shared/pipelineRuns.ts";
 import { publicSyncCode } from "../_shared/adsSyncJob.js";
@@ -36,7 +36,7 @@ Deno.serve(async (request) => {
     if (connection.provider !== "meta") throw syncError("PROVIDER_NOT_SUPPORTED");
     if (connection.status === "disabled" || !connection.authorization_id) throw syncError("CONNECTION_NOT_READY");
     const { data: authorization } = await db.from("ad_provider_authorizations")
-      .select("id,user_id,token_ciphertext,token_iv,status,expires_at,scopes").eq("id", connection.authorization_id).maybeSingle();
+      .select("id,provider,user_id,token_ciphertext,token_iv,status,expires_at,scopes").eq("id", connection.authorization_id).maybeSingle();
     if (!authorization || authorization.status !== "connected" || !(await activeMemberUserIds(db)).has(authorization.user_id)) throw syncError("AUTHORIZATION_NOT_READY");
     if (authorization.expires_at && new Date(authorization.expires_at).getTime() <= Date.now()) throw syncError("META_TOKEN_INVALID");
 
@@ -60,7 +60,7 @@ Deno.serve(async (request) => {
       return json(request, { total: 0, saved: 0, pages: 0, nextCursor: null });
     }
 
-    const token = await decryptToken(authorization.token_ciphertext, authorization.token_iv);
+    const token = await decryptTokenFor(authorization, "meta");
     const { ads, pages, after: nextCursor, lastError } = await fetchAccountCreatives(connection.external_account_id, wanted, {
       version: graphVersion(), fetch, token, sleep, after, deadline: startedAt + TIME_BUDGET_MS,
     });

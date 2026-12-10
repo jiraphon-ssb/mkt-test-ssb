@@ -8,6 +8,21 @@ export const META_RESULT_EVENTS = [
 ];
 export const metaResultLabel = (event) => META_RESULT_EVENTS.find(([key]) => key === event)?.[1] ?? "ผลลัพธ์จาก Meta";
 
+/** เหตุการณ์ pixel ของ ChatGPT Ads ที่เลือกเป็นผลลัพธ์ได้ — ลำดับ/ชื่อต้องตรง OPENAI_LEAD_EVENTS ฝั่ง server (มีเทสล็อก) */
+export const OPENAI_RESULT_EVENTS = [
+  ["lead_created", "Lead (pixel)"],
+  ["contact_line_clicked", "กด LINE"],
+  ["contact_phone_clicked", "กดโทร"],
+];
+export const openAiResultLabel = (event) => OPENAI_RESULT_EVENTS.find(([key]) => key === event)?.[1] ?? "ผลลัพธ์ pixel";
+
+/** ป้ายผลลัพธ์ตาม provider — provider ที่ยังไม่มีชุดเหตุการณ์ของตัวเองใช้คำกลาง */
+export function resultLabelFor(providerId, event) {
+  if (providerId === "meta") return metaResultLabel(event);
+  if (providerId === "openai") return openAiResultLabel(event);
+  return "ผลลัพธ์";
+}
+
 export const ADS_PROVIDERS = [
   {
     id: "meta", name: "Meta Ads", color: "#1877F2", phase: 1,
@@ -37,14 +52,15 @@ export const ADS_PROVIDERS = [
     leadEvents: ["orders"],
     doc: "https://open.shopee.com/",
   },
-  /* ChatGPT ads — OpenAI ยังไม่เปิด API ให้ดึงยอด (ที่มีคือ OAIQ pixel กับ Conversions API ซึ่งส่งข้อมูลเข้า ไม่ใช่ดึงออก)
-     ค่าแอดเข้าระบบทางการนำเข้าไฟล์เท่านั้น → metrics มีแค่ spend */
+  /* ChatGPT ads — เชื่อมด้วย API key (ads-key-connect) แล้วดึงรายงานรายวันระดับ ad ผ่าน ads-sync
+     ผลลัพธ์ = เหตุการณ์ pixel ที่เลือกเป็น leadEvent · บัญชีแบบนำเข้าไฟล์เดิมยังใช้ได้ (config.source = "file") */
   {
     id: "openai", name: "ChatGPT Ads", color: "#10A37F", phase: 2,
     accountPrefix: "", accountLabel: "Advertiser ID",
-    metrics: ["spend"],
-    leadEvents: [],
-    doc: "https://ads.openai.com",
+    metrics: ["spend", "impressions", "clicks", "leads"],
+    leadEvents: OPENAI_RESULT_EVENTS.map(([key]) => key),
+    connect: "api_key",
+    doc: "https://developers.openai.com/ads",
   },
 ];
 

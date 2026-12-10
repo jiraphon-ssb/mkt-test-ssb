@@ -189,3 +189,17 @@ describe("factsToAdCards — บอกว่าแถวมาจากไฟล
     expect(apiCard.file_import).toBe(false);
   });
 });
+
+describe("factsToAdCards — ป้ายผลลัพธ์ของ ChatGPT Ads", () => {
+  const openai = conn({ id: "o1", provider: "openai", external_account_id: "adv_1", config: { leadEvent: "contact_line_clicked" } });
+  it("แถวระดับ ad → ป้ายตามเหตุการณ์ที่เลือก · ไม่ตั้ง = Lead (pixel)", () => {
+    const [card] = factsToAdCards([fact({ connection_id: "o1", level: "ad" })], [openai], { today: "2026-12-10" });
+    expect([card.result_event, card.result_label, card.metrics.result_label]).toEqual(["contact_line_clicked", "กด LINE", "กด LINE"]);
+    const [dflt] = factsToAdCards([fact({ connection_id: "o1", level: "ad" })], [{ ...openai, config: {} }], { today: "2026-12-10" });
+    expect([dflt.result_event, dflt.result_label]).toEqual(["lead_created", "Lead (pixel)"]);
+  });
+  it("แถวระดับบัญชี (ไฟล์) → ป้ายเป็น null ตามเดิม", () => {
+    const [card] = factsToAdCards([fact({ connection_id: "o1", level: "account", ad_id: "" })], [openai], { today: "2026-12-10" });
+    expect([card.result_event, card.result_label]).toEqual([null, null]);
+  });
+});

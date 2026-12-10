@@ -9,6 +9,25 @@ describe("adsErrorText", () => {
     expect(adsErrorText(new Error("Supabase is not configured"))).toBe("ยังไม่ได้เชื่อม Supabase (โหมดตัวอย่าง)");
     expect(adsErrorText(new Error("random db text"), "ดึงไม่สำเร็จ")).toBe("ดึงไม่สำเร็จ");
   });
+  it("รหัส OpenAI ได้ข้อความไทยตรงตัวอักษร", () => {
+    const bad = "ข้อมูลจาก OpenAI ผิดรูป ยังไม่ได้บันทึกยอด", denied = "OpenAI ปฏิเสธคำขอ ยังไม่ได้บันทึกยอด";
+    const expected = {
+      OPENAI_KEY_INVALID: "OpenAI ไม่รับ key นี้ (ถูกลบหรือคัดลอกไม่ครบ) สร้าง key ใหม่ใน Ads Manager แล้ววางอีกครั้ง",
+      OPENAI_NOT_PERMITTED: "key นี้ไม่มีสิทธิ์อ่านรายงานของบัญชีโฆษณา",
+      OPENAI_RATE_LIMIT: "OpenAI จำกัดจำนวนคำขอชั่วคราว ระบบจะลองใหม่ให้เอง",
+      OPENAI_UNAVAILABLE: "OpenAI ขัดข้องชั่วคราว ลองใหม่ภายหลัง",
+      OPENAI_REPORT_TOO_LARGE: "รายงานช่วงนี้ใหญ่เกินที่ OpenAI ส่งให้ได้ ยอดเดิมยังอยู่ครบ",
+      OPENAI_EVENT_UNKNOWN: "OpenAI ไม่รู้จักเหตุการณ์ที่เลือกเป็นผลลัพธ์ เลือกเหตุการณ์อื่นในหน้าตั้งค่า",
+      OPENAI_ROW_INVALID: bad, OPENAI_RESPONSE_INVALID: bad, OPENAI_ERROR: denied, OPENAI_ENDPOINT_BLOCKED: denied,
+      TOKEN_PROVIDER_MISMATCH: "การเชื่อมต่อไม่ตรงกับช่องทางของบัญชี ต้องเชื่อมใหม่",
+      API_KEY_INVALID: "key ที่วางไม่ใช่รูปแบบของ API key ตรวจว่าคัดลอกมาครบและไม่มีช่องว่าง",
+      KEY_CONNECT_FAILED: "เชื่อมด้วย API key ไม่สำเร็จ ลองใหม่อีกครั้ง",
+      FILE_CONNECTION_EXISTS: "แบรนด์นี้มีบัญชีแบบไฟล์อยู่แล้ว เลือกว่าจะใช้ key นี้แทนบัญชีนั้นหรือไม่",
+      ACCOUNT_ON_OTHER_BRAND: "บัญชีนี้ผูกอยู่กับแบรนด์อื่นในแบบไฟล์ ตรวจแบรนด์ที่เลือกอีกครั้ง",
+      REPLACE_TARGET_INVALID: "บัญชีที่เลือกให้แทนไม่ใช่บัญชีแบบไฟล์ของแบรนด์นี้",
+    };
+    for (const [code, text] of Object.entries(expected)) expect(adsErrorText(code), code).toBe(text);
+  });
   it("รหัสที่ ads-sync ส่งถึงผู้ใช้และเกิดจากสถานการณ์จริง มีข้อความไทยครบ", () => {
     const internalOnly = new Set(["METHOD_NOT_ALLOWED", "CONNECTION_ID_REQUIRED", "PROVIDER_NOT_SUPPORTED", "SYNC_MODE_INVALID", "SYNC_RANGE_INVALID", "GRAPH_VERSION_INVALID", "META_PAGING_INVALID"]);
     for (const code of SYNC_PUBLIC_CODES) {

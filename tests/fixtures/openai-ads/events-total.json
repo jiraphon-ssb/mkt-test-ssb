@@ -1,0 +1,94 @@
+{
+  "range": {
+    "since": "2026-11-10",
+    "until": "2026-12-09"
+  },
+  "events": {
+    "lead_created": {
+      "object": "list",
+      "account_currency": "account_currency 1",
+      "count": 1,
+      "data": [
+        {
+          "attributed_events": [
+            {
+              "attributed_event_count": 1,
+              "attributed_event_value_amount": null,
+              "attributed_event_value_count": 0,
+              "attributed_event_value_currency": null,
+              "click_through_conversions": 1,
+              "conversion_event_setting_breakdowns": [
+                {
+                  "click_through_conversions": 1,
+                  "conversion_event_setting_id": "id_55",
+                  "view_through_conversions": 0
+                }
+              ],
+              "entity_id": "adacct_1",
+              "event_kind": "event_kind 1",
+              "event_name": "lead_created",
+              "view_through_conversions": 0
+            }
+          ],
+          "click_through_conversions": 15,
+          "conversions": 16,
+          "entity_id": "adacct_1",
+          "order_created_attributed_sales": "0",
+          "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+          "view_through_conversions": 1
+        }
+      ]
+    },
+    "contact_line_clicked": {
+      "object": "list",
+      "account_currency": "account_currency 1",
+      "count": 1,
+      "data": [
+        {
+          "attributed_events": [
+            {
+              "attributed_event_count": 15,
+              "attributed_event_value_amount": null,
+              "attributed_event_value_count": 0,
+              "attributed_event_value_currency": null,
+              "click_through_conversions": 14,
+              "conversion_event_setting_breakdowns": [
+                {
+                  "click_through_conversions": 14,
+                  "conversion_event_setting_id": "id_56",
+                  "view_through_conversions": 1
+                }
+              ],
+              "entity_id": "adacct_1",
+              "event_kind": "event_kind 2",
+              "event_name": "contact_line_clicked",
+              "view_through_conversions": 1
+            }
+          ],
+          "click_through_conversions": 15,
+          "conversions": 16,
+          "entity_id": "adacct_1",
+          "order_created_attributed_sales": "0",
+          "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+          "view_through_conversions": 1
+        }
+      ]
+    },
+    "contact_phone_clicked": {
+      "object": "list",
+      "account_currency": "account_currency 1",
+      "count": 1,
+      "data": [
+        {
+          "attributed_events": [],
+          "click_through_conversions": 15,
+          "conversions": 16,
+          "entity_id": "adacct_1",
+          "order_created_attributed_sales": "0",
+          "order_created_attributed_sales_currency": "order_created_attributed_sales_currency 1",
+          "view_through_conversions": 1
+        }
+      ]
+    }
+  }
+}

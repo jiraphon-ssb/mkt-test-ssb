@@ -1,4 +1,4 @@
-import { ADS_PROVIDERS, metaResultLabel } from "./adsConnectorContract.js";
+import { ADS_PROVIDERS, metaResultLabel, openAiResultLabel } from "./adsConnectorContract.js";
 
 /* ============================================================
    adsFacts — ยอดจริงจาก ad_daily_facts → "การ์ดแอด" รูปเดียวกับ mock (pure · มีเทส)
@@ -90,8 +90,9 @@ export function factsToAdCards(facts = [], connections = [], { today, creatives 
     const isMeta = providerId === "meta";
     const platformName = ADS_PROVIDERS.find((p) => p.id === providerId)?.name ?? "Meta Ads";
     const accountLevel = f.level === "account";
-    const resultEvent = isMeta ? (connection.config?.leadEvent ?? "messaging_conversation_started_7d") : null;
-    const resultLabel = isMeta ? metaResultLabel(resultEvent) : null;
+    const isOpenAi = providerId === "openai" && !accountLevel;   // แถวไฟล์ระดับบัญชีไม่มีเหตุการณ์ผลลัพธ์
+    const resultEvent = isMeta ? (connection.config?.leadEvent ?? "messaging_conversation_started_7d") : isOpenAi ? (connection.config?.leadEvent ?? "lead_created") : null;
+    const resultLabel = isMeta ? metaResultLabel(resultEvent) : isOpenAi ? openAiResultLabel(resultEvent) : null;
     cards.push({
       id: `mf_${f.connection_id}_${f.fact_date}_${f.ad_id}`,
       source: providerId,

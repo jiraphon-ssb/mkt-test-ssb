@@ -311,3 +311,44 @@ describe("applyConnectionResult — แยกตาม provider", () => {
     expect(out.mappings.meta.teamdee).toEqual({ accountId: "act_111", enabled: true });
   });
 });
+
+describe("planConnections · openai (ChatGPT Ads)", () => {
+  const oa = [{ authorization_id: "auth-o", external_account_id: "adacct_abc123", account_name: "TEAMDEE ChatGPT", currency: "THB", timezone: "Asia/Bangkok", account_status: null }];
+  const fileRow = (over = {}) => ({ id: "c-file", provider: "openai", brand_id: "b_td", external_account_id: "adacct_abc123", status: "connected", config: { source: "file" }, ...over });
+  const plan = (over = {}) => planConnections({ provider: "openai", mappings: { b_td: { accountId: "adacct_abc123", enabled: true } },
+    source: { leadEvent: "contact_line_clicked", backfillDays: 30 }, authorizedAccounts: oa, existing: [], today: "2026-12-10", ...over });
+  const row = { provider: "openai", brand_id: "b_td", external_account_id: "adacct_abc123", account_name: "TEAMDEE ChatGPT", currency: "THB", timezone: "Asia/Bangkok",
+    status: "connected", authorization_id: "auth-o", config: { leadEvent: "contact_line_clicked", attribution: "30d_click_1d_view", backfillDays: 30 } };
+
+  it("ผูกใหม่", () => expect(plan()).toEqual({ upserts: [row], promotions: [], disable: [], errors: [] }));
+  it("leadEvent แปลก = ค่าเริ่มต้น", () => expect(plan({ source: { leadEvent: "lead" } }).upserts[0].config.leadEvent).toBe("lead_created"));
+  it("รหัสตรงแถวไฟล์แบรนด์เดียวกัน = เลื่อนขั้นแถวเดิม ดึงย้อนถึงวันแรกของไฟล์", () => {
+    const out = plan({ existing: [fileRow()], fileSince: { "c-file": "2026-10-06" } });
+    expect(out.upserts).toEqual([{ ...row, config: { ...row.config, backfillDays: 66 } }]);
+    expect("source" in out.upserts[0].config).toBe(false);
+    expect(plan({ existing: [fileRow()], fileSince: { "c-file": "2026-01-01" } }).upserts[0].config.backfillDays).toBe(180);
+  });
+  it("รหัสตรงแต่แถวไฟล์อยู่แบรนด์อื่น = หยุด", () => {
+    expect(plan({ existing: [fileRow({ brand_id: "b_jk" })] })).toMatchObject({ upserts: [], promotions: [], errors: [{ brandId: "b_td", accountId: "adacct_abc123", code: "ACCOUNT_ON_OTHER_BRAND" }] });
+  });
+  it("แบรนด์มีแถวไฟล์รหัสไม่ตรง = หยุดถาม", () => {
+    const typo = fileRow({ id: "c-typo", external_account_id: "adacct_typo99" });
+    expect(plan({ existing: [typo] }).errors).toEqual([{ brandId: "b_td", accountId: "adacct_abc123", code: "FILE_CONNECTION_EXISTS", candidates: ["c-typo"] }]);
+    expect(plan({ existing: [typo], replace: { b_td: "c-typo" }, fileSince: { "c-typo": "2026-11-20" } })).toMatchObject({ upserts: [], errors: [], promotions: [{ id: "c-typo", ...row, config: { ...row.config, backfillDays: 30 } }] });
+    expect(plan({ existing: [typo], replace: { b_td: "c-typo" }, fileSince: { "c-typo": "2026-10-06" } }).promotions[0].config.backfillDays).toBe(66);
+    expect(plan({ existing: [typo], replace: { b_td: "c-other" } }).errors[0].code).toBe("REPLACE_TARGET_INVALID");
+  });
+  it("รหัสเป็นแถว API ของแบรนด์อื่น แต่แบรนด์นี้มีแถวไฟล์ค้าง = หยุดถาม/เลื่อนขั้น ไม่ย้ายแถวเงียบๆ", () => {
+    const typo = fileRow({ id: "c-typo", external_account_id: "adacct_typo99" });
+    const apiOther = { id: "c-api", provider: "openai", brand_id: "b_jk", external_account_id: "adacct_abc123", status: "connected", config: { leadEvent: "lead_created" } };
+    expect(plan({ existing: [typo, apiOther] })).toMatchObject({ upserts: [], promotions: [], errors: [{ brandId: "b_td", accountId: "adacct_abc123", code: "FILE_CONNECTION_EXISTS", candidates: ["c-typo"] }] });
+    expect(plan({ existing: [typo, apiOther], replace: { b_td: "c-typo" } })).toMatchObject({ upserts: [], promotions: [], errors: [{ brandId: "b_td", accountId: "adacct_abc123", code: "ACCOUNT_ON_OTHER_BRAND" }] });
+    expect(plan({ existing: [typo, apiOther], replace: { b_td: "c-other" } }).errors[0].code).toBe("REPLACE_TARGET_INVALID");
+  });
+  it("เลื่อนขั้นแถวไฟล์รหัสตรงโดยไม่มี fileSince/today = คง backfillDays ที่ตั้งไว้", () => {
+    expect(plan({ existing: [fileRow()] }).upserts[0].config.backfillDays).toBe(30);
+    expect(plan({ existing: [fileRow()], fileSince: { "c-file": "2026-10-06" }, today: null }).upserts[0].config.backfillDays).toBe(30);
+  });
+  it("แถวไฟล์ไม่ถูกปิดแม้ไม่มี mapping", () => expect(plan({ mappings: {}, existing: [fileRow()] }).disable).toEqual([]));
+  it("Meta เดิมได้ promotions ว่าง", () => expect(planConnections({ mappings: {}, authorizedAccounts: [], existing: [] }).promotions).toEqual([]));
+});

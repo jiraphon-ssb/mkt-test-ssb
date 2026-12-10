@@ -1,7 +1,7 @@
 /* ads-preview — ตัวอย่างโฆษณาจริงจาก Meta (Ad Preview API · ads_read) ให้ดูภาพ/เล่นคลิปตามที่ลูกค้าเห็น
    คืนแค่ src ของ iframe ที่ผ่านการตรวจ (https://www.facebook.com/ads/api/preview_iframe.php) ไม่คืน HTML
    สิทธิ์ team_lead · ad ต้องอยู่ในข้อมูลของ connection นั้น · token ถอดรหัสฝั่ง server */
-import { activeMemberUserIds, corsHeaders, decryptToken, graphVersion, json, requireTeamLead } from "../_shared/adsOAuth.ts";
+import { activeMemberUserIds, corsHeaders, decryptTokenFor, graphVersion, json, requireTeamLead } from "../_shared/adsOAuth.ts";
 import { publicSyncCode } from "../_shared/adsSyncJob.js";
 import { fetchGraphJson, syncError } from "../_shared/metaInsights.js";
 import { buildAdPreviewUrl, extractPreviewSrc, previewDiagnostics, PREVIEW_FORMATS } from "../_shared/metaCreative.js";
@@ -32,11 +32,11 @@ Deno.serve(async (request) => {
       if (!fact?.length) throw syncError("AD_NOT_FOUND");
     }
     const { data: authorization } = await db.from("ad_provider_authorizations")
-      .select("id,user_id,token_ciphertext,token_iv,status,expires_at").eq("id", connection.authorization_id).maybeSingle();
+      .select("id,provider,user_id,token_ciphertext,token_iv,status,expires_at").eq("id", connection.authorization_id).maybeSingle();
     if (!authorization || authorization.status !== "connected" || !(await activeMemberUserIds(db)).has(authorization.user_id)) throw syncError("AUTHORIZATION_NOT_READY");
     if (authorization.expires_at && new Date(authorization.expires_at).getTime() <= Date.now()) throw syncError("META_TOKEN_INVALID");
 
-    const token = await decryptToken(authorization.token_ciphertext, authorization.token_iv);
+    const token = await decryptTokenFor(authorization, "meta");
     const { payload } = await fetchGraphJson(buildAdPreviewUrl({ version: graphVersion(), adId, format }), { fetch, token, sleep, maxRetries: 1, baseDelayMs: 1000, maxDelayMs: 1000 });
     const previewBody = payload?.data?.[0]?.body;
     const src = extractPreviewSrc(previewBody);

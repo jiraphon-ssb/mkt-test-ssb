@@ -82,7 +82,7 @@ describe("fetchAccountMonthSpend", () => {
 describe("pickSnapshotAuthorization", () => {
   const active = new Set(["u1", "u2"]);
   const now = Date.parse("2026-09-22T10:00:00Z");
-  const auth = (id, over = {}) => ({ id, user_id: "u1", status: "connected", expires_at: null,
+  const auth = (id, over = {}) => ({ id, provider: "meta", user_id: "u1", status: "connected", expires_at: null,
     token_ciphertext: "c", token_iv: "iv", ...over });
   it("ข้ามตัวที่ไม่ connected · หมดอายุ · เจ้าของไม่ active แล้วเลือกตัวที่ใช้ได้", () => {
     const picked = pickSnapshotAuthorization([
@@ -96,6 +96,11 @@ describe("pickSnapshotAuthorization", () => {
   it("ไม่มีตัวไหนใช้ได้ = null (ผู้เรียกไปตอบ AUTHORIZATION_NOT_READY)", () => {
     expect(pickSnapshotAuthorization([auth("a1", { status: "expired" })], { activeUsers: active, now })).toBeNull();
     expect(pickSnapshotAuthorization([], { activeUsers: active, now })).toBeNull();
+  });
+  it("ไม่หยิบ authorization ของช่องทางอื่น แม้มาก่อนและยังใช้ได้", () => {
+    expect(pickSnapshotAuthorization([auth("o1", { provider: "openai" }), auth("g1", { provider: "google" }), auth("m1")], { activeUsers: active, now })?.id).toBe("m1");
+    expect(pickSnapshotAuthorization([auth("o1", { provider: "openai" })], { activeUsers: active, now })).toBeNull();
+    expect(pickSnapshotAuthorization([auth("x1", { provider: undefined })], { activeUsers: active, now })).toBeNull();
   });
   it("token ที่ยังไม่หมดอายุในอนาคต = ใช้ได้", () => {
     expect(pickSnapshotAuthorization([auth("a1", { expires_at: "2026-12-01T00:00:00Z" })], { activeUsers: active, now })?.id).toBe("a1");

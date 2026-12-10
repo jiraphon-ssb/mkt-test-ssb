@@ -6,9 +6,10 @@
    (ยกเว้นงาน snapshot บัญชี — เบาพอที่จะทำในนี้ตรงๆ: 1 request/รอบ ไม่คุ้มแตกเป็น function ใหม่ · spec 2026-09-22)
    ทำทีละน้อยต่อรอบ (ดึง ≤4 ก้อน · ตรวจยอด ≤4 บัญชี) เพราะ Edge Function มีเพดานเวลา — ที่เหลือรอบหน้าค่อยทำ
    ทุกรอบบันทึกลง ad_cron_ticks แม้ไม่มีอะไรต้องทำ เพื่อให้ตอบได้ว่าระบบยังวิ่งอยู่จริง */
-import { activeMemberUserIds, adminClient, corsHeaders, decryptToken, env, graphVersion, isServiceRole, json } from "../_shared/adsOAuth.ts";
+import { activeMemberUserIds, adminClient, corsHeaders, decryptTokenFor, env, graphVersion, isServiceRole, json } from "../_shared/adsOAuth.ts";
 import { planCreativeTargets, planCronJobs, planReconcileTargets, salesDue, summarizeTick, tokenWarning } from "../_shared/adsCron.js";
 import { hourInTimeZone, todayInTimeZone } from "../_shared/metaInsights.js";
+import { API_SYNC_PROVIDERS } from "../_shared/adsSyncJob.js";
 import { DAILY_TZ, doneToday } from "../_shared/dailySchedule.js";
 import { fetchAccountMonthSpend, fetchAccountSnapshots, monthsToFetch, pickSnapshotAuthorization } from "../_shared/adsAccountSnapshot.js";
 import { syncBillingCharges } from "../_shared/adsBillingCharges.js";
@@ -78,7 +79,7 @@ async function runTick(request: Request, db: ReturnType<typeof adminClient>, cra
 
   const [connectionsResult, runsResult] = await Promise.all([
     // บัญชีที่ป้อนข้อมูลด้วยไฟล์ (config.source = 'file') ไม่มี authorization จึงไม่อยู่ในชุดนี้ — กรองออกด้านล่าง
-    db.from("ad_connections").select("id,provider,status,timezone,config,authorization_id,last_success_at").in("provider", ["meta", "google"]),
+    db.from("ad_connections").select("id,provider,status,timezone,config,authorization_id,last_success_at").in("provider", API_SYNC_PROVIDERS),
     loadRuns(),
   ]);
   const loadError = connectionsResult.error ?? runsResult.error;
@@ -200,10 +201,10 @@ async function runTick(request: Request, db: ReturnType<typeof adminClient>, cra
   const snapshotDue = !doneToday(newestSnap?.fetched_at ?? null, todayOf(DAILY_TZ), DAILY_TZ);
   if (snapshotDue) try {
     const { data: snapAuths } = await db.from("ad_provider_authorizations")
-      .select("id,user_id,status,expires_at,token_ciphertext,token_iv");
+      .select("id,provider,user_id,status,expires_at,token_ciphertext,token_iv").eq("provider", "meta");
     const snapAuth = pickSnapshotAuthorization(snapAuths ?? [], { activeUsers: await activeMemberUserIds(db), now: Date.parse(now) });
     if (snapAuth) {
-      const snapToken = await decryptToken(snapAuth.token_ciphertext, snapAuth.token_iv);
+      const snapToken = await decryptTokenFor(snapAuth, "meta");
       const snapshots = await fetchAccountSnapshots({ fetch, token: snapToken, sleep: cronSleep, version: graphVersion() });
       if (snapshots.length) {
         /* ยอดเดือนต่อบัญชี — หัวใจของ "เงินออกนอกระบบ": บัญชีที่ยังไม่ได้เชื่อมไม่มีแถวใน ad_daily_facts

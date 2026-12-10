@@ -4,13 +4,14 @@ import { Link } from "react-router-dom";
 import { sourceChips } from "./adsSourceStrip.js";
 import { DAILY_RUN_LABEL } from "../../../../supabase/functions/_shared/dailySchedule.js";
 import { isoDay } from "../adsScope.js";
-import { ArrowLeft, Check, CircleAlert, ExternalLink, Link2, LoaderCircle, Save, Scale } from "lucide-react";
+import { ArrowLeft, Check, CircleAlert, ExternalLink, KeyRound, Link2, LoaderCircle, Save, Scale } from "lucide-react";
 import { apiClient } from "../../../foundation/data/apiClient.js";
 import { useAuth } from "../../../foundation/auth/AuthContext.jsx";
 import { BrandMark } from "./BrandMark.jsx";
 import { Dropdown } from "../ui/Dropdown.jsx";
 import { ConfirmDialog } from "../detail/Sheet.jsx";
-import { ADS_PROVIDERS, DEFAULT_SOURCE_CONFIG, metaResultLabel, validateAdsConnection } from "./adsConnectorContract.js";
+import { ADS_PROVIDERS, DEFAULT_SOURCE_CONFIG, resultLabelFor, validateAdsConnection } from "./adsConnectorContract.js";
+import { ApiKeyDialog } from "./ApiKeyDialog.jsx";
 import { DAILY_MISSING_HOURS, DAILY_STALE_HOURS, adsDataHealth, reconciliationRows } from "./adsDataHealth.js";
 import { oauthResultMessage, stripOAuthParams } from "./adsOAuthResult.js";
 import { applyConnectionResult, applyReconciliation, enabledMappings, latestReconcileByConnection, needsPostScopeReconnect } from "./adsConnectionSync.js";
@@ -20,15 +21,15 @@ import { GoalSettingsPanel } from "./GoalSettingsPanel.jsx";
 import { incompleteRules, normalizeCreativeRules, ruleTitle } from "../creatives/creativeRules.js";
 import "./adsSettings.css";
 
-/* ช่องทางที่เปิดใช้จริงแล้ว — Google เปิด 8 ต.ค. 69 หลังต่อ Google Ads API ได้ */
-const READY_SOURCES = new Set(["meta", "google"]);
+/* ช่องทางที่เปิดใช้จริงแล้ว — Google เปิด 8 ต.ค. 69 หลังต่อ Google Ads API ได้ · ChatGPT Ads เปิด 10 ธ.ค. 69 (เชื่อมด้วย API key) */
+const READY_SOURCES = new Set(["meta", "google", "openai"]);
 const SOURCE_DETAILS = {
   /* ภาษาคนใช้ ไม่ใช่ชื่อ field ของ API (ตรวจรอบ 28 ก.ย.) */
   meta: "ค่าแอด · การแสดงผล · คนทัก",
   google: "ค่าแอด · คนเข้าเว็บ · คอนเวอร์ชัน",
   tiktok: "ค่าแอด · วิดีโอ · Lead",
   shopee: "ค่าแอด · ออเดอร์ · ยอดขาย",
-  openai: "ค่าแอด (นำเข้าจากไฟล์)",
+  openai: "ค่าแอด · การแสดงผล · คลิก · ผลลัพธ์ pixel",
 };
 
 /* ดึงวันละครั้ง 09:00 — ต่ำกว่า 26/50 ชม. ไม่มีผล (adsDataHealth ยกเป็นขั้นต่ำ) */
@@ -65,11 +66,31 @@ function SourceGroup({ id, title, items, sourceId, setSourceId, lineFor }) {
 const META_ACCOUNT_STATUS = { 2: "Meta ปิดการใช้งานบัญชีนี้", 3: "บัญชีนี้ค้างชำระใน Meta", 100: "บัญชีนี้กำลังจะถูกปิดใน Meta", 101: "บัญชีนี้ปิดแล้วใน Meta" };
 const localeText = (currency, timezone) => [currency, timezone].filter(Boolean).join(" · ");
 
-/* ช่องทางที่เชื่อมด้วย OAuth ได้จริงแล้ว — ChatGPT ads ไม่มี API ให้ดึง จึงไม่อยู่ในชุดนี้ (ใช้การนำเข้าไฟล์แทน) */
+/* ช่องทางที่เชื่อมด้วย OAuth (redirect ไปหน้าแพลตฟอร์ม) · ช่องทางที่เชื่อมด้วย API key (วาง key ในกล่อง ApiKeyDialog)
+   ทั้งสองแบบได้ authorization + รายการบัญชีจาก ads-oauth-status เหมือนกัน → ใช้ตัวเลือกบัญชี/ลูปบันทึกชุดเดียว (LINKED_PROVIDERS) */
 const OAUTH_PROVIDERS = new Set(["meta", "google"]);
+const KEY_PROVIDERS = new Set(["openai"]);
+const LINKED_PROVIDERS = new Set([...OAUTH_PROVIDERS, ...KEY_PROVIDERS]);
 const PROVIDER_NAME = Object.fromEntries(ADS_PROVIDERS.map((item) => [item.id, item.name]));
+/* ช่องทางที่มีชุดเหตุการณ์ผลลัพธ์เป็นภาษาคนแล้ว — ที่เหลือ (Google ฯลฯ) โชว์ชื่อเหตุการณ์ตามเดิม ไม่ให้ตัวเลือกกลายเป็น "ผลลัพธ์" ซ้ำกันทุกอัน */
+const LABELLED_RESULTS = new Set(["meta", "openai"]);
+/* ChatGPT Ads ไม่ให้เลือก attribution — OpenAI รายงานตามหน้าต่างเดียวนี้ (spec 2026-12-10) */
+const FIXED_ATTRIBUTION = { openai: "คลิก 30 วัน + เห็น 1 วัน" };
+/* ช่องพิมพ์รหัสบัญชีเอง — รหัส ChatGPT Ads ขึ้นต้น adacct_ (accountPrefix ว่าง จึงได้ "000000000" ที่ชวนกรอกผิด) */
+const ACCOUNT_PLACEHOLDER = { openai: "adacct_…" };
 
-function Connections({ brands, config, setConfig, toast, isLead }) {
+/* FILE_CONNECTION_EXISTS: ปุ่ม "ใช้ key นี้แทนบัญชีแบบไฟล์เดิม" · แถวไฟล์มากกว่า 1 = เลือกก่อน ไม่เดาให้ (spec: ผิดแล้วสองแถวถูกบวกกัน) */
+function ReplaceFileAction({ brand, candidates, labels, onReplace }) {
+  const [picked, setPicked] = useState(candidates.length === 1 ? candidates[0] : "");
+  return <span className="acc-replace">
+    {candidates.length > 1 && <Dropdown className="acc-replace-dd" ariaLabel={`บัญชีแบบไฟล์ที่จะแทน ${brand.name}`} placeholder="เลือกบัญชีแบบไฟล์"
+      value={picked} onChange={setPicked}
+      options={candidates.map((id) => [id, <span key={id} className="acc-pick"><b>{labels?.[id]?.name || id}</b>{labels?.[id]?.accountId && <small>{labels[id].accountId}</small>}</span>])} />}
+    <button type="button" disabled={!picked} onClick={() => onReplace(brand.id, picked)}>ใช้ key นี้แทนบัญชีแบบไฟล์เดิม</button>
+  </span>;
+}
+
+function Connections({ brands, config, setConfig, toast, isLead, conflicts = {}, conflictLabels = {}, onReplaceFile }) {
   const [sourceId, setSourceId] = useState("meta");
   const [oauth, setOauth] = useState({ loading: true, authorizations: [], accounts: [], teamAccounts: [], error: null });
   const source = ADS_PROVIDERS.find((item) => item.id === sourceId);
@@ -101,25 +122,47 @@ function Connections({ brands, config, setConfig, toast, isLead }) {
       setOauth({ loading: false, authorizations: [], accounts: [], teamAccounts: [], error: adsErrorText(error, `ตรวจสถานะการเชื่อม ${PROVIDER_NAME[provider] ?? provider} ไม่สำเร็จ`) });
     }
   };
-  useEffect(() => { if (OAUTH_PROVIDERS.has(sourceId)) loadOAuth(sourceId); }, [sourceId]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (LINKED_PROVIDERS.has(sourceId)) loadOAuth(sourceId); }, [sourceId]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const keySource = KEY_PROVIDERS.has(sourceId);
+  const [askKey, setAskKey] = useState(false);
   const connectProvider = async () => {
+    if (keySource) { setAskKey(true); return; }   // API key: วางในกล่อง ไม่ redirect
     try {
       const returnTo = `${window.location.pathname}?panel=settings&tab=sources`;
       window.location.assign(await apiClient.ads.startOAuth(sourceId, returnTo));
     } catch (error) { toast?.(adsErrorText(error, `เริ่มเชื่อม ${source.name} ไม่สำเร็จ`), "bad"); }
   };
-  const [askDisconnect, setAskDisconnect] = useState(false);
-  const disconnectMeta = async () => {
-    const authorization = oauth.authorizations[0];
-    if (!authorization) return;
+  /* กล่องยืนยันตัดการเชื่อม: { id, name } — OAuth ตัดทั้งการเชื่อม (authorization แรกตามเดิม) · API key ตัดทีละบัญชี (I4: 1 key = 1 บัญชีแอด) */
+  const [askDisconnect, setAskDisconnect] = useState(null);
+  const disconnectAuthorization = async (authorizationId) => {
+    if (!authorizationId) return;
     try {
-      await apiClient.ads.disconnectOAuth(authorization.id, true);
+      // API key ไม่มีสิทธิ์ให้เพิกถอนที่ฝั่งแพลตฟอร์ม — ระบบลบ key ที่เก็บไว้เท่านั้น (คนใช้ลบ key ใน Ads Manager เอง)
+      await apiClient.ads.disconnectOAuth(authorizationId, !keySource);
       await loadOAuth(sourceId);
       toast?.(`ยกเลิกการเชื่อมต่อ ${source.name} แล้ว`, "ok");
     } catch (error) { toast?.(adsErrorText(error, "ยกเลิกการเชื่อมต่อไม่สำเร็จ"), "bad"); }
   };
   const providerConnected = oauth.authorizations.some((item) => item.status === "connected");
-  const oauthSource = OAUTH_PROVIDERS.has(sourceId);
+  /* บัญชีที่เชื่อมด้วย key (key ละบัญชี) — ชื่อ/รหัสจากรายการบัญชีของการเชื่อมนั้น ไม่มีก็ใช้ที่ authorization จำไว้ */
+  const keyAccounts = keySource ? oauth.authorizations.filter((item) => item.status === "connected").map((item) => {
+    const found = oauth.accounts.find((account) => account.authorization_id === item.id);
+    const accountId = found?.external_account_id ?? item.provider_user_id ?? null;
+    return { id: item.id, name: found?.account_name || item.provider_user_name || accountId || source.name, accountId };
+  }) : [];
+  /* key ถูกเก็บแล้ว = โหลดสถานะใหม่ทันที ไม่ว่ากล่องจะปิดทางไหน (I2) · ถ้าสลับไปช่องทางอื่นแล้ว ไม่เขียนทับการ์ดที่เปิดอยู่ */
+  const currentSource = useRef(sourceId);
+  currentSource.current = sourceId;
+  const keyDialogOpen = useRef(false);
+  keyDialogOpen.current = askKey;
+  const keyStored = (provider, account) => {
+    if (currentSource.current === provider) loadOAuth(provider);
+    // ปิดกล่องไปก่อนคำตอบมา = ไม่เห็นหน้าสำเร็จ — บอกด้วย toast แทน
+    if (!keyDialogOpen.current) toast?.(`เชื่อม ${PROVIDER_NAME[provider] ?? provider} แล้ว${account?.name ? ` · ${account.name}` : ""} · เลือกบัญชีให้แบรนด์ในตารางแล้วกดบันทึก`, "ok");
+  };
+  const oauthSource = LINKED_PROVIDERS.has(sourceId);
+  /* คำในแถวที่อ้างถึงแพลตฟอร์ม — เดิมเขียน "Meta" ตายตัว ซึ่งผิดเมื่อเลือก ChatGPT Ads / Google */
+  const platformName = sourceId === "meta" ? "Meta" : source.name;
   /* team_lead ผูกบัญชีที่สมาชิกคนไหนเชื่อมไว้ก็ได้ · สมาชิกเห็นเฉพาะบัญชีจาก Meta ของตัวเอง
      บัญชีเดียวกันมาจากหลายคนได้ (ต่างคนต่างเชื่อม) — รายการเลือกต้องไม่ซ้ำ */
   const mappable = [...new Map((isLead ? oauth.teamAccounts : oauth.accounts).map((account) => [account.external_account_id, account])).values()];
@@ -147,12 +190,13 @@ function Connections({ brands, config, setConfig, toast, isLead }) {
     if (others.length) issues.push({ tone: "warn", text: `บัญชีนี้ผูกกับ ${others.join(", ")} ด้วย — ค่าแอดจะถูกนับซ้ำ` });
     if (oauthSource && !oauth.loading && mappable.length && row.accountId && !account) issues.push({ tone: "warn", text: "ไม่พบบัญชีนี้ในที่เชื่อมไว้ — เลือกใหม่จากรายการ" });
     if (sourceId === "meta" && META_ACCOUNT_STATUS[account?.account_status]) issues.push({ tone: "bad", text: META_ACCOUNT_STATUS[account.account_status] });
-    if (mismatch) issues.push({ tone: "warn", text: `ตั้งไว้ ${localeText(currency, timezone)} · Meta ใช้ ${localeText(fromMeta.currency, fromMeta.timezone)}`, fix: fromMeta });
+    if (mismatch) issues.push({ tone: "warn", text: `ตั้งไว้ ${localeText(currency, timezone)} · ${platformName} ใช้ ${localeText(fromMeta.currency, fromMeta.timezone)}`, fix: fromMeta });
     if (row.enabled) {
       const check = validateAdsConnection(sourceId, { ...row, timezone, currency });
       if (!check.ok) issues.push({ tone: "bad", text: `ยังดึงไม่ได้: ${check.errors.join(" · ")}` });
     }
-    if (row.connectionError) issues.push({ tone: "bad", text: adsErrorText(row.connectionError), alert: true });
+    const candidates = row.connectionError === "FILE_CONNECTION_EXISTS" ? conflicts[sourceId]?.[brand.id] ?? [] : [];
+    if (row.connectionError) issues.push({ tone: "bad", text: adsErrorText(row.connectionError), alert: true, replace: candidates.length ? candidates : null });
     return { brand, row, account, currency, timezone, fromMeta, mismatch, issues };
   });
   const enabledCount = rows.filter((r) => r.row.enabled && r.row.accountId).length;
@@ -166,17 +210,21 @@ function Connections({ brands, config, setConfig, toast, isLead }) {
       ...(found?.currency ? { currency: found.currency } : {}), ...(found?.timezone ? { timezone: found.timezone } : {}),
     });
   };
-  const resultLabel = (event) => (source.id === "meta" ? metaResultLabel(event) : event);
+  const resultLabel = (event) => (LABELLED_RESULTS.has(source.id) ? resultLabelFor(source.id, event) : event);
   const attributionLabel = { platform_default: "ตามแพลตฟอร์ม", "7d_click_1d_view": "7d click / 1d view", "1d_click": "1d click" };
+  const fixedAttribution = FIXED_ATTRIBUTION[sourceId] ?? null;
 
   const connection = oauthSource ? <div className={`acc-oauth ${providerConnected ? "connected" : ""}`}>
     <span className="acc-oauth-copy">
       <strong>{oauth.loading ? <><LoaderCircle className="spin" size={14} aria-hidden="true" /> กำลังตรวจสถานะ…</> : providerConnected ? `เชื่อม ${source.name} แล้ว` : `ยังไม่ได้เชื่อม ${source.name}`}</strong>
-      <small>{oauth.error ? oauth.error : providerConnected ? `เข้าถึง ${oauth.accounts.length} บัญชี${isLead && oauth.teamAccounts.length ? ` · ทั้งทีม ${oauth.teamAccounts.length}` : ""} · อ่านรายงานอย่างเดียว` : isLead && oauth.teamAccounts.length ? `สมาชิกเชื่อมไว้แล้ว ${oauth.teamAccounts.length} บัญชี · เชื่อมของคุณเพิ่มได้` : "อ่านรายงานอย่างเดียว · แก้โฆษณาหรืองบไม่ได้"}</small>
+      <small>{oauth.error ? oauth.error : keySource && providerConnected ? `${keyAccounts.length} บัญชี · ระบบใช้ key อ่านรายงานอย่างเดียว` : providerConnected ? `เข้าถึง ${oauth.accounts.length} บัญชี${isLead && oauth.teamAccounts.length ? ` · ทั้งทีม ${oauth.teamAccounts.length}` : ""} · อ่านรายงานอย่างเดียว` : isLead && oauth.teamAccounts.length ? `สมาชิกเชื่อมไว้แล้ว ${oauth.teamAccounts.length} บัญชี · เชื่อมของคุณเพิ่มได้` : keySource ? "ระบบใช้ key อ่านรายงานอย่างเดียว · ไม่แก้โฆษณาหรืองบ" : "อ่านรายงานอย่างเดียว · แก้โฆษณาหรืองบไม่ได้"}</small>
     </span>
-    {!oauth.loading && (providerConnected
-      ? <button type="button" className="acc-oauth-disconnect" onClick={() => setAskDisconnect(true)}>ตัดการเชื่อม</button>
-      : <button type="button" className="acc-oauth-connect" onClick={connectProvider}><Link2 size={14} aria-hidden="true" /> เชื่อมบัญชี</button>)}
+    {/* API key: ปุ่มวาง key อยู่ตลอด (เพิ่มบัญชีของแบรนด์อื่น / หมุน key ทับของเดิม) — ตัดการเชื่อมอยู่ที่รายการบัญชีข้างล่าง */}
+    {!oauth.loading && (keySource
+      ? <button type="button" className="acc-oauth-connect" onClick={connectProvider}><KeyRound size={14} aria-hidden="true" /> {providerConnected ? "เพิ่มหรือเปลี่ยน key" : "เชื่อมด้วย API key"}</button>
+      : providerConnected
+        ? <button type="button" className="acc-oauth-disconnect" onClick={() => setAskDisconnect({ id: oauth.authorizations[0]?.id, name: null })}>ตัดการเชื่อม</button>
+        : <button type="button" className="acc-oauth-connect" onClick={connectProvider}><Link2 size={14} aria-hidden="true" /> เชื่อมบัญชี</button>)}
   </div> : <p className="acc-oauth acc-oauth--off">ยังไม่เปิดเชื่อมต่อแพลตฟอร์มนี้ · บันทึกการจับคู่เตรียมไว้ได้</p>;
 
   return <div className="acc-connection-layout">
@@ -189,6 +237,13 @@ function Connections({ brands, config, setConfig, toast, isLead }) {
         <div><h2 id="acc-conn-title">{source.name}</h2><p>{READY_SOURCES.has(sourceId) ? `ดึง${SOURCE_DETAILS[sourceId]} วันละครั้ง ${DAILY_RUN_LABEL} น.` : SOURCE_DETAILS[sourceId]}</p></div>
         {connection}
       </header>
+      {keySource && !oauth.loading && keyAccounts.length > 0 && <ul className="acc-keys" aria-label={`บัญชี ${source.name} ที่เชื่อมด้วย key`}>
+        {keyAccounts.map((item) => <li key={item.id}>
+          <span className="acc-keys-name"><b>{item.name}</b>{item.accountId && item.accountId !== item.name && <small>{item.accountId}</small>}</span>
+          <button type="button" className="acc-oauth-disconnect" aria-label={`ตัดการเชื่อม ${item.name}`}
+            onClick={() => setAskDisconnect({ id: item.id, name: item.name })}>ตัดการเชื่อม</button>
+        </li>)}
+      </ul>}
       {sourceId === "meta" && !oauth.loading && needsPostScopeReconnect(oauth.authorizations) && <div className="acc-callout acc-callout--action" role="status"><CircleAlert size={17} /><span><b>เชื่อม Meta ใหม่อีกครั้งเพื่อแสดงภาพโฆษณาจริง</b> · โฆษณาแบบบูสต์โพสต์เพจต้องใช้สิทธิ์อ่านเพจ (อ่านอย่างเดียว) ตอนนี้การ์ดจึงเป็นรูปโปรไฟล์เพจ · ตอนเชื่อม ให้กดยืนยันสิทธิ์เพจทุกเพจที่ยิงแอด และยืนยัน Business ที่เป็นเจ้าของเพจด้วย (เพจใต้ Business Manager ไม่โผล่ถ้าไม่ยืนยัน)</span><button type="button" className="acc-oauth-connect" onClick={connectProvider}><Link2 size={14} /> เชื่อมใหม่</button></div>}
       {!isLead && <p className="acc-note">หัวหน้าทีมเป็นคนผูกบัญชีกับแบรนด์ · คุณเชื่อม {source.name} ของตัวเองด้านบนได้ แล้วแจ้งหัวหน้าทีมว่าเชื่อมบัญชีไหนไว้</p>}
 
@@ -210,10 +265,13 @@ function Connections({ brands, config, setConfig, toast, isLead }) {
                     }),
                   ]} />
               : isLead
-                ? <input className="acc-id-input" aria-label={`รหัสบัญชี ${brand.name}`} value={row.accountId ?? ""} placeholder={`${source.accountPrefix}000000000`} onChange={(event) => pickAccount(brand, row, event.target.value)} />
+                ? <input className="acc-id-input" aria-label={`รหัสบัญชี ${brand.name}`} value={row.accountId ?? ""} placeholder={ACCOUNT_PLACEHOLDER[sourceId] ?? `${source.accountPrefix}000000000`} onChange={(event) => pickAccount(brand, row, event.target.value)} />
                 : <span className="acc-pick">{row.accountId ? <><b>{account?.account_name || row.accountName || row.accountId}</b><small>{row.accountId}</small></> : <small>ยังไม่ผูกบัญชี</small>}</span>}
-            {issues.length > 0 && <ul className="acc-issues">{issues.map((issue) => <li key={issue.text} className={issue.tone} role={issue.alert ? "alert" : undefined}>
-              {issue.text}{issue.fix && isLead && <button type="button" onClick={() => updateMapping(brand.id, issue.fix)}>ใช้ค่าจาก Meta</button>}</li>)}</ul>}
+            {issues.length > 0 && <ul className="acc-issues">{issues.map((issue) => <li key={issue.text} className={issue.tone}>
+              {/* role=alert เฉพาะข้อความ — ปุ่มแก้อยู่นอก live region (ไม่ให้ตัวอ่านหน้าจออ่านชื่อปุ่มเป็นส่วนของคำเตือน) */}
+              {issue.alert ? <span role="alert">{issue.text}</span> : issue.text}
+              {issue.fix && isLead && <button type="button" onClick={() => updateMapping(brand.id, issue.fix)}>ใช้ค่าจาก {platformName}</button>}
+              {issue.replace && isLead && onReplaceFile && <ReplaceFileAction key={issue.replace.join()} brand={brand} candidates={issue.replace} labels={conflictLabels} onReplace={(brandId, connectionId) => onReplaceFile(sourceId, brandId, connectionId)} />}</li>)}</ul>}
           </td>
           <td className="acc-locale">
             {fromMeta && !mismatch
@@ -226,18 +284,30 @@ function Connections({ brands, config, setConfig, toast, isLead }) {
         </tr>)}</tbody>
       </table>
 
-      <details className="acc-source-options"><summary><span>ตั้งค่าการดึง</span><small>ย้อนหลัง {sourceConfig.backfillDays} วัน · Attribution {attributionLabel[sourceConfig.attribution] ?? sourceConfig.attribution} · วัดผลจาก{resultLabel(sourceConfig.leadEvent ?? source.leadEvents[0])}</small></summary><div className="acc-source-config">
+      <details className="acc-source-options"><summary><span>ตั้งค่าการดึง</span><small>ย้อนหลัง {sourceConfig.backfillDays} วัน · Attribution {fixedAttribution ?? attributionLabel[sourceConfig.attribution] ?? sourceConfig.attribution} · วัดผลจาก{resultLabel(sourceConfig.leadEvent ?? source.leadEvents[0])}</small></summary><div className="acc-source-config">
         <label><span>ย้อนหลัง</span><Dropdown className="dd--block" ariaLabel="ย้อนหลัง" options={[["30", "30 วัน"], ["90", "90 วัน"], ["180", "180 วัน"]]} value={String(sourceConfig.backfillDays)} onChange={(value) => updateSource({ backfillDays: Number(value) })} /></label>
-        <label><span>Attribution</span><Dropdown className="dd--block" ariaLabel="Attribution" options={Object.entries(attributionLabel)} value={sourceConfig.attribution} onChange={(value) => updateSource({ attribution: value })} /></label>
+        {fixedAttribution
+          ? <div className="acc-fixed-field"><span>Attribution</span><b>{fixedAttribution}</b><small>ตามที่ {source.name} รายงาน · เปลี่ยนไม่ได้</small></div>
+          : <label><span>Attribution</span><Dropdown className="dd--block" ariaLabel="Attribution" options={Object.entries(attributionLabel)} value={sourceConfig.attribution} onChange={(value) => updateSource({ attribution: value })} /></label>}
         <label><span>ผลลัพธ์ที่ใช้วัด</span><Dropdown className="dd--block" ariaLabel="ผลลัพธ์ที่ใช้วัด" options={source.leadEvents.map((event) => [event, resultLabel(event)])} value={sourceConfig.leadEvent ?? source.leadEvents[0]} onChange={(value) => updateSource({ leadEvent: value })} /></label>
         <p className="acc-source-foot">ดึงอัตโนมัติวันละครั้ง {DAILY_RUN_LABEL} น. (เวลาไทย) · กดดึงเองได้ที่หน้า Sync · <a href={source.doc} target="_blank" rel="noreferrer">เอกสาร API ของ {source.name} <ExternalLink size={12} aria-hidden="true" /></a></p>
       </div></details>
     </section>
     {askDisconnect && <ConfirmDialog options={{
-      title: `ตัดการเชื่อม ${source.name}?`,
-      message: `ระบบจะเพิกถอนสิทธิ์อ่านรายงานที่ให้ไว้กับ ${source.name} และดึงค่าแอดจาก ${oauth.accounts.length} บัญชีในการเชื่อมนี้ไม่ได้จนกว่าจะเชื่อมใหม่ · การจับคู่แบรนด์ในหน้านี้ยังอยู่`,
+      title: askDisconnect.name ? `ตัดการเชื่อม ${askDisconnect.name}?` : `ตัดการเชื่อม ${source.name}?`,
+      message: keySource
+        ? "ระบบจะลบ key ที่เก็บไว้และหยุดดึงค่าแอดของบัญชีนี้ · ถ้าไม่ใช้ key นี้แล้วให้ลบใน Ads Manager ด้วย"
+        : `ระบบจะเพิกถอนสิทธิ์อ่านรายงานที่ให้ไว้กับ ${source.name} และดึงค่าแอดจาก ${oauth.accounts.length} บัญชีในการเชื่อมนี้ไม่ได้จนกว่าจะเชื่อมใหม่ · การจับคู่แบรนด์ในหน้านี้ยังอยู่`,
       confirmLabel: `ตัดการเชื่อม ${source.name}`, cancelLabel: "ยกเลิก", danger: true,
-    }} onResolve={(ok) => { setAskDisconnect(false); if (ok) disconnectMeta(); }} />}
+    }} onResolve={(ok) => { const target = askDisconnect; setAskDisconnect(null); if (ok) disconnectAuthorization(target.id); }} />}
+    {askKey && <ApiKeyDialog providerName={source.name}
+      connectFn={(key) => apiClient.ads.connectKey(sourceId, key)}
+      onKeyStored={(account) => keyStored(sourceId, account)}
+      onClose={() => setAskKey(false)}
+      onConnected={(account) => {
+        setAskKey(false);
+        toast?.(`เชื่อม ${source.name} แล้ว${account?.name ? ` · ${account.name}` : ""} · เลือกบัญชีให้แบรนด์ในตารางแล้วกดบันทึก`, "ok");
+      }} />}
   </div>;
 }
 
@@ -380,9 +450,13 @@ export function AdsControlCenter({ brands, saved, onSave, toast, ads = null }) {
   const { demo, user } = useAuth();
   const isLead = user?.role === "team_lead";
   const [linking, setLinking] = useState(false);
+  /* FILE_CONNECTION_EXISTS ต่อช่องทาง: { [providerId]: { [brandId]: candidates } } · ชื่อของแถวไฟล์ไว้ให้เลือกอ่านออก (ไม่ใช่ uuid) */
+  const [conflicts, setConflicts] = useState({});
+  const [conflictLabels, setConflictLabels] = useState({});
   /* บันทึก settings ก่อนเสมอ แล้วค่อยให้ backend สร้าง ad_connections จาก mapping Meta (ตรวจบัญชีกับ OAuth ของผู้บันทึก)
-     ผูกไม่สำเร็จ = ค่าที่กรอกยังอยู่ครบ แจ้งเหตุผลรายแบรนด์ในแถว mapping */
-  const save = async () => {
+     ผูกไม่สำเร็จ = ค่าที่กรอกยังอยู่ครบ แจ้งเหตุผลรายแบรนด์ในแถว mapping
+     replaceByProvider: อาร์ตกด "ใช้ key นี้แทนบัญชีแบบไฟล์เดิม" → ส่ง replace[brandId] = connection id ของแถวไฟล์ แล้วบันทึกซ้ำ */
+  const save = async (replaceByProvider = {}) => {
     /* targets: แท็บเป้าถอดแล้ว (ข้อมูลจริงใช้เป้าระบบขาย) — เก็บค่าเดิมไว้ให้โหมดข้อมูลจำลองอ่านต่อ ไม่ลบทิ้ง */
     const next = { mappings: config.mappings, sources: config.sources, targets: initial.targets ?? {}, rules, creativeRules: normalizeCreativeRules(creativeRules), updatedAt: new Date().toISOString() };
     onSave(next);
@@ -394,26 +468,40 @@ export function AdsControlCenter({ brands, saved, onSave, toast, ads = null }) {
     }
     /* ผูกบัญชีทีละช่องทางที่เชื่อมด้วย OAuth — เดิมทำเฉพาะ Meta ทำให้บันทึก mapping ของ Google
        แล้วไม่เกิด ad_connections เลย (กดบันทึกผ่าน แต่ไม่มีอะไรดึงข้อมูลให้) */
+    /* ทั้งลูป + ส่วน merge อยู่ใน try/finally เดียว (รีวิวรอบ 1 ข้อ I1): saveConnections โยนได้จริง
+       (502 ตอน OpenAI ตรวจเหตุการณ์ล้ม · 400 REPLACE_TARGET_INVALID) — เดิม await อยู่นอก try ปุ่มค้าง "กำลังผูกบัญชี…"
+       ไม่มี toast และปุ่มแทนแถวไฟล์กดไม่ได้อีกจนรีโหลดหน้า */
     let merged = next;
     const linked = [];
-    for (const providerId of OAUTH_PROVIDERS) {
-      const rows = merged.mappings?.[providerId] ?? {};
-      const touches = Object.keys(enabledMappings(merged, providerId)).length > 0 || Object.values(rows).some((row) => row?.connectionId);
-      if (!touches) continue;
-      if (!linked.length) setLinking(true);
-      const result = await apiClient.ads.saveConnections(rows, merged.sources?.[providerId] ?? {}, providerId);
-      merged = applyConnectionResult(merged, result, providerId);
-      const ready = Object.values(merged.mappings?.[providerId] ?? {}).filter((row) => row?.enabled && row.connectionId && !row.connectionError).length;
-      linked.push({ name: PROVIDER_NAME[providerId] ?? providerId, ready, errors: result.errors.length });
-    }
-    if (demo || linked.length === 0) { if (!pending.length) toast?.("บันทึกการตั้งค่าค่าแอดแล้ว", "ok"); return; }
+    const nextConflicts = {};
     try {
+      for (const providerId of LINKED_PROVIDERS) {
+        const rows = merged.mappings?.[providerId] ?? {};
+        const touches = Object.keys(enabledMappings(merged, providerId)).length > 0 || Object.values(rows).some((row) => row?.connectionId);
+        if (!touches) continue;
+        if (!linked.length) setLinking(true);
+        const result = await apiClient.ads.saveConnections(rows, merged.sources?.[providerId] ?? {}, providerId, { replace: replaceByProvider[providerId] ?? {} });
+        merged = applyConnectionResult(merged, result, providerId);
+        const fileRows = (result.errors ?? []).filter((error) => error.code === "FILE_CONNECTION_EXISTS" && error.candidates?.length);
+        if (fileRows.length) nextConflicts[providerId] = Object.fromEntries(fileRows.map((error) => [error.brandId, error.candidates]));
+        const ready = Object.values(merged.mappings?.[providerId] ?? {}).filter((row) => row?.enabled && row.connectionId && !row.connectionError).length;
+        linked.push({ name: PROVIDER_NAME[providerId] ?? providerId, ready, errors: result.errors.length });
+      }
+      if (demo || linked.length === 0) { if (!pending.length) toast?.("บันทึกการตั้งค่าค่าแอดแล้ว", "ok"); return; }
+      setConflicts(nextConflicts);
+      /* แถวไฟล์ให้เลือกมากกว่า 1 → อ่านชื่อบัญชีมาให้เลือกได้ (อ่านไม่ได้ก็ยังเลือกจากรหัสได้) */
+      if (Object.values(nextConflicts).some((byBrand) => Object.values(byBrand).some((ids) => ids.length > 1))) {
+        apiClient.ads.connections()
+          .then((rows) => setConflictLabels(Object.fromEntries((rows ?? []).map((row) => [row.id, { name: row.account_name, accountId: row.external_account_id }]))))
+          .catch(() => {});
+      }
       setConfig((current) => ({ ...current, mappings: merged.mappings }));
       onSave({ ...next, mappings: merged.mappings });
       const problems = linked.reduce((n, item) => n + item.errors, 0);
       const detail = linked.map((item) => `${item.name} ${item.ready}`).join(" · ");
       toast?.(problems ? `บันทึกแล้ว · ผูกบัญชีได้ ${detail} · มีปัญหา ${problems} แบรนด์` : `บันทึกแล้ว · ผูกบัญชีพร้อมดึงข้อมูล ${detail}`, problems ? "bad" : "ok");
     } catch (error) {
+      // ค่าที่กรอกบันทึกลง settings ไปแล้วตั้งแต่ต้น (onSave(next)) — ที่ล้มคือการผูกกับระบบดึงข้อมูล
       toast?.(`บันทึกค่าแล้ว แต่ผูกบัญชีกับระบบดึงข้อมูลไม่สำเร็จ · ${adsErrorText(error, "ลองบันทึกอีกครั้ง")}`, "bad");
     } finally {
       setLinking(false);
@@ -475,7 +563,7 @@ export function AdsControlCenter({ brands, saved, onSave, toast, ads = null }) {
         <div className="acc-actions" ref={setActionsEl}>
           {tab !== "goals" && <>
             <small className="acc-save-note">{dirty ? "มีการแก้ไขยังไม่บันทึก" : savedAt ? `บันทึกล่าสุด ${savedAt}` : "ยังไม่เคยบันทึก"}</small>
-            <button type="button" className="acc-save" onClick={save} disabled={linking || !isLead || !dirty} aria-busy={linking}
+            <button type="button" className="acc-save" onClick={() => save()} disabled={linking || !isLead || !dirty} aria-busy={linking}
               title={!isLead ? "เฉพาะหัวหน้าทีมบันทึกการตั้งค่าได้" : dirty ? "บันทึกแท็บบัญชีและกฎ" : "ไม่มีการแก้ไขค้าง"}>
               {linking ? <LoaderCircle size={15} className="spin" aria-hidden="true" /> : dirty ? <Save size={15} aria-hidden="true" /> : <Check size={15} aria-hidden="true" />} {linking ? "กำลังผูกบัญชี…" : dirty ? "บันทึก" : "บันทึกแล้ว"}</button>
           </>}
@@ -497,7 +585,9 @@ export function AdsControlCenter({ brands, saved, onSave, toast, ads = null }) {
       <p className="acc-tab-note" role="note">{tab === "goals"
         ? <>เป้าดึงจากระบบขายทุกวัน · ช่องที่แก้ที่นี่ใช้แทนค่าที่ดึงมา · <span className="nobr">ความครบดูที่ <Link to="/mkt/ads/sync">สถานะ Sync</Link></span></>
         : TAB_NOTE[tab]}</p>
-      {tab === "sources" && <Connections brands={brands} config={config} setConfig={setConfig} toast={toast} isLead={isLead} />}
+      {tab === "sources" && <Connections brands={brands} config={config} setConfig={setConfig} toast={toast} isLead={isLead}
+        conflicts={conflicts} conflictLabels={conflictLabels}
+        onReplaceFile={(providerId, brandId, connectionId) => { if (!linking) save({ [providerId]: { [brandId]: connectionId } }); }} />}
       {tab === "goals" && <GoalSettingsPanel brands={brands} isLead={isLead} toast={toast} actionsSlot={actionsEl} />}
       {tab === "rules" && <Rules rules={rules} setRules={setRules} creativeRules={creativeRules} setCreativeRules={setCreativeRules} brands={brands} isLead={isLead} />}
       {tab === "reconcile" && <Reconciliation config={currentConfig} brands={brands} toast={toast} isLead={isLead} />}

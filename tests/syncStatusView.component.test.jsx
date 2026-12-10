@@ -22,7 +22,11 @@ vi.mock("../src/foundation/data/apiClient.js", () => ({ apiClient: { ads: {
   importBatches: () => deferred("importBatches"),
   snapshotAccounts: async () => { gates.snapshotCalls += 1; return snapshotResult; },
   salesSync: async () => { if (gates.sales) await gates.sales.promise; return salesSyncResult; },
+  // ChatGPT Ads: จดว่าดึงบัญชีไหน และดึง Creative ของบัญชีไหน (Creative ต้องเป็นของ Meta เท่านั้น)
+  sync: async (id) => { syncLog.facts.push(id); return { rowsWritten: 1 }; },
+  syncCreatives: async (id) => { syncLog.creatives.push(id); return { saved: 0, nextCursor: null }; },
 } } }));
+const syncLog = { facts: [], creatives: [] };
 const auth = { demo: false, user: { role: "team_lead" } };
 vi.mock("../src/foundation/auth/AuthContext.jsx", () => ({ useAuth: () => auth }));
 vi.mock("../src/modules/marketing/ads/useAdsData.js", () => ({ loadPilotFacts: () => Promise.resolve() }));
@@ -31,12 +35,14 @@ const toastRef = { fn: () => {} };
 vi.mock("../src/modules/marketing/useMkt.jsx", () => ({ useApp: () => ({ toast: (...a) => toastRef.fn(...a), data: { brands, settings: { ads_control: {
   sources: { meta: { syncEveryHours: 6 } },
   // ค่าเก่าใน settings: บอกว่าดึงล่าสุดเมื่อวาน (ข้อมูลขาด) — ห้ามเอามาสรุประหว่างโหลด
-  mappings: { meta: { b_td: { enabled: true, accountId: "act_1", connectionId: "c1", oauthStatus: "connected", lastSuccessAt: "2026-09-16T08:07:00Z" } } },
+  mappings: { meta: { b_td: { enabled: true, accountId: "act_1", connectionId: "c1", oauthStatus: "connected", lastSuccessAt: "2026-09-16T08:07:00Z" } }, ...extraMappings },
 } } } }) }));
+/* เทส ChatGPT Ads ใส่ mapping ของ openai ที่นี่ (ล้างทุกเทส) — เทสอื่นไม่มีแถว openai ตามเดิม */
+const extraMappings = {};
 const { SyncStatusView } = await import("../src/modules/marketing/ads/SyncStatusView.jsx");
 
 beforeEach(() => { auth.user = { role: "team_lead" }; factArgs.length = 0; for (const key of Object.keys(pending)) delete pending[key]; vi.useFakeTimers({ now: new Date("2026-09-17T03:00:00Z"), toFake: ["Date"] }); });
-afterEach(() => { cleanup(); vi.useRealTimers(); toastRef.fn = () => {}; });
+afterEach(() => { cleanup(); vi.useRealTimers(); toastRef.fn = () => {}; for (const key of Object.keys(extraMappings)) delete extraMappings[key]; });
 const show = () => render(<MemoryRouter initialEntries={["/mkt/ads/sync"]}><SyncStatusView /></MemoryRouter>);
 const settle = async (key, value) => { await act(async () => { pending[key].resolve(value); }); };
 // เป้าของหน้านี้ = เป้าจากระบบขาย + ค่าที่คนแก้เอง (merge) → เทสต้องปล่อยทั้งสองก้อน
@@ -46,7 +52,8 @@ describe("SyncStatusView — ระหว่างโหลด", () => {
   it("ไม่สรุปว่ายังไม่เคยดึง / ยังไม่ได้เชื่อม / ข้อมูลขาด · บอกว่ากำลังตรวจ", () => {
     show();
     expect(screen.getByRole("status").textContent).toContain("กำลังตรวจข้อมูล…");
-    expect(screen.queryByText(/ยังไม่เคยดึง|ยังไม่ได้เชื่อม|ข้อมูลขาด/)).toBeNull();
+    // คำรองตายตัวของการ์ดนำเข้าไฟล์ ("สำหรับบัญชีที่ยังไม่ได้เชื่อม API", 10 ธ.ค. 69) ไม่ใช่ผลสรุปสถานะ — ไม่นับเฉพาะบรรทัดนั้น (ส่วนอื่นของการ์ดยังถูกตรวจ)
+    expect(screen.queryAllByText(/ยังไม่เคยดึง|ยังไม่ได้เชื่อม|ข้อมูลขาด/).filter((el) => !el.closest(".sy-card-sub"))).toEqual([]);
     expect(screen.getAllByText("กำลังตรวจ…").length).toBeGreaterThanOrEqual(3);
   });
 
@@ -436,5 +443,68 @@ describe("SyncStatusView — ตารางแหล่งข้อมูลแ
   it("ปุ่มรายละเอียดยังมีชื่อบอกแหล่ง (กดทั้งแถวได้ด้วย CSS)", () => {
     show();
     expect(screen.getByRole("button", { name: "ดูรายละเอียด ค่าแอด Meta" })).toBeTruthy();
+  });
+});
+
+/* ChatGPT Ads เชื่อม API key (spec 2026-12-10 หัวข้อ ช.) — แถวสถานะของตัวเองในกลุ่มค่าโฆษณา
+   ปุ่มดึงค่าแอดรวมบัญชี ChatGPT Ads ด้วย แต่ขั้น Creative ยังเป็นของ Meta อย่างเดียว */
+describe("SyncStatusView — ChatGPT Ads (API key)", () => {
+  const meta = { id: "c1", provider: "meta", brand_id: "b_td", external_account_id: "act_1", status: "connected", last_success_at: "2026-09-16T22:07:00Z", timezone: "Asia/Bangkok", config: { backfillDays: 3 } };
+  const openai = { id: "o1", provider: "openai", brand_id: "b_td", external_account_id: "adacct_1", status: "connected", last_success_at: "2026-09-16T22:07:00Z", timezone: "Asia/Bangkok", config: { backfillDays: 3 } };
+  const fileRow = { id: "f1", provider: "openai", brand_id: "b_jt", external_account_id: "adacct_file", status: "connected", config: { source: "file" } };
+  beforeEach(() => {
+    syncLog.facts.length = 0; syncLog.creatives.length = 0;
+    extraMappings.openai = { b_td: { enabled: true, accountId: "adacct_1", currency: "THB", timezone: "Asia/Bangkok" } };
+  });
+  const settleAll = async (connections) => {
+    await settle("syncRuns", []); await settle("connections", connections); await settle("recons", []);
+    await settle("coverage", []); await settle("ticks", []); await settle("pipes", []);
+    await settle("facts", []); await settleGoals([], []); await settle("oauth", { authorizations: [] }); await settle("importBatches", []);
+    if (pending.snapshots) await settle("snapshots", []);   // ไม่ใช่หัวหน้าทีม = ไม่ยิง snapshots เลย
+  };
+
+  it("มีแถว 'ค่าแอด ChatGPT Ads' ในกลุ่มค่าโฆษณา เมื่อมีบัญชีที่ผูกไว้", async () => {
+    show();
+    await settleAll([meta, openai, fileRow]);
+    const ads = screen.getByRole("rowgroup", { name: "ค่าโฆษณา" });
+    const row = within(ads).getByText("ค่าแอด ChatGPT Ads").closest('[role="row"]');
+    expect(row.textContent).toContain("1 บัญชี");   // แถวไฟล์ (config.source = file) ไม่นับเป็นบัญชี API
+  });
+
+  it("ไม่มี mapping ของ openai = ไม่มีแถว ChatGPT Ads (ไม่ขึ้นแถวเปล่า)", async () => {
+    delete extraMappings.openai;
+    show();
+    await settleAll([meta]);
+    expect(screen.queryByText("ค่าแอด ChatGPT Ads")).toBeNull();
+  });
+
+  it("การ์ดนำเข้าไฟล์บอกว่าใช้กับบัญชีที่ยังไม่เชื่อม API · ไม่พูดว่าไม่มี API", async () => {
+    show();
+    await settleAll([meta]);
+    const card = document.querySelector('[aria-labelledby="sy-import-title"]');
+    expect(card.textContent).toContain("สำหรับบัญชีที่ยังไม่ได้เชื่อม API — อัปไฟล์รายงานจาก Ads Manager");
+    expect(card.textContent).not.toMatch(/ยังไม่มี API/);
+  });
+
+  it("ดึงค่าแอด: ดึงทั้งบัญชี Meta และ ChatGPT Ads · Creative ดึงเฉพาะ Meta", async () => {
+    show();
+    await settleAll([meta, openai, fileRow]);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /ดึงข้อมูลทั้งหมด/ })); });
+    await settle("connections", [meta, openai, fileRow]);
+    await settle("coverage", []);
+    await act(async () => {});
+    expect(new Set(syncLog.facts)).toEqual(new Set(["c1", "o1"]));
+    expect(syncLog.creatives).toEqual(["c1"]);
+  });
+
+  /* M5 (รีวิวรอบ 1): เรื่องที่ควรดูของ ChatGPT Ads เดิมพาไปแท็บ "บัญชี Meta" — ต้องไปแท็บบัญชีของหน้าตั้งค่า (ที่วาง key) */
+  it("M5: ไม่ใช่หัวหน้าทีม · เรื่องของ ChatGPT Ads ลิงก์ไปหน้าตั้งค่า ไม่ใช่ปุ่มไปแท็บ Meta", async () => {
+    auth.user = { role: "staff" };
+    show();
+    await settleAll([meta, { ...openai, last_error_code: "OPENAI_KEY_INVALID" }]);
+    const issues = screen.getByRole("list", { name: "เรื่องที่ควรดู" });
+    const item = within(issues).getByText(/ค่าแอด ChatGPT Ads/).closest("li");
+    expect(within(item).getByRole("link").getAttribute("href")).toBe("/mkt/ads?panel=settings&tab=sources");
+    expect(within(item).queryByRole("button", { name: "ดูรายละเอียด" })).toBeNull();
   });
 });

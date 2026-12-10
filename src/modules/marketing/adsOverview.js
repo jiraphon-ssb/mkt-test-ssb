@@ -84,7 +84,7 @@ export function adPlatformOf(c) {
   return normalizeAdPlatform(c.ad_platform ?? c.brief?.ad_platform ?? c.brief?.channels?.[0] ?? null);
 }
 
-const resultLabelOf = (platform) => platform === "Shopee Ads" ? "ออเดอร์" : platform === "Google Ads" ? "คอนเวอร์ชัน" : "ลีด";
+const resultLabelOf = (platform) => platform === "Shopee Ads" ? "ออเดอร์" : platform === "Google Ads" ? "คอนเวอร์ชัน" : platform === "ChatGPT Ads" ? "ผลลัพธ์ pixel" : "ลีด";
 
 /** แพลตฟอร์มที่มีค่าแอดในช่วง ต่อแบรนด์ → Map(brandId → [platform เรียงชื่อ]) (ใช้แบ่งงบ/เป้าจากหน้าตั้งค่า) */
 export function adChannelsByBrand(cards, range) {

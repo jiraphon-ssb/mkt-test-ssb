@@ -10,13 +10,14 @@ describe("ads connector contract", () => {
   it("defines every planned provider once", () => {
     expect(ADS_PROVIDERS.map((provider) => provider.id)).toEqual(["meta", "google", "tiktok", "shopee", "openai"]);
   });
-  /* 8 ต.ค.: ChatGPT ads ไม่มี API ดึงยอด — ค่าแอดเข้าทางไฟล์อย่างเดียว
-     ถ้าวันหนึ่งมีคนใส่ metrics/leadEvents ให้ provider นี้ แปลว่าสมมติฐานเปลี่ยน ต้องกลับไปอ่าน spec ก่อน */
-  it("ChatGPT ads ประกาศว่ามีแค่ยอดเงิน ไม่มีผลลัพธ์", () => {
+  /* 10 ธ.ค.: OpenAI เปิด Ads API (รายงานรายวันระดับ ad) — สมมติฐานเดิม "ไฟล์อย่างเดียว" หมดอายุ
+     รายละเอียดเต็มอยู่ใน tests/openaiAdsFrontModel.test.js */
+  it("ChatGPT ads เชื่อมด้วย API key และมีผลลัพธ์จาก pixel", () => {
     const openai = ADS_PROVIDERS.find((provider) => provider.id === "openai");
     expect(openai.name).toBe("ChatGPT Ads");
-    expect(openai.metrics).toEqual(["spend"]);
-    expect(openai.leadEvents).toEqual([]);
+    expect(openai.connect).toBe("api_key");
+    expect(openai.metrics).toEqual(["spend", "impressions", "clicks", "leads"]);
+    expect(openai.leadEvents).toHaveLength(3);
   });
 
   it("requires Meta account prefix and locale", () => {

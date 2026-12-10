@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.110.9";
 import { parseOrigins, publicErrorCode, requestAppOrigin, resolveReturnUrl, returnTarget } from "./returnTo.js";
 import { bearerToken, isServiceRoleToken } from "./serviceAuth.js";
+import { assertTokenProvider } from "./tokenProvider.js";
 import { debugTokenRequest, tokenExpiryFromDebug } from "./metaTokenDebug.js";
 export { publicErrorCode };
 
@@ -121,6 +122,12 @@ export async function encryptToken(token: string) {
 export async function decryptToken(ciphertext: string, iv: string) {
   const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: base64ToBytes(iv) }, await encryptionKey(), base64ToBytes(ciphertext));
   return decoder.decode(plain);
+}
+
+/** ทางเดียวที่ถอดรหัส token ได้ — ต้องระบุ provider ที่ผู้เรียกตั้งใจใช้ ไม่ตรง = โยน TOKEN_PROVIDER_MISMATCH (เทสสัญญา tokenProviderContract) */
+export async function decryptTokenFor(authorization: { provider: string; token_ciphertext: string; token_iv: string }, provider: string) {
+  assertTokenProvider(authorization, provider);
+  return decryptToken(authorization.token_ciphertext, authorization.token_iv);
 }
 
 /** ทางกลับ = origin ของหน้าที่กดเชื่อม (ต้องอยู่ใน ADS_ALLOWED_ORIGINS) + path ในโมดูล — ตรวจด้วย URL parser (returnTo.js + เทส) */

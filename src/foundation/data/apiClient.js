@@ -2456,11 +2456,20 @@ const adsData = {
     return data;
   },
   /** สร้าง/อัปเดต/ปิด ad_connections จาก mapping ของหน้าตั้งค่า (ตรวจบัญชีฝั่ง server) */
-  async saveConnections(mappings, source) {
+  async saveConnections(mappings, source, provider = "meta", options = {}) {
     const db = requireSupabase();
-    const { data, error } = await db.functions.invoke("ads-connections", { body: { mappings, source } });
+    const body = { mappings, source, provider };
+    if (options?.replace) body.replace = options.replace;   // แทนบัญชีแบบไฟล์ด้วยบัญชี API (ChatGPT Ads)
+    const { data, error } = await db.functions.invoke("ads-connections", { body });
     if (error) throw await adsFunctionError(error, "CONNECTIONS_SAVE_FAILED");
     return { connections: data?.connections ?? [], errors: data?.errors ?? [], disabled: data?.disabled ?? [] };
+  },
+  /** เชื่อมช่องทางที่ใช้ API key (ChatGPT Ads) — key ถูกเก็บฝั่ง server ไม่ย้อนกลับมาที่เบราว์เซอร์ */
+  async connectKey(provider, apiKey) {
+    const db = requireSupabase();
+    const { data, error } = await db.functions.invoke("ads-key-connect", { body: { provider, apiKey } });
+    if (error) throw await adsFunctionError(error, "KEY_CONNECT_FAILED");
+    return { account: data?.account ?? null, authorizationId: data?.authorizationId ?? null };
   },
   /** ยอดรายวันระดับ ad · PostgREST ตัดที่ 1000 แถว/ครั้ง
       21 ก.ย. ค่ำ: เลิกอ่านทีละหน้าเรียงต่อกัน (17 หน้า ≈ 7 วิ) — หน้าแรกขอ count มาด้วย

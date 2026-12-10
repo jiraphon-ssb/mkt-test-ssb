@@ -1,0 +1,27 @@
+/* กล่องวาง API key (ApiKeyDialog.jsx) — ใช้ token ธีมมืดของโมดูล (mktStyles.css) ไม่มีสีใหม่
+   scope ใต้ .mkt-root เหมือนทุกไฟล์ในโมดูล (Sheet render ในที่ ไม่ใช่ portal จึงอยู่ใต้ wrapper อยู่แล้ว) */
+/* ระยะห่างด้วย margin (ไม่ใช่ grid gap) — status ที่ยังว่างจะได้ไม่กินช่อง gap เพิ่ม */
+.mkt-root .akd { display:block; }
+.mkt-root .akd > * + * { margin-top:16px; }
+.mkt-root .akd-help { margin:0; max-width:62ch; color:var(--ink-soft); font-size:12.5px; line-height:1.6; text-wrap:pretty; }
+
+.mkt-root .akd-field { display:grid; gap:6px; }
+.mkt-root .akd-field label { color:var(--ink); font-size:13px; font-weight:600; }
+.mkt-root .akd-field input { width:100%; min-height:40px; padding:8px 12px; border:1px solid var(--line); border-radius:var(--r-sm); background:transparent; color:var(--ink); font:inherit; font-size:13px; letter-spacing:.04em; transition:border-color .15s ease-out; }
+.mkt-root .akd-field input:hover { border-color:color-mix(in srgb, var(--ink-soft) 45%, var(--line)); }
+.mkt-root .akd-field input:focus-visible { outline:2px solid var(--focus); outline-offset:1px; border-color:var(--accent); }
+.mkt-root .akd-field input[aria-invalid="true"] { border-color:color-mix(in srgb, var(--bad) 60%, var(--line)); }
+.mkt-root .akd-error { margin:0; color:var(--bad-text, var(--bad)); font-size:12.5px; line-height:1.5; }
+
+/* ผลหลังเชื่อม: บัญชีที่ OpenAI ยืนยัน — ชื่อเด่น · สกุลเงิน/เวลาเป็นบรรทัดรอง (ตัวเลขแบบ tabular) */
+.mkt-root .akd-account { display:grid; gap:3px; padding:12px 14px; border:1px solid var(--line); border-radius:var(--r-sm); background:var(--surface-2); }
+/* status ว่างตั้งแต่เปิดกล่อง (ตัวอ่านหน้าจอประกาศตอนเติม) — ห้าม display:none (หลุดจาก a11y tree) · ให้สูง 0 ไม่มีกรอบแทน */
+.mkt-root .akd > .akd-account--empty { margin-top:0; padding:0; border:0; background:none; }
+.mkt-root .akd-account-label { display:inline-flex; align-items:center; gap:7px; color:var(--ok-text, var(--ok)); font-size:12px; font-weight:600; }
+.mkt-root .akd-account-label::before { content:""; width:7px; height:7px; border-radius:50%; background:var(--ok); }
+.mkt-root .akd-account-name { color:var(--ink); font-size:14px; font-weight:600; overflow-wrap:anywhere; }
+.mkt-root .akd-account small { color:var(--ink-soft); font-size:12px; font-variant-numeric:tabular-nums; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mkt-root .akd-field input { transition:none; }
+}
