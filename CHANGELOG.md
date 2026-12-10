@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+## [0.20.0] — 2026-12-10
+### feat
+- **ผลลัพธ์ ChatGPT Ads เลือก "Conversions" ได้** — นับ Lead + กด LINE + กดโทร รวมกันแบบคอลัมน์ Conversions ของ Ads Manager (ไม่นับ page view) · ขอ 3 เหตุการณ์ใน endpoint เดิมคำขอเดียว · เช็กกับ Ads Manager แล้ว ต.ค. 0 · พ.ย. 5 · 3–9 ธ.ค. 10 (= LINE 9 + Lead 1) · Edge Functions ที่ต้อง deploy: ads-connections · ads-sync · ads-cron (71a4188)
+
+### docs
+- คำตอบ SSB PLATFORM: ท่อ ChatGPT Ads ผ่าน ยอด 11 ต.ค.–9 ธ.ค. ตรงทุกสตางค์ · platform ไม่อ่านคอลัมน์ leads (7143dac)
+
 ## [0.19.3] — 2026-12-10
 ### fixed
 - **หน้าแคมเปญเรียกผลลัพธ์ ChatGPT Ads ว่า "แชท"** — ChatGPT Ads นับเหตุการณ์ pixel ที่ตั้งไว้ จึงใช้ชื่อเหตุการณ์ (เช่น "กด LINE" · "ต้นทุนต่อกด LINE") ทั้งในแถว · หน้ารายละเอียด · หัวคอลัมน์และยอดรวมเมื่อเลือกเฉพาะ ChatGPT Ads · มุมมองรวมหลายช่องทางคง "แชท" ตามที่อาร์ตเคาะ · ไม่รู้เหตุการณ์ = "ผลลัพธ์ pixel" (e72f55b)
