@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Bell, LayoutGrid, LogOut, Search, Settings2 } from "lucide-react";
+import { AppIdentity, APP_NAME } from "./appIdentity.jsx";
 import { NAV_SECTIONS, navByPath } from "./routes.jsx";
 import { can } from "../foundation/rbac/can.js";
 import NotificationBell from "./NotificationBell.jsx";
@@ -23,7 +24,6 @@ const thDay = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString("th-TH", {
 const pctOf = (pace) => Math.floor(pace.paceValue * 100);   // ตัดทศนิยม ไม่ปัด (กติกาตัวเลขทั้งแอป)
 const fillOf = (pace) => Math.min(1, Math.max(0, pace.paceValue * PLAN_AT));
 /* ตัวย่อบนรูปผู้ใช้: ตัดคำนำหน้า "คุณ" (เดิมได้ "คุ" ทุกคน) */
-const initialOf = (u) => (u?.name ?? "").replace(/^คุณ\s*/, "").slice(0, 2) || u?.initial;
 const typingIn = (el) => !!el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable);
 const reducedMotion = () => typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -76,7 +76,7 @@ export default function NavIsland({ user, onSignOut }) {
   const sections = NAV_SECTIONS.map((s) => ({ ...s, items: s.items.filter((n) => !n.soon && can(user, n.perm) && (!n.leadOnly || lead)) }))
     .filter((s) => s.items.length > 0);
   const soon = NAV_SECTIONS.flatMap((s) => s.items).filter((n) => n.soon);
-  const here = pathname === "/notifications" ? { label: "แจ้งเตือน", icon: Bell } : navByPath(pathname) ?? { label: "จังหวะ", icon: LayoutGrid };
+  const here = pathname === "/notifications" ? { label: "แจ้งเตือน", icon: Bell } : navByPath(pathname) ?? { label: APP_NAME, icon: LayoutGrid };
   const PageIcon = here.icon;
 
   /* ── ค้นหา: ตัวที่ไม่ตรงจางลง (ไม่หายไป ตำแหน่งไม่กระโดด) · ลูกศรเดินผ่านหน้าแล้วต่อด้วยแบรนด์ ── */
@@ -203,6 +203,8 @@ export default function NavIsland({ user, onSignOut }) {
     {shown && <>
       <div className={`isl-scrim${leaving ? "" : " is-on"}`} onClick={() => close(true)} aria-hidden="true" />
       <div ref={panelRef} id="isl-panel" className={`isl-panel${leaving ? " is-leaving" : ""}`} role="dialog" aria-modal="true" aria-label="เมนู">
+        {/* บอกว่าอยู่ระบบไหน — โลโก้ SSB + ชื่อระบบ (อาร์ต 10 ธ.ค. 69) */}
+        <AppIdentity logoHeight={16} className="isl-id isl-rise" />
         <label className="isl-search isl-rise" style={{ "--i": 0 }}>
           <Search aria-hidden="true" />
           <input ref={inputRef} type="text" value={query} placeholder="ไปหน้าไหน" autoComplete="off" spellCheck={false}
@@ -234,7 +236,7 @@ export default function NavIsland({ user, onSignOut }) {
         </div>
 
         <div className="isl-foot isl-rise" style={{ "--i": 9 }}>
-          <div className="isl-me"><span className="isl-av" aria-hidden="true">{initialOf(user)}</span><div><b>{user?.name}</b><span>{user?.roleLabel}</span></div></div>
+          {/* ชื่อผู้ใช้ + ตำแหน่งเอาออก (อาร์ต 10 ธ.ค. 69 "ลบ") — แถวล่างเหลือความสดของค่าแอด + ปุ่ม */}
           {brand.spendThrough && <p className="isl-fresh" title="ดึงข้อมูลใหม่ทุกเช้า"><i aria-hidden="true" />ค่าแอดถึง {thDay(brand.spendThrough)}</p>}
           <div className="isl-tools">
             <NotificationBell />

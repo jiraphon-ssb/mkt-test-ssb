@@ -82,6 +82,8 @@
 .isl-panel.is-pre .isl-rise { opacity: 0; transform: translateY(8px); transition: none; }
 .isl-panel.is-leaving .isl-rise { opacity: 0; transition: opacity 90ms ease; transition-delay: 0ms; }
 .isl-panel .isl-search.isl-rise { --i: 0; }
+.isl-panel .isl-id.isl-rise { --i: 0; }
+.isl-id { height: 48px; padding: 0 20px; border-bottom: 1px solid var(--isl-hair); }
 .isl-panel .isl-foot.isl-rise { transition-delay: 0ms; }
 .isl-panel.is-anim .isl-foot.isl-rise { transition-delay: 200ms; }
 .isl-panel.is-leaving .isl-foot.isl-rise { transition-delay: 0ms; }
@@ -145,11 +147,7 @@
 
 /* จอเตี้ย แผงเลื่อนได้ — แถวล่าง (ผู้ใช้ ตั้งค่า ออก) ติดก้นแผงเสมอ ไม่ต้องเลื่อนหา */
 .isl-foot { position: sticky; bottom: 0; z-index: 1; display: flex; align-items: center; gap: 12px; height: 58px; padding: 0 12px 0 20px; border-top: 1px solid var(--isl-hair); background: var(--isl-bg); }
-.isl-me { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.isl-av { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 9px; background: var(--isl-well); font-size: 12px; font-weight: 600; }
-.isl-me b { display: block; overflow: hidden; font-size: 13px; font-weight: 500; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
-.isl-me span { display: block; color: var(--isl-ink-3); font-size: 12px; line-height: 1.3; }
-.isl-fresh { display: flex; align-items: center; gap: 7px; margin: 0 0 0 8px; color: var(--isl-ink-3); font-size: 12px; white-space: nowrap; }
+.isl-fresh { display: flex; align-items: center; gap: 7px; margin: 0; color: var(--isl-ink-3); font-size: 12px; white-space: nowrap; }
 .isl-fresh i { width: 6px; height: 6px; border-radius: 50%; background: var(--color-emerald-400); }
 .isl-tools { display: flex; align-items: center; gap: 2px; margin-left: auto; }
 .isl-tools > a, .isl-tools > button { position: relative; width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 10px; background: none; color: var(--isl-ink-2); cursor: pointer; transition: background-color 110ms ease, transform 160ms var(--ease-out); }

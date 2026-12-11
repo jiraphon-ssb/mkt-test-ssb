@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useAuth } from "../foundation/auth/AuthContext.jsx";
+import { AppIdentity } from "./appIdentity.jsx";
 
 /* Sign-in screen (Supabase email + password). Shown by AppShell when there's
    no session. Test users are seeded with roles (see supabase/SETUP.md). */
@@ -23,13 +24,9 @@ export default function Login() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-zinc-950 px-4 font-sans text-zinc-100">
       <form onSubmit={submit} className="w-full max-w-sm rounded-2xl border border-zinc-800 bg-zinc-900 p-7">
-        <div className="mb-5 flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-md bg-zinc-100 text-sm font-medium text-zinc-900">S</div>
-          <div className="leading-tight">
-            <div className="text-sm font-medium">SSB GROUP Platform</div>
-            <div className="text-xs text-zinc-400">เข้าสู่ระบบ</div>
-          </div>
-        </div>
+        {/* โลโก้ SSB จริง + ชื่อระบบ (อาร์ต 10 ธ.ค. 69) — เดิมตัว S บนสี่เหลี่ยม + "SSB GROUP Platform" */}
+        <AppIdentity logoHeight={26} className="app-id--login mb-6" />
+        <h1 className="mb-4 text-sm font-medium text-zinc-300">เข้าสู่ระบบ</h1>
 
         <label className="mb-1 block text-xs text-zinc-400">อีเมล</label>
         <input

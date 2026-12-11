@@ -39,6 +39,23 @@ describe("NavIsland — ปุ่มลอย", () => {
     expect(pill().getAttribute("aria-expanded")).toBe("false");
     expect(screen.queryByRole("dialog")).toBeNull();
   });
+  /* อาร์ต 10 ธ.ค. 69: ระบบชื่อ SSB Marketing / Ads Optimize + โลโก้ SSB จริง — แผงเมนูบอกว่าอยู่ระบบไหน */
+  it("แผงเมนูมีโลโก้ SSB + ชื่อระบบ", () => {
+    show();
+    const dlg = openMenu();
+    expect(within(dlg).getByRole("img", { name: "SSB" })).toBeTruthy();
+    expect(within(dlg).getByText("SSB Marketing")).toBeTruthy();
+    expect(within(dlg).getByText("Ads Optimize")).toBeTruthy();
+  });
+  /* อาร์ต 10 ธ.ค. 69 "ลบ" — เอาชื่อผู้ใช้ + ตำแหน่ง (คุณตะ · หัวหน้าทีม) ออกจากแถวล่างของแผง · ปุ่มแจ้งเตือน/ตั้งค่า/ออก ยังอยู่ */
+  it("แถวล่างของแผงไม่มีชื่อผู้ใช้/ตำแหน่ง · ปุ่มออกจากระบบยังอยู่", () => {
+    show();
+    const dlg = openMenu();
+    expect(within(dlg).queryByText("อาร์ต")).toBeNull();
+    expect(within(dlg).queryByText("หัวหน้าทีม")).toBeNull();
+    expect(dlg.querySelector(".isl-me")).toBeNull();
+    expect(within(dlg).getByRole("button", { name: "ออกจากระบบ" })).toBeTruthy();
+  });
   it("กดปุ่ม = เปิดแผง โฟกัสช่องค้นหา · Esc ปิดและคืนโฟกัสให้ปุ่ม", () => {
     show();
     const dlg = openMenu();
@@ -129,14 +146,14 @@ describe("NavIsland — ปุ่มลอย", () => {
 });
 
 describe("NavIsland — หน้า", () => {
-  it("หมวดเรียง โฆษณา · ข้อมูลและบัญชี · เร็วๆ นี้ ไม่ใช่ลิงก์", () => {
+  it("หมวดเรียง โฆษณา · ข้อมูลและบัญชี · เร็วๆ นี้ ไม่ใช่ลิงก์ · Optimize แอด เปิดใช้แล้ว (11 ธ.ค.)", () => {
     show();
     openMenu();
     expect([...nav().querySelectorAll("h2")].map((h) => h.textContent)).toEqual(["โฆษณา", "ข้อมูลและบัญชี", "เร็วๆ นี้"]);
-    expect(within(nav()).getAllByRole("link").map((a) => a.textContent)).toEqual(["ภาพรวม", "แคมเปญ", "Creative", "สถานะ Sync", "บิลและกระทบยอด"]);
-    const soon = within(nav()).getByText("Optimize แอด").closest("li");
+    expect(within(nav()).getAllByRole("link").map((a) => a.textContent)).toEqual(["ภาพรวม", "แคมเปญ", "Creative", "Optimize แอด", "สถานะ Sync", "บิลและกระทบยอด"]);
+    expect(within(nav()).getByRole("link", { name: "Optimize แอด" }).getAttribute("href")).toBe("/mkt/optimize");
+    const soon = within(nav()).getByText("ที่มาคนเข้าเว็บ").closest("li");
     expect(soon.querySelector("a")).toBeNull();
-    expect(within(nav()).getByText("ที่มาคนเข้าเว็บ")).toBeTruthy();
   });
   it("หน้าที่อยู่ = aria-current · กดแล้วไปหน้านั้นและปิดแผง", () => {
     show("/mkt/campaigns");
@@ -255,11 +272,11 @@ describe("NavIsland — แถวล่าง", () => {
     show();
     expect(openMenu().textContent).toContain("ค่าแอดถึง 7 ธ.ค.");
   });
-  it("ผู้ใช้ · ความสดของค่าแอดเมื่อรู้ · ตั้งค่า · ออกจากระบบ", () => {
+  it("ความสดของค่าแอดเมื่อรู้ · ตั้งค่า · ออกจากระบบ (ชื่อผู้ใช้เอาออกแล้ว 10 ธ.ค. 69)", () => {
     const out = vi.fn();
     show("/mkt/ads", "team_lead", out);
     const dlg = openMenu();
-    expect(dlg.textContent).toContain("อาร์ต");
+    expect(dlg.textContent).not.toContain("อาร์ต");
     expect(dlg.textContent).not.toContain("ค่าแอดถึง");
     fireEvent.click(within(dlg).getByRole("link", { name: "ตั้งค่าโฆษณา" }));
     expect(loc.search).toContain("panel=settings");
