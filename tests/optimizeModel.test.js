@@ -180,7 +180,7 @@ describe("ปิดแม้ผลลัพธ์ยังไม่ถึง 5 (
   it("ใช้ ฿400 (≥ 3 เท่าของเฉลี่ย ~฿28) ไม่มีผลลัพธ์ = ปิด", () => {
     const d = byName(extra({ id: "120200000000000010", name: "NEW · ทดลอง · PIC", budget: 100, spend: 400, leads: 0, frequency: 1.2 }))["NEW · ทดลอง · PIC"].decision;
     expect(d).toMatchObject({ action: "pause", budgetNow: 100, budgetNext: 0, confidence: "low" });
-    expect(d.why[0]).toContain("ยังไม่มีผลลัพธ์");
+    expect(d.why[0]).toContain("ยังไม่มีแชท");
   });
   it("ใช้ ฿400 ได้ 2 ผลลัพธ์ (฿200 ต่อผลลัพธ์ ≥ 2.5 เท่า) = ปิด", () => {
     const d = byName(extra({ id: "120200000000000011", name: "NEW · ทดลอง · VDO", budget: 100, spend: 400, leads: 2, frequency: 1.2 }))["NEW · ทดลอง · VDO"].decision;

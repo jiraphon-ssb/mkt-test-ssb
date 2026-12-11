@@ -1,0 +1,66 @@
+/* แถบ tab หน้าแคมเปญ (สเปก 2026-12-11-campaign-tabs)
+   ทุกกฎขึ้นต้น .cpt — ชนะกฎรีเซ็ตปุ่มของ .mkt-root (0,1,1) เหมือน .lv */
+.cpt { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; min-width: 0; margin: 4px 0 24px; border-bottom: 1px solid var(--line); }
+.cpt ul { display: flex; margin: 0; padding: 0; list-style: none; }
+.cpt li { display: flex; }
+
+/* tab ระดับ — ตัวหนังสือ + เส้นใต้ตอนเลือก (แบบ Ads Manager) */
+.cpt .cpt-levels { flex: none; gap: 4px; }
+.cpt .cpt-tab { display: inline-flex; align-items: center; gap: 8px; margin-bottom: -1px; padding: 12px 14px 13px; border: 0; border-bottom: 2px solid transparent; background: none;
+  color: var(--ink-soft); font: 500 15px/1.2 var(--font-display); white-space: nowrap; cursor: pointer; transition: color .15s ease, border-color .15s ease; }
+.cpt .cpt-tab small { min-width: 24px; padding: 4px 6px; border-radius: 6px; background: var(--surface-2); text-align: center; color: var(--ink-faint); font: 400 var(--fs-meta)/1 var(--font-sans); font-variant-numeric: tabular-nums; }
+.cpt .cpt-tab:hover { color: var(--ink); }
+.cpt .cpt-tab[aria-current="page"] { border-bottom-color: var(--color-plan-400); color: var(--color-plan-200); }
+.cpt .cpt-tab[aria-current="page"] small { color: var(--ink-soft); }
+
+/* หน้าที่เปิดไว้ — ต่อจากเส้นแบ่ง เลื่อนข้างได้เมื่อเยอะ */
+.cpt .cpt-open { flex: 1 1 100%; gap: 6px; min-width: 0; margin-top: 8px; padding: 8px 0; overflow-x: auto; scrollbar-width: thin; border-top: 1px solid var(--hairline); }
+.cpt .cpt-open li { flex: none; align-items: center; max-width: 240px; margin-bottom: 0; border: 1px solid var(--hairline); border-radius: 8px; }
+.cpt .cpt-open li:hover { background: var(--surface); }
+.cpt .cpt-open li.is-on { border-color: var(--color-plan-400); background: var(--surface-2); }
+.cpt .cpt-page { display: inline-flex; align-items: center; gap: 8px; min-width: 0; padding: 8px 4px 9px 12px; border: 0; background: none; color: var(--ink-soft); font: 400 var(--fs-sub)/1.2 var(--font-sans); cursor: pointer; }
+.cpt .cpt-page svg { flex: none; color: var(--ink-faint); }
+.cpt li.is-on .cpt-page { color: var(--ink); }
+.cpt li.is-on .cpt-page svg { color: var(--color-plan-300); }
+.cpt .cpt-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cpt .cpt-close { display: grid; place-items: center; flex: none; width: 24px; height: 24px; margin-right: 6px; border: 0; border-radius: 6px; background: none; color: var(--ink-faint); cursor: pointer; }
+.cpt .cpt-close:hover { background: var(--surface-2); color: var(--ink); }
+.cpt .cpt-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.cpt :where(button):focus-visible { outline: 2px solid var(--color-plan-400); outline-offset: -2px; border-radius: 6px; }
+
+/* รายการรวมใต้แถบ — กรอบเดียวกับรายการแคมเปญ (.cp-workspace) สลับ tab แล้วหน้าตาไม่กระโดด */
+.lv.lv-list { padding-bottom: 32px; }
+.lv.lv-list .lv-table { padding: 16px 0 4px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.lv.lv-list .lv-table-head { flex-wrap: nowrap; margin: 0; padding: 2px 22px 18px; }
+.lv.lv-list .lv-table-head h2 { margin: 0; font: 600 16px/1.3 var(--font-display); white-space: nowrap; }
+.lv.lv-list .lv-table-head h2 small { margin-left: 8px; color: var(--ink-soft); font: 400 var(--fs-meta)/1 var(--font-sans); }
+.lv.lv-list .lv-table-tools { flex: 1 1 auto; flex-wrap: nowrap; justify-content: flex-end; min-width: 0; }
+.lv.lv-list .lv-table-tools .lv-chip { min-width: 0; max-width: 340px; }
+.lv.lv-list .lv-grid-head, .lv.lv-list .lv-grid-row { padding-left: 22px; padding-right: 22px; }
+.lv.lv-list .lv-grid-row:last-child { border-bottom: 0; }
+.lv.lv-list .lv-grid-row:hover { background: var(--surface-2); }
+.lv.lv-list .cp-empty { margin: 0 22px 18px; }
+.lv.lv-list .lv-table > .pgn { padding: 12px 22px 8px; }
+
+@media (max-width: 720px) {
+  .cpt { flex-direction: column; margin-bottom: 24px; }
+  .cpt .cpt-levels { overflow-x: auto; }
+  .cpt .cpt-tab { padding: 12px 8px; gap: 6px; font-size: 13px; }
+  .cpt .cpt-open { margin: 8px 0 0; padding: 6px 0 0; border-left: 0; border-top: 1px solid var(--hairline); }
+  .lv.lv-list .lv-table-head { flex-direction: column; align-items: stretch; gap: 12px; }
+  .lv.lv-list .lv-table-tools { flex-wrap: wrap; justify-content: flex-start; }
+  .lv.lv-list .lv-table-tools .cp-search { flex: 1 1 100%; }
+  .lv.lv-list .lv-grid-head, .lv.lv-list .lv-grid-row { padding-left: 16px; padding-right: 16px; }
+}
+
+.lv .lv-list-context { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-bottom: -24px; }
+.lv .lv-list-filters { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.lv .lv-list-back { display: inline-flex; align-items: center; gap: 8px; flex: none; min-height: 36px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink-soft); font: 500 var(--fs-sub)/1.4 var(--font-sans); cursor: pointer; }
+.lv .lv-list-back:hover { color: var(--ink); background: var(--surface-2); }
+@media (max-width: 720px) {
+  .cpt .cpt-levels { width: 100%; justify-content: space-between; }
+  .cpt .cpt-tab small { min-width: 0; padding: 3px 4px; }
+  .lv .lv-list-context { margin-bottom: -16px; }
+  .lv .lv-list-filters { width: 100%; }
+  .lv.lv-list .lv-table-head { padding-left: 16px; padding-right: 16px; }
+}

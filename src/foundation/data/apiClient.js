@@ -2485,6 +2485,17 @@ const adsData = {
       .order("fact_date").order("id").range(offset, offset + page - 1);
     return allPages(query, { page });
   },
+  /** ประวัติการตั้งค่าเฉพาะหน้าแคมเปญ รวมค่าที่เก็บมานานแต่ยังพบในรอบล่าสุด */
+  async settingSnapshots({ since, connectionIds }) {
+    if (!connectionIds.length) return [];
+    const db = requireSupabase();
+    const page = 1000;
+    const query = (offset, opts = {}) => db.from("ad_setting_snapshots")
+      .select("connection_id,level,object_id,object_name,campaign_id,ad_group_id,settings,observed_at,last_seen_at", opts)
+      .in("connection_id", connectionIds).gte("last_seen_at", `${since}T00:00:00+07:00`)
+      .order("last_seen_at").order("id").range(offset, offset + page - 1);
+    return allPages(query, { page });
+  },
   /** ประวัติงบแคมเปญ Meta (ad_campaign_budgets · ads-sync เขียน · อ่านอย่างเดียว) ตั้งแต่ since — หน้า Optimize แอด
       ads-sync เขียนแถวใหม่เฉพาะเมื่อเปลี่ยน → จำนวนแถวน้อย แต่ยังใช้ allPages กันตัดที่ 1000 */
   async campaignBudgets({ since }) {

@@ -1,0 +1,74 @@
+/* ตารางอยู่หน้าหลัก · ตัวเลขเทียบเป็นคอลัมน์เสมอ · รายละเอียดเป็นหน้าต่าง */
+.cx .cg-page-controls { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 20px; }
+.cx .cg-page-controls .cx-scope-controls { margin: 0; }
+.cx .cg-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cx .cg { min-width: 0; border-top: 1px solid var(--line); }
+.cx .cg-toolbar { display: flex; align-items: center; justify-content: space-between; padding: 18px 0 12px; gap: 12px; }
+.cx .cg-toolbar .cx-search { width: 310px; max-width: 100%; margin: 0; }
+.cx .cg-levels { display: flex; gap: 28px; border-bottom: 1px solid var(--line); }
+.cx .cg-levels > button { display: inline-flex; align-items: center; gap: 8px; padding: 12px 0; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--ink-soft); font: 500 15px/1.5 var(--font-sans); cursor: pointer; }
+.cx .cg-levels > button[aria-selected=true] { color: var(--ink); border-bottom-color: var(--ink); }
+.cx .cg-levels > button span { color: var(--ink-soft); font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.cx .cg-context { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 0 8px; }
+.cx .cg-context > div:first-child { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; color: var(--ink-soft); font-size: 12px; }
+.cx .cg-chip { display: flex; align-items: center; gap: 8px; max-width: 100%; padding: 5px 9px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); color: var(--ink); text-align: left; font: inherit; overflow-wrap: anywhere; cursor: pointer; }
+.cx .cg-chip svg { flex: none; }
+.cx .cg-hint { margin: 2px 0 14px; color: var(--ink-soft); font-size: 11px; }
+.cx .cg-scroll { position: relative; width: 100%; overflow: auto; overscroll-behavior-x: contain; border: 1px solid var(--line); border-radius: 7px; }
+.cx .cg-table { min-width: 1050px; width: 100%; font-size: 12px; }
+.cx .cg-table th, .cx .cg-table td { padding: 14px 16px; white-space: nowrap; }
+.cx .cg-table thead th { padding: 0 16px; height: 46px; background: var(--surface); color: var(--ink-soft); }
+.cx .cg-table thead button { display: inline-flex; align-items: center; justify-content: flex-end; gap: 5px; width: 100%; padding: 12px 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.cx .cg-table thead th:first-child button { justify-content: flex-start; }
+.cx .cg-table th:first-child { position: sticky; z-index: 1; left: 0; width: 300px; min-width: 260px; max-width: 300px; padding-left: 16px; text-align: left; background: var(--bg); box-shadow: 1px 0 var(--line); }
+.cx .cg-table thead th:first-child { background: var(--surface); z-index: 2; }
+.cx .cg-table tbody tr:last-child > * { border-bottom: 0; }
+.cx .cg-table tbody tr:hover > * { background: var(--surface); }
+.cx .cg-table tbody tr:focus-within > * { background: var(--surface); }
+.cx .cg-name { display: flex; align-items: flex-start; gap: 10px; }
+.cx .cg-name > svg { flex: none; margin-top: 5px; }
+.cx .cg-name > div { min-width: 0; }
+.cx .cg-name button { display: block; max-width: 260px; overflow: hidden; text-overflow: ellipsis; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; font: 500 13px/1.7 var(--font-sans); cursor: pointer; }
+.cx .cg-name button:hover { text-decoration: underline; text-underline-offset: 3px; }
+.cx .cg-name small { display: block; max-width: 250px; margin-top: 3px; overflow: hidden; text-overflow: ellipsis; color: var(--ink-soft); font: 400 11px/1.5 var(--font-sans); }
+.cx .cg-table td > small { white-space: nowrap; display: block; margin-top: 4px; color: var(--ink-soft); font-size: 10px; }
+.cx .cg-table .cg-status { text-align: left; font-size: 11px; }
+.cx .cg-mobile-status, .cx .cg-name .cg-mobile-drill { display: none; }
+.cx .cg-name .cg-incomplete { color: var(--ink); }
+.cx .cg-drill button { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; padding: 7px 0; border: 0; background: none; color: var(--ink-soft); font: inherit; cursor: pointer; }
+.cx .cg-drill button:hover { color: var(--ink); }
+.cx .cg-sr { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.cx .cg-overlay { position: fixed; z-index: 95; inset: 0; display: grid; place-items: center; padding: 24px; background: #0009; }
+.cx .cg-dialog { display: flex; flex-direction: column; width: min(1280px, 100%); height: min(900px, calc(100dvh - 48px)); min-height: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); box-shadow: 0 24px 90px #0007; }
+.cx .cg-dialog-head { display: flex; align-items: center; justify-content: space-between; flex: none; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.cx .cg-dialog-head > div { display: flex; align-items: baseline; gap: 16px; }
+.cx .cg-dialog-head h2 { margin: 0; font: 500 15px/1.5 var(--font-display); }
+.cx .cg-dialog-head span { color: var(--ink-soft); font-size: 11px; }
+.cx .cg-dialog-head > button { display: flex; align-items: center; gap: 6px; min-height: 34px; padding: 5px 9px; border: 1px solid var(--line); border-radius: 5px; background: transparent; color: var(--ink); font: inherit; cursor: pointer; }
+.cx .cg-dialog-body { flex: 1; min-height: 0; }
+.cx .cg-dialog .cx-workspace { height: 100%; min-height: 0; border: 0; border-radius: 0; }
+.cx .cg-dialog .cx-sidebar, .cx .cg-dialog .cx-inspector { overflow-y: auto; overscroll-behavior: contain; border-radius: 0; }
+.cx .cg-dialog .cx-inspector { padding-bottom: 40px; }
+@media (max-width: 1100px) {
+  .cx .cg-overlay { padding: 16px; }
+  .cx .cg-dialog { height: calc(100dvh - 32px); }
+}
+@media (max-width: 700px) {
+  .cx .cg-page-controls { align-items: flex-start; gap: 10px; }
+  .cx .cg-toolbar { padding-top: 14px; }
+  .cx .cg-toolbar .cx-search { width: 100%; }
+  .cx .cg-levels { gap: 22px; }
+  .cx .cg-levels > button { font-size: 13px; gap: 6px; }
+  .cx .cg-context { align-items: flex-start; }
+  .cx .cg-table .cg-status, .cx .cg-table .cg-drill { display: none; }
+  .cx .cg-mobile-status { display: block; margin-top: 4px; color: var(--ink-soft); font-size: 10px; }
+  .cx .cg-name .cg-mobile-drill { display: flex; align-items: center; gap: 6px; min-height: 32px; margin-top: 3px; color: var(--color-plan-300); font-size: 11px; }
+  .cx .cg-table th:first-child { width: 190px; min-width: 190px; max-width: 190px; }
+  .cx .cg-name button, .cx .cg-name small { max-width: 140px; }
+  .cx .cg-table th, .cx .cg-table td { padding-right: 12px; padding-left: 12px; }
+  .cx .cg-overlay { padding: 0; }
+  .cx .cg-dialog { height: 100dvh; width: 100%; border: 0; border-radius: 0; }
+  .cx .cg-dialog-head { padding: 10px 14px; }
+  .cx .cg-dialog-head > div > span { display: none; }
+  .cx .cg-dialog .cx-sidebar, .cx .cg-dialog .cx-inspector { height: 100%; box-sizing: border-box; }
+}

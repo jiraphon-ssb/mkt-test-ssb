@@ -1,70 +1,175 @@
-/* CampaignsView — หน้าตัดสินใจระดับแคมเปญ · ตัวเลขทั้งหมดมาจาก adsCampaigns.js */
-import { useMemo } from "react";
-import { Search } from "lucide-react";
-import { Dropdown } from "../ui/Dropdown.jsx";
+/* ตารางสามระดับ + ป๊อปอัปการตั้งค่าตาม mockup · ตารางคงอยู่ขณะดูรายละเอียด */
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { exampleSettings } from "./campaignExamples.js";
+import { useCampaignSnapshots } from "./useCampaignSnapshots.js";
+import { CampaignDesk } from "./CampaignDesk.jsx";
 import { CompareControl } from "../ui/CompareControl.jsx";
 import { useApp } from "../useMkt.jsx";
-import { factsNeedFrom, isoDay, rangeLabel } from "../adsScope.js";
+import { factsNeedFrom, isoDay, periodRange, rangeLabel, shiftDay } from "../adsScope.js";
 import { DataPending, isDataPending } from "../ads/DataPending.jsx";
 import { buildCampaignsModel } from "./campaignsModel.js";
 import { useReportFilters } from "../ui/useReportFilters.js";
 import { DateRangePicker } from "../ui/DateRangePicker.jsx";
-import { CampaignsTable } from "./CampaignsTable.jsx";
-import { CampaignDetail } from "./CampaignDetail.jsx";
 import { useAdsData } from "../ads/useAdsData.js";
-import { AdsSourceNotice } from "../ads/AdsSourceControl.jsx";
-import { adsErrorText } from "../ads/adsSyncMessages.js";
-import { StatusSnapshotNote } from "../creatives/StatusSnapshotNote.jsx";
+import { latestBudgets } from "../optimize/optimizeModel.js";
+import { demoMetaBudgets } from "../optimize/demoBudgets.js";
+
+import { buildCampaignInventory, findInventoryNode } from "./campaignExplorer.js";
 import "../ads/adsWorkspace.css";
-import "./campaigns.css";
+import "./campaignExplorer.css";
+import "./campaignLedger.css";
+import "./campaignDesk.css";
 
-
-/* ตัวกรองเฉพาะหน้าแคมเปญ (อยู่ในลิงก์ ไม่ข้ามหน้า) */
 const CAMPAIGN_FILTERS = {
-  open: { default: "" },   /* ลิงก์จากหน้าต่างครีเอทีฟ: เปิดแผงของแคมเปญชื่อนี้ (สเปก 2026-09-25) */
-  status: { default: "all" }, q: { default: "" } };   /* เป้าหมาย/งบแคมเปญถอด — ไม่มีข้อมูลจริง (สเปก 2026-09-26) */
+  c: { default: "" },
+  s: { default: "" },
+  a: { default: "" },
+  view: { default: "settings", allowed: ["settings", "results"] },
+  q: { default: "" },
+  status: { default: "all", allowed: ["all", "active", "paused"] },
+  // รับลิงก์จากหน้าครีเอทีฟ/แท็บรุ่นก่อน แล้วแปลงมาเป็นรายการที่เลือก
+  open: { default: "" },
+  columns: { default: "results", allowed: ["results", "delivery"] },
+  tab: { default: "", allowed: ["", "adset", "ad"] },
+  fc: { default: "" },
+  fs: { default: "" },
+};
+const closedDetail = { c: "", s: "", a: "", open: "", view: "settings" };
 
 export function CampaignsView() {
-  const { data, inBrandScope, brandFilter } = useApp();
+  const { data, inBrandScope, brandFilter, brandIds, currentUser } = useApp();
   const todayLocal = isoDay(new Date());
   const [filters, setFilters] = useReportFilters(CAMPAIGN_FILTERS);
-  const ads = useAdsData({ needFrom: factsNeedFrom(filters, todayLocal), media: true });   // โหลดเท่าช่วงที่เลือก + ช่วงเทียบ · ภาพใช้ในรายละเอียดแคมเปญ
-  const { period, compare, channel, status, q: query } = filters;
-  const setCompare = (next) => setFilters({ compare: next });
-  const setChannel = (next) => setFilters({ channel: next });
-  const setStatus = (next) => setFilters({ status: next });
-  const setQuery = (next) => setFilters({ q: next });
-
-  const v = useMemo(() => buildCampaignsModel({ data, ads, inBrandScope, brandFilter, filters, todayLocal }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data, ads.cards, ads.mockFallback, ads.source, ads.pilot?.summary?.lastSuccessAt, ads.sales, ads.salesGoals, inBrandScope, brandFilter, filters, todayLocal]);
-
+  const [includeHistory, setIncludeHistory] = useState(false);
+  const ads = useAdsData({
+    needFrom: [factsNeedFrom(filters, todayLocal), shiftDay(todayLocal, includeHistory ? -75 : -31)].sort()[0],
+    media: true,
+  });
+  const reportFilters = useMemo(
+    () => ({
+      period: filters.period,
+      from: filters.from,
+      to: filters.to,
+      compare: filters.compare,
+      channel: filters.channel,
+      brand: filters.brand,
+      basis: filters.basis,
+    }),
+    [filters.period, filters.from, filters.to, filters.compare, filters.channel, filters.brand, filters.basis],
+  );
+  // เปิดป๊อปอัปไม่คำนวณตารางใหม่ จึงรักษาการแบ่งหน้าและการเรียงไว้
+  const v = useMemo(
+    () => buildCampaignsModel({ data, ads, inBrandScope, brandFilter, filters: reportFilters, todayLocal }), // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      data,
+      ads.cards,
+      ads.metaBudgets,
+      ads.mockFallback,
+      ads.source,
+      ads.pilot?.summary?.lastSuccessAt,
+      ads.pilot?.status,
+      ads.sales,
+      ads.salesGoals,
+      inBrandScope,
+      brandFilter,
+      reportFilters,
+      todayLocal,
+    ],
+  );
+  // ข้อมูลงบล่าสุดไม่เปลี่ยนตามวันที่ดูผลงาน · โหมดตัวอย่างใช้เดือนปัจจุบันคงที่
+  const budgets = useMemo(
+    () =>
+      latestBudgets(
+        ads.source === "meta_pilot" ? ads.metaBudgets ?? [] : demoMetaBudgets(v.cards, periodRange("mtd", null, null), todayLocal),
+      ),
+    [ads.source, ads.metaBudgets, v.cards, todayLocal],
+  );
+  const snapshot = useCampaignSnapshots(ads, todayLocal, v.brands);
+  const examples = useMemo(() => ads.source === "mock" ? exampleSettings(todayLocal) : null, [ads.source, todayLocal]);
+  const inventory = useMemo(
+    () =>
+      buildCampaignInventory(v.cards, {
+        brands: v.brands,
+        selectedBrand: v.selectedBrand,
+        campaignBudgets: budgets,
+        snapshots: examples?.rows ?? snapshot.rows,
+        connections: examples?.connections ?? ads.connections,
+        channel: filters.channel,
+        demoDay: ads.source === "mock" ? todayLocal : null,
+      }),
+    [v.cards, v.brands, v.selectedBrand, budgets, examples, snapshot.rows, ads.connections, filters.channel, ads.source, todayLocal],
+  );
+  const budgetFor = useCallback((node) => {
+    const value = budgets.get(node.externalId) ?? budgets.get(node.c);
+    return value && (!node.connectionId || value.connection_id === node.connectionId) ? value : null;
+  }, [budgets]);
+  const campaignMetaFor = useCallback(
+    (node) =>
+      ads.source === "meta_pilot"
+        ? null
+        : (data.campaign_budgets ?? []).find((r) =>
+          r.brand_id === node.brandId && r.channel === node.platform && r.campaign === node.name && r.month === todayLocal.slice(0, 7)
+        ),
+    [ads.source, data.campaign_budgets, todayLocal],
+  );
+  const matches = filters.open ? inventory.roots.filter((n) => n.name === filters.open) : [];
+  const openKey = inventory.aliases.get(filters.open) || (matches.length === 1 ? matches[0].c : null);
+  useEffect(() => {
+    if (openKey) setFilters({ c: openKey, s: "", a: "", view: "settings", open: "" });
+  }, [openKey, setFilters]);
+  const effectiveFilters = inventory.aliases.get(filters.fc) ? { ...filters, fc: inventory.aliases.get(filters.fc) } : filters;
+  const selected = filters.open && !openKey ? null : findInventoryNode(inventory, filters);
+  const onSelect = (node) => setFilters({ c: node.c, s: node.s, a: node.a, view: "settings", open: "" }, { push: true });
+  const onClose = () => setFilters(closedDetail);
+  const detailOpen = Boolean(filters.c || filters.open) && !v.loading && !v.loadError;
   const shownFrom = isoDay(new Date(v.range.start));
-  const shownTo = v.range.end > v.range.start ? isoDay(new Date(new Date(v.range.end).getTime() - 1)) : shownFrom;   // ช่วงว่าง = วันเริ่ม
-  const changeRange = ({ period: nextPeriod, from, to }) => setFilters({ period: nextPeriod, from, to });
-
-  return <main className="aw cp">
-    {/* หัวแบบเดียวกับหน้าค่าแอด (อาร์ต 9 ธ.ค. 69 "ไปทำหน้าแคมเปญต่อ"): ชื่อซ้าย ตัวกรองขวา วันที่ท้ายสุด
-        ช่วงไม่พูดซ้ำใต้ชื่อ (อยู่บนตัวเลือกวันแล้ว) · จำนวนอยู่ที่หัวรายการ · ค้นหาย้ายไปหัวรายการ เพราะกรองรายการนั้น
-        สถานะเป็นตัวเลือกในแถว — เดิมซ่อนอยู่ในเมนู "ตัวกรอง" ที่มีตัวเลือกเดียว */}
-    <section className="aw-toolbar aw-toolbar--bare" aria-label="ตัวกรองแคมเปญ">
-      <header className="aw-header"><div className="aw-title"><h1>แคมเปญ</h1></div>
-        <div className="aw-controls">
-          {/* แบรนด์เลือกจากเมนูปุ่มลอยตัวเดียว (useBrandChoice เขียน ?brand= ให้หน้ารายงาน) */}
-          <Dropdown label="ช่องทาง" options={[["all", "ทุกช่องทาง"], ...v.channelList.map((c) => [c, c])]} value={channel} onChange={setChannel} />
-          <Dropdown label="สถานะ" options={[["all", "ทั้งหมด"], ...v.statuses.map((x) => [x, x === "active" ? "เปิดอยู่" : "ปิดอยู่"])]} value={status} onChange={setStatus} />
-          <CompareControl period={period} value={compare} onChange={setCompare} />
-          <DateRangePicker period={period} from={shownFrom} to={shownTo} max={todayLocal} through={v.cutoff} onChange={changeRange} />
-        </div></header>
-      <AdsSourceNotice ads={ads} todayOnly={period === "today"} />
-      <StatusSnapshotNote note={v.statusNote} />
-    </section>
-
-    {/* โหมด Meta Pilot: สถานะข้อมูลอยู่ในแถบแหล่งข้อมูลแล้ว · กล่องนี้อ่านจาก settings (ข้อมูลจำลอง) จะขัดกัน — สุขภาพจากฐานจริงทำในรอบถัดไป */}
-    {/* แถบ "สุขภาพข้อมูล" ตอนเป็นข้อมูลจำลองถูกถอด (รีวิว UX 25 ก.ย.) — ซ้ำกับป้าย "ข้อมูลตัวอย่าง" บนหัวหน้า และหน้าอื่นไม่มี */}
-
-    {/* ช่วงที่ข้อมูลยังไม่เข้า (เช่น "วันนี้") = บอกว่ามีถึงวันไหน แทน "ไม่มีข้อมูล ลองเปลี่ยนช่วง" (ตรวจรอบ 28 ก.ย.) */}
-    {isDataPending({ real: ads.source === "meta_pilot", range: v.range, dataThrough: v.dataThrough, hasData: !v.scopeEmpty }) ? <DataPending label={rangeLabel(shownFrom, shownTo)} through={v.dataThrough} /> :
-    <CampaignsTable search={<label className="cp-search ads-search"><Search size={14} aria-hidden="true" /><input aria-label="ค้นหาแคมเปญ" type="search" placeholder="ค้นหาชื่อแคมเปญ" value={query} onChange={(e) => setQuery(e.target.value)} /></label>} rows={v.rows} audiences={v.audiences} loading={v.loading} loadError={v.loadError} onRetry={ads.reload} loadErrorText={adsErrorText(ads.pilot?.error, null)} compareLabel={v.compareLabel} scopeEmpty={v.scopeEmpty} initialOpenName={filters.open} onOpenHandled={() => setFilters({ open: "" })} renderDetail={(row) => <CampaignDetail row={row} compareLabel={v.compareLabel} canPreview={ads.canPreview} />} />}
-  </main>;
+  const shownTo = v.range.end > v.range.start ? isoDay(new Date(new Date(v.range.end).getTime() - 1)) : shownFrom;
+  const pendingReport =
+    isDataPending({ real: ads.source === "meta_pilot", range: v.range, dataThrough: v.dataThrough, hasData: !v.scopeEmpty })
+      ? <DataPending label={rangeLabel(shownFrom, shownTo)} through={v.dataThrough} />
+      : null;
+  const reportControls = (
+    <>
+      <CompareControl period={filters.period} value={filters.compare} onChange={(compare) => setFilters({ compare })} />
+      <DateRangePicker
+        period={filters.period}
+        from={shownFrom}
+        to={shownTo}
+        max={todayLocal}
+        through={v.cutoff}
+        onChange={({ period, from, to }) => setFilters({ period, from, to })}
+      />
+    </>
+  );
+  const storeKey = JSON.stringify([
+    "ssb.campaigns.workspace.v1",
+    currentUser?.id,
+    ads.source,
+    brandIds?.length ? [...brandIds].sort() : brandFilter,
+  ]);
+  return (
+    <CampaignDesk
+      key={storeKey}
+      {...{
+        storeKey,
+        snapshot,
+        inventory,
+        setIncludeHistory,
+        v,
+        filters: effectiveFilters,
+        setFilters,
+        ads,
+        budgetFor,
+        campaignMetaFor,
+        reportControls,
+        pendingReport,
+        todayLocal,
+        selected,
+        detailOpen,
+        onSelect,
+        onClose,
+        closedDetail,
+      }}
+    />
+  );
 }

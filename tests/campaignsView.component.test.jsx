@@ -18,24 +18,21 @@ const { CampaignsView } = await import("../src/modules/marketing/campaigns/Campa
 afterEach(() => { cleanup(); sessionStorage.clear(); });
 const view = () => render(<MemoryRouter initialEntries={["/mkt/campaigns?period=7d"]}><CampaignsView /></MemoryRouter>);
 
-describe("หัวหน้าแคมเปญ", () => {
-  it("หัวแบบหน้าค่าแอด: ชื่อซ้าย ตัวกรองขวา · ไม่มีบรรทัดช่วงใต้ชื่อ", () => {
+describe("หน้าตารางแคมเปญและทางเข้าป๊อปอัป", () => {
+  it("ชื่อหน้าและป้ายอ่านอย่างเดียว · ค้นหาอยู่ฝั่งรายการ", () => {
     const { container } = view();
-    const head = container.querySelector(".aw-toolbar.aw-toolbar--bare .aw-header");
-    expect(head.querySelector(".aw-title h1").textContent).toBe("แคมเปญ");
-    expect(head.querySelector("p")).toBeNull();
-    expect(container.querySelector(".cp-command, .cp-page-head")).toBeNull();
+    expect(container.querySelector(".cx-topbar h1").textContent).toBe("แคมเปญ");
+    expect(container.querySelector(".cx-topbar").textContent).toContain("อ่านอย่างเดียว");
+    expect(container.querySelector(".cg-toolbar input[type=search]")).toBeTruthy();
+    expect(container.querySelector(".cx-topbar input")).toBeNull();
   });
-  it("วันที่อยู่ท้ายสุดของแถวตัวกรอง · สถานะเป็นตัวเลือกในแถว ไม่ซ่อนในเมนูตัวกรอง", () => {
+  it("เปิดหน้าด้วยตารางสามระดับและตัวเลือกช่วงวัน", () => {
     const { container } = view();
-    const controls = container.querySelector(".aw-header .aw-controls");
-    expect(controls.lastElementChild.classList.contains("drp")).toBe(true);
-    expect(container.querySelector(".cp-more-filters")).toBeNull();
-    expect(controls.textContent).toContain("สถานะ");
-  });
-  it("ช่องค้นหาอยู่ที่หัวรายการ ไม่อยู่บนหัวหน้า", () => {
-    const { container } = view();
-    expect(container.querySelector(".aw-header input[type=search]")).toBeNull();
-    expect(container.querySelector(".cp-list-head input[type=search]")).toBeTruthy();
+    expect(container.querySelector('[role="tab"][aria-selected="true"]').textContent).toContain("แคมเปญ");
+    expect(container.querySelector(".drp")).toBeTruthy();
+    expect(container.querySelectorAll(".cg-levels [role=tab]")).toHaveLength(3);
+    expect(container.querySelector("[role=dialog]")).toBeNull();
+    expect(container.querySelector(".cg-table")).toBeTruthy();
+    expect(container.querySelector(".cpt")).toBeNull();
   });
 });

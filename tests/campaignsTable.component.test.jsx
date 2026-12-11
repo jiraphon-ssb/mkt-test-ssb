@@ -46,7 +46,7 @@ const buildRows = () => withSpendShare(campaignRows(cards, RANGE, {
 const show = (props = {}) => render(
   <CampaignsTable
     rows={buildRows()} compareLabel="ช่วงก่อนหน้า" revenueLabel="ยอดรวม"
-    renderDetail={(row) => <p>รายละเอียดของ {row.name}</p>} {...props}
+    {...props}
   />,
 );
 
@@ -55,17 +55,17 @@ const show = (props = {}) => render(
 describe("CampaignsTable — ป้ายผลลัพธ์ตามช่องทาง", () => {
   const chatgpt = (id, label = "กด LINE") => card(id, 4, { campaign: "TD | Clicks", ad_platform: "ChatGPT Ads", brief: { channels: ["ChatGPT Ads"], publish_at: null }, result_label: label });
   const rowsOf = (list) => withSpendShare(campaignRows(list, RANGE, { brands: BRANDS, today: "2026-07-15" })).map((row) => ({ ...row, decision: campaignDecision(row, null) }));
-  it("เฉพาะ ChatGPT Ads: หัวคอลัมน์ ยอดรวม และตัวเลือกเรียง ใช้ กด LINE", () => {
+  it("เฉพาะ ChatGPT Ads: หัวคอลัมน์ใช้ กด LINE", () => {
     const { container } = render(<CampaignsTable rows={rowsOf([chatgpt("g1")])} compareLabel="ช่วงก่อนหน้า" revenueLabel="ยอดรวม" renderDetail={() => null} />);
-    const totals = container.querySelector(".cp-totals").textContent;
-    expect(totals).toContain("กด LINE");
-    expect(totals).toContain("ต้นทุนต่อกด LINE");
-    expect(totals).not.toContain("แชท");
+    const labels = container.querySelector(".cp-list-labels").textContent;
+    expect(labels).toContain("กด LINE");
+    expect(labels).toContain("ต้นทุนต่อกด LINE");
+    expect(labels).not.toContain("แชท");
     expect(container.textContent).not.toContain("ต้นทุนต่อแชท");
   });
-  it("มุมมองรวม Meta + ChatGPT: หัวคอลัมน์และยอดรวมคง แชท", () => {
+  it("มุมมองรวม Meta + ChatGPT: หัวคอลัมน์คง แชท", () => {
     const { container } = render(<CampaignsTable rows={rowsOf([...cards, chatgpt("g1")])} compareLabel="ช่วงก่อนหน้า" revenueLabel="ยอดรวม" renderDetail={() => null} />);
-    expect(container.querySelector(".cp-totals").textContent).toContain("ต้นทุนต่อแชท");
+    expect(container.querySelector(".cp-list-labels").textContent).toContain("ต้นทุนต่อแชท");
   });
 });
 
@@ -91,79 +91,33 @@ describe("CampaignsTable — สิ่งที่เห็นบนหน้า
     expect(prospecting.querySelector('[data-label="ต้นทุนต่อแชท"] b').textContent).toBe("—");
   });
 
-  /* รื้อ UI 9 ธ.ค. 69: แท็บกลุ่ม 8 อัน → แถบ "ค่าแอดไปอยู่ไหน" (ชุดกลุ่มเดียวกับหัวกลุ่มในตาราง) */
-  const keys = (container) => [...container.querySelectorAll(".cp-money .cp-key")];
-  it("แถบค่าแอด: เลขบนปุ่มกลุ่มตรงกับจำนวนแถวที่กดแล้วได้จริง ทุกกลุ่ม", () => {
+  /* 11 ธ.ค. (อาร์ต "หน้าแคมเปญเอาสิ่งที่ต้องลงมือทำออก เพราะมีในหน้าที่เราพึ่งทำไปแล้ว"):
+     หน้าแคมเปญ = สมุดผลงาน — ไม่มีกลุ่มสิ่งที่ต้องทำ · หัวรายการ = ยอดรวม + ค่าแอดแบ่งตามช่องทาง/แบรนด์ */
+  it("ไม่มีกลุ่มสิ่งที่ต้องทำ: ไม่มีหัวกลุ่ม ป้ายคำตัดสิน หรือแถบแบ่งตามคำตัดสิน", () => {
     const { container } = show();
-    expect(keys(container).length).toBeGreaterThan(0);
-    for (const key of keys(container)) {
-      const count = Number(key.querySelector("em").textContent);
-      fireEvent.click(key);
-      expect(key.getAttribute("aria-pressed")).toBe("true");
-      expect(container.querySelectorAll(".cp-campaign").length).toBe(count);
-    }
+    expect(container.querySelector(".cp-group-head, .cp-tag, .cp-money")).toBeNull();
+    expect(container.textContent).not.toMatch(/ควรหยุด|สเกลได้|งบติดขัด|ตามสิ่งที่ต้องทำ|ค่าแอดไปอยู่ไหน/);
   });
-
-  it("กดกลุ่มเดิมซ้ำ = กลับมาทั้งหมด · กดแท่งในแถบก็กรองได้เหมือนกัน", () => {
+  /* อาร์ต 11 ธ.ค. "อันนี้ไม่เอา" — กล่องยอดรวม + แถบค่าแอดแบ่งช่องทางถอด หน้าเริ่มที่รายการเลย */
+  it("ไม่มีกล่องยอดรวม / แถบแบ่งช่องทางเหนือรายการ", () => {
     const { container } = show();
-    const [key] = keys(container);
-    fireEvent.click(key);
-    fireEvent.click(key);
-    expect(key.getAttribute("aria-pressed")).toBe("false");
-    expect(container.querySelectorAll(".cp-campaign").length).toBe(2);
-    const [bar] = container.querySelectorAll(".cp-split button");
-    fireEvent.click(bar);
-    expect(bar.getAttribute("aria-pressed")).toBe("true");
-    expect(container.querySelectorAll(".cp-campaign").length).toBe(Number(key.querySelector("em").textContent));
+    expect(container.querySelector(".cp-sum, .cp-split, .cp-totals")).toBeNull();
   });
-
-  it("แถบค่าแอดรวมค่าแอดทุกแถว · แชท · ต้นทุนต่อแชทเฉลี่ย", () => {
+  it("กดหัวคอลัมน์ = เรียงตามคอลัมน์นั้น (มากก่อน) · กดซ้ำ = กลับทิศ", () => {
     const { container } = show();
-    const totals = container.querySelector(".cp-totals").textContent;
-    expect(totals).toContain("฿4,000.00");   // 1,000 + 1,000 + 2,000
-    expect(totals).toContain("8");
-    expect(totals).toContain("฿500.00");
+    const names = () => [...container.querySelectorAll(".cp-campaign h3")].map((h) => h.textContent);
+    const chats = () => screen.getByRole("button", { name: "แชท" });
+    fireEvent.click(chats());
+    expect(chats().getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "ค่าแอด" }).getAttribute("aria-pressed")).toBe("false");
+    expect(names()[0]).toBe("Always-on — คนเคยทัก");
+    fireEvent.click(chats());
+    expect(names()[0]).toBe("Prospecting — กลุ่มใหม่");
+    expect(screen.queryByRole("button", { name: /^เรียง/ })).toBeNull();   // ไม่มีเมนูเรียงแยกแล้ว
   });
 
-  it("เรียงตามสิ่งที่ต้องทำ (ค่าเริ่ม) = มีหัวกลุ่ม บอกจำนวนและค่าแอดของกลุ่ม", () => {
-    const { container } = show();
-    const heads = [...container.querySelectorAll(".cp-group-head")];
-    expect(heads.length).toBeGreaterThan(0);
-    for (const h of heads) expect(h.textContent).toMatch(/\d+ · ฿[\d,]+\.\d{2}/);
-  });
 
-  it("กดปุ่มขยายแล้วเปิดลิ้นชักรายละเอียด และปิดได้", () => {
-    show();
-    const expand = screen.getByRole("button", { name: /ดูรายละเอียด Always-on/ });
-    expect(expand.getAttribute("aria-haspopup")).toBe("dialog");   // แผงเป็น dialog (ชุด B) ไม่ใช่กางในแถว
-    fireEvent.click(expand);
-    expect(screen.getByText("รายละเอียดของ Always-on — คนเคยทัก")).toBeTruthy();
-    expect(screen.getByRole("dialog", { name: /รายละเอียด Always-on/ })).toBeTruthy();
-    // ชื่อ "ปิดรายละเอียด" ต้องมีปุ่มเดียว — พื้นหลังเป็นแค่พื้นที่กดของเมาส์ ไม่ควรถูกอ่านซ้ำ
-    expect(screen.getAllByRole("button", { name: "ปิดรายละเอียด" })).toHaveLength(1);
-    fireEvent.click(screen.getByRole("button", { name: "ปิดรายละเอียด" }));
-    expect(screen.queryByText("รายละเอียดของ Always-on — คนเคยทัก")).toBeNull();
-  });
 
-  /* รื้อ 26 ก.ย.: หัวแผงมีสถานะแคมเปญ + ‹ n/N › ไปแคมเปญถัดไปได้ไม่ต้องปิด (ภาษาเดียวกับหน้าต่างครีเอทีฟ) */
-  it("หัวแผง: สถานะแคมเปญ · ‹ › ไปแคมเปญถัดไปโดยไม่ต้องปิด", () => {
-    show();
-    fireEvent.click(screen.getByRole("button", { name: /ดูรายละเอียด Always-on/ }));
-    const drawer = screen.getByRole("dialog", { name: /รายละเอียด Always-on/ });
-    expect(within(drawer).getByText("1 / 2")).toBeTruthy();
-    expect(drawer.querySelector(".cv-pill")).toBeTruthy();                       // fixture มี status active จากงบแคมเปญ = รู้สถานะ
-    fireEvent.click(within(drawer).getByRole("button", { name: "แคมเปญถัดไป" }));
-    expect(screen.getByRole("dialog", { name: /รายละเอียด Prospecting/ })).toBeTruthy();
-  });
-
-  it("กดพื้นหลังก็ปิดลิ้นชักได้ (คนใช้เมาส์คาดหวังแบบนี้)", () => {
-    const { container } = show();
-    fireEvent.click(screen.getByRole("button", { name: /ดูรายละเอียด Always-on/ }));
-    const backdrop = container.querySelector(".cp-drawer-backdrop");
-    expect(backdrop).toBeTruthy();
-    fireEvent.click(backdrop);
-    expect(container.querySelector(".cp-drawer")).toBeNull();
-  });
 
   it("ไม่มีแคมเปญ: บอกสาเหตุต่างกันระหว่างกรองไม่เจอ กับไม่มีข้อมูลในช่วงนั้นเลย", () => {
     const filtered = show({ rows: [] });
@@ -220,25 +174,19 @@ describe("CampaignsTable — ตารางตามข้อมูลที่
     const { container } = show({ rows });
     expect(rowOf(container, "JD1 | RE").textContent).toContain("ปิดอยู่ (ตามชื่อ)");
   });
-  /* ทดสอบแบบใช้งานจริง 27 ก.ย.: ช่องว่างอ่านเหมือนข้อมูลหาย → เขียน "ปกติ" สีจาง (เหตุผลอยู่ใน title) */
-  /* รื้อ UI 9 ธ.ค. 69: คอลัมน์ "ควรทำต่อ" ถอด — หัวกลุ่มบอกแล้ว เหตุผลอยู่ในแผง · ป้ายที่รวมใน "ปกติ" ยังขึ้นเป็นป้ายเล็กในแถว */
-  it("ต้นทุนดี/ติดตาม อยู่กลุ่มปกติ · ต้นทุนดีมีป้ายเล็กในแถว ติดตามไม่มี", () => {
-    const rows = bare().map((r, i) => (i === 0
-      ? { ...r, decision: { tag: "good", label: "ต้นทุนดี", tone: "emerald", why: "CPL ถูกกว่าเฉลี่ย", next: "ดูยอดขาย", basis: "average" } }
-      : { ...r, decision: { tag: "watch", label: "ติดตาม", tone: "zinc", why: "x", next: "y" } }));
+  /* 11 ธ.ค. (อาร์ต): ป้ายคำตัดสินในแถวถอด — คำตัดสินอยู่หน้า Optimize · ส่วนต่างเทียบช่วงก่อนใต้ แชท / ต้นทุนต่อแชท ด้วย */
+  it("แถวไม่มีป้ายคำตัดสิน (ต้นทุนดี ฯลฯ)", () => {
+    const rows = bare().map((r) => ({ ...r, decision: { tag: "good", label: "ต้นทุนดี", tone: "emerald", why: "x", next: "y" } }));
     const { container } = show({ rows });
-    const heads = [...container.querySelectorAll(".cp-group-head")];
-    expect(heads).toHaveLength(1);
-    expect(heads[0].textContent).toContain("ปกติ");
-    expect(container.querySelector(".cp-decision")).toBeNull();
-    expect(rowOf(container, "Always-on").querySelector(".cp-tag").textContent).toBe("ต้นทุนดี");
-    expect(rowOf(container, "Prospecting").querySelector(".cp-tag")).toBeNull();
+    expect(container.querySelector(".cp-tag")).toBeNull();
+    expect(container.querySelector(".cp-list").textContent).not.toContain("ต้นทุนดี");
   });
-  it("กลุ่มที่เป็น 0 ไม่ขึ้นในแถบค่าแอด และไม่มีการ์ด 'วันนี้ต้องดู' ซ้ำด้านบน", () => {
-    const { container } = show({ rows: bare() });
-    const keys = [...container.querySelectorAll(".cp-money .cp-key")];
-    for (const key of keys) expect(Number(key.querySelector("em").textContent)).toBeGreaterThan(0);
-    expect(container.querySelector(".cp-focus")).toBeNull();
+  it("แชทและต้นทุนต่อแชทมีเทียบช่วงก่อนใต้ตัวเลข เหมือนค่าแอด", () => {
+    const rows = bare().map((r) => ({ ...r, delta: { ...r.delta, leads: 25, cpl: -10 } }));
+    const { container } = show({ rows });
+    const row = rowOf(container, "Always-on");
+    expect(row.querySelector('[data-label="แชท"] .cp-delta').textContent).toBe("▲ 25.00%");
+    expect(row.querySelector('[data-label="ต้นทุนต่อแชท"] .cp-delta').textContent).toBe("▼ 10.00%");
   });
 });
 
@@ -254,17 +202,10 @@ describe("CampaignsTable — มุมเดียว (แคมเปญ)", () 
     expect(labels(container)).toContain("CTR ลิงก์");
     expect(labels(container)).toContain("ความถี่");
   });
-  /* ตรวจการโหลด 10 ธ.ค. 69: แถบค่าแอดโผล่ทีหลังแล้วดันตารางลง ~300px (CLS 0.26) → ระหว่างโหลดจองที่ด้วยโครงเดียวกัน
-     โครงต้องไม่มีตัวเลข/ปุ่ม (ไม่ให้เข้าใจว่าเป็นค่าจริง) และซ่อนจาก screen reader (สถานะ "กำลังโหลดแคมเปญ" บอกแล้ว) */
-  it("กำลังโหลด = บอกว่ากำลังโหลด ไม่ขึ้นข้อความไม่มีข้อมูล · แถบค่าแอดเป็นโครงจองที่ ไม่มีตัวเลข", () => {
+  it("กำลังโหลด = บอกว่ากำลังโหลด ไม่ขึ้นข้อความไม่มีข้อมูล", () => {
     const { container } = show({ rows: [], loading: true, scopeEmpty: true });
-    expect(screen.getByRole("status").textContent).toContain("กำลังโหลดแคมเปญ");
+    expect(screen.getByRole("status").textContent).toBe("กำลังโหลดแคมเปญ…");
     expect(container.textContent).not.toContain("ไม่มีข้อมูลแคมเปญ");
-    const box = container.querySelector(".cp-money");
-    expect(box).toBeTruthy();
-    expect(box.getAttribute("aria-hidden")).toBe("true");
-    expect(box.textContent).not.toMatch(/\d|฿/);
-    expect(box.querySelector("button")).toBeNull();
   });
 });
 
@@ -280,42 +221,6 @@ describe("CampaignsTable — โหลดไม่สำเร็จ", () => {
   });
 });
 
-/* ชุด B ข้อ 16–17 (ตรวจรอบละเอียด 26 ก.ย.): แผงแคมเปญเป็น dialog จริง · กดแถวเปิดได้ · ลิงก์ ?open= ใช้ได้ทุกครั้ง */
-describe("แผงแคมเปญ — คีย์บอร์ดและลิงก์", () => {
-  const open = () => { const btn = screen.getByRole("button", { name: /ดูรายละเอียด Always-on/ }); btn.focus(); fireEvent.click(btn); return btn; };
-  it("เป็น dialog · focus เข้าแผง · Esc ปิด · ปิดแล้ว focus กลับปุ่มเดิม", () => {
-    show();
-    const trigger = open();
-    const dialog = screen.getByRole("dialog", { name: /Always-on/ });
-    expect(dialog.getAttribute("aria-modal")).toBe("true");
-    expect(dialog.contains(document.activeElement)).toBe(true);
-    fireEvent.keyDown(document, { key: "Escape" });
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(document.activeElement).toBe(trigger);
-  });
-  it("Tab วนอยู่ในแผง (ตัวสุดท้าย → ตัวแรก · Shift+Tab ตัวแรก → ตัวสุดท้าย)", () => {
-    show();
-    open();
-    const dialog = screen.getByRole("dialog");
-    const items = [...dialog.querySelectorAll("button:not([disabled]), a[href], input, [tabindex]:not([tabindex='-1'])")];
-    items.at(-1).focus();
-    fireEvent.keyDown(dialog, { key: "Tab" });
-    expect(document.activeElement).toBe(items[0]);
-    fireEvent.keyDown(dialog, { key: "Tab", shiftKey: true });
-    expect(document.activeElement).toBe(items.at(-1));
-  });
-  it("กดที่ไหนในแถวก็เปิดแผงได้ (ไม่ต้องเล็งปุ่มลูกศรเล็กๆ ท้ายแถว)", () => {
-    const { container } = show();
-    fireEvent.click([...container.querySelectorAll(".cp-campaign-row")].find((r) => r.textContent.includes("Always-on")));
-    expect(screen.getByRole("dialog", { name: /Always-on/ })).toBeTruthy();
-  });
-  it("ลิงก์ ?open= ที่เปลี่ยนภายหลัง (จากหน้าต่างครีเอทีฟ) เปิดแคมเปญใหม่ได้ทุกครั้ง", () => {
-    const view = show({ initialOpenName: "Always-on — คนเคยทัก" });
-    expect(screen.getByRole("dialog", { name: /Always-on/ })).toBeTruthy();
-    view.rerender(<CampaignsTable rows={buildRows()} compareLabel="ช่วงก่อนหน้า" revenueLabel="ยอดรวม" renderDetail={(row) => <p>รายละเอียดของ {row.name}</p>} initialOpenName="Prospecting — กลุ่มใหม่" />);
-    expect(screen.getByRole("dialog", { name: /Prospecting/ })).toBeTruthy();
-  });
-});
 
 /* ชุด C (ข้อเล็ก): ชื่อที่ถูกตัดท้ายต้องชี้แล้วอ่านเต็มได้ */
 it("ชื่อแคมเปญที่อาจถูกตัดมี title ให้อ่านเต็ม", () => {
@@ -324,17 +229,6 @@ it("ชื่อแคมเปญที่อาจถูกตัดมี tit
   expect(h3.getAttribute("title")).toBe(h3.textContent);
 });
 
-/* ทดสอบละเอียด 27 ก.ย.: ลิงก์ ?open= ไปแคมเปญเดิมเป็นครั้งที่สองเงียบ — จำชื่อที่เปิดแล้วไว้ และ open ค้างในลิงก์ (รีโหลดแล้วแผงเด้งเอง) */
-it("ปิดแผงที่เปิดจากลิงก์ = ล้าง open ในลิงก์ · ลิงก์เดิมครั้งถัดไปเปิดได้อีก", () => {
-  const cleared = [];
-  const props = (name) => ({ rows: buildRows(), compareLabel: "ช่วงก่อนหน้า", revenueLabel: "ยอดรวม", renderDetail: (row) => <p>รายละเอียดของ {row.name}</p>, initialOpenName: name, onOpenHandled: () => cleared.push(true) });
-  const view = render(<CampaignsTable {...props("Always-on — คนเคยทัก")} />);
-  fireEvent.click(screen.getByRole("button", { name: "ปิดรายละเอียด" }));
-  expect(cleared).toHaveLength(1);
-  view.rerender(<CampaignsTable {...props("")} />);
-  view.rerender(<CampaignsTable {...props("Always-on — คนเคยทัก")} />);
-  expect(screen.getByRole("dialog", { name: /Always-on/ })).toBeTruthy();
-});
 
 /* รื้อ UI 9 ธ.ค. 69 (อาร์ต: "ไม่เอาคำเยอะๆ"): สัดส่วนค่าแอดย้ายไปอยู่ในแผง ไม่ขึ้นซ้ำทุกแถว */
 it("แถวไม่มีข้อความสัดส่วนค่าแอดซ้ำ · ส่วนต่างเทียบช่วงก่อนเป็นตัวเลขสั้น", () => {
@@ -344,12 +238,23 @@ it("แถวไม่มีข้อความสัดส่วนค่า�
 
 /* รื้อ UI 9 ธ.ค. 69: ล็อก scroll แบบ body fixed ทำให้ sidebar (sticky) เลื่อนขึ้นตามระยะที่เลื่อนไว้ หลังพื้นหลังมืด
    จอเมาส์ล็อก html อย่างเดียว · ท่า body hidden+fixed เก็บไว้เฉพาะจอสัมผัส (iOS เลื่อนทะลุถ้าไม่ fix) */
-it("เปิดแผงบนจอเมาส์ = ล็อกด้วย overflow ไม่ตั้ง body fixed · ปิดแล้วคืนค่า", () => {
-  show();
-  fireEvent.click(screen.getByRole("button", { name: /ดูรายละเอียด Always-on/ }));
-  expect(document.documentElement.style.overflow).toBe("hidden");
-  expect(document.body.style.position).toBe("");
-  expect(document.body.style.overflow).toBe("");   // body hidden = body กลายเป็นกล่อง scroll เอง sidebar sticky ยึดกับมันแล้วหลุดขึ้นบน
-  fireEvent.click(screen.getByRole("button", { name: "ปิดรายละเอียด" }));
-  expect(document.documentElement.style.overflow).toBe("");
+
+/* เจาะ 3 ชั้น (สเปก 2026-12-11-campaign-drilldown): แผงถอดแล้ว — กดแถว/ปุ่มท้ายแถว = ไปหน้าแคมเปญ */
+describe("CampaignsTable — กดแถวไปหน้าแคมเปญ", () => {
+  it("กดที่ไหนในแถวก็ส่ง key ของแคมเปญ · ไม่มี dialog", () => {
+    const onOpen = vi.fn();
+    show({ onOpen });
+    const row = buildRows()[0];
+    fireEvent.click(screen.getByRole("heading", { name: row.name }));
+    expect(onOpen).toHaveBeenCalledWith(row.key);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+  it("ปุ่มท้ายแถว (คีย์บอร์ด) ส่ง key ครั้งเดียว", () => {
+    const onOpen = vi.fn();
+    show({ onOpen });
+    const row = buildRows()[0];
+    fireEvent.click(screen.getByRole("button", { name: `ดูรายละเอียด ${row.name}` }));
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(onOpen).toHaveBeenCalledWith(row.key);
+  });
 });

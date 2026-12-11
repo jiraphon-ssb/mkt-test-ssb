@@ -20,7 +20,7 @@ export const campaignKeyOf = (c) => `${c.brand_id}|${adPlatformOf(c)}|${campaign
 /** ผลรวมดิบของกลุ่มการ์ด — ค่าแอดหรือผลลัพธ์ขาดใบเดียว = complete:false (ห้ามเดา)
     รายได้ไม่รู้ไม่นับว่าไม่ครบ (ตรวจรอบละเอียด 26 ก.ย.): บัญชีที่ไม่วัดมูลค่าการซื้อ/มุมยอดใหม่ ทำให้ทุกแคมเปญ "รอข้อมูล" ถาวร
     รายได้ไม่รู้แค่ทำให้ ROAS เป็น null */
-function rollup(cards) {
+export function rollup(cards) {
   const t = { spend: 0, leads: 0, revenue: 0, impressions: 0, clicks: 0, linkClicks: null, linkImpressions: 0, linkSpend: 0, reach: 0, complete: cards.length > 0 };
   for (const c of cards) {
     const m = c.metrics ?? {};

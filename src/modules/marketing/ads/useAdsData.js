@@ -185,6 +185,7 @@ export function useAdsData({ needFrom = null, media = false } = {}) {
     sales: source === "meta_pilot" ? (pilot.sales ?? []) : [],   // ยอดขายจริงใช้กับยอดจริงเท่านั้น ห้ามผสมกับข้อมูลจำลอง
     // เป้าที่ทุกหน้าได้รับ = ค่าที่ merge แล้ว (ค่าที่แก้ในหน้าตั้งค่าชนะ) — หน้าอื่นไม่ต้องรู้ว่ามี override
     salesGoals: source === "meta_pilot" ? goals : [],
+    connections: source === "meta_pilot" ? pilot.connections : null,
     metaBudgets: source === "meta_pilot" ? (pilot.metaBudgets ?? []) : [],   // งบจริงจาก Meta — โหมดตัวอย่างใช้งบจำลอง (optimize/demoBudgets.js)
     budgetsFailed: source === "meta_pilot" && Boolean(pilot.budgetsFailed), budgetsAt: source === "meta_pilot" ? (pilot.budgetsAt ?? null) : null,
     mockFallback: source === "mock",                   // ยอดใหม่ 62% เป็นค่าจำลอง — ห้ามใช้กับข้อมูลจริง

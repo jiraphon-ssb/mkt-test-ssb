@@ -289,3 +289,222 @@
   .op-links path { animation: none; }
   .op-dot, .op-row, .op-done span, .op-thumb, .op-progress-steps i { transition: none; }
 }
+
+/* ---------- แผงรายละเอียดแคมเปญ (รื้อ 11 ธ.ค.): ใบสั่งงานของแคมเปญเดียว ----------
+   ทำอะไร → ทำไม (ไม้บรรทัด = ตัวเอกของแผง ภาษาเดียวกับแผนที่) → 7 วัน → ชิ้นงาน → ตัวเลขอื่น (พับ)
+   ไม่มีการ์ดซ้อน ไม่มีแถบสีซ้าย — แยกส่วนด้วยระยะ + หัวข้อ · สีมาจากเขตเกณฑ์เท่านั้น */
+.od { --od-pad: 28px; color: var(--ink); }
+.od .od-head { padding: 18px var(--od-pad); }
+.od .od-head .cd-head-text h2 { font: 600 var(--fs-title)/1.3 var(--font-display) !important; letter-spacing: -0.005em; }
+.od .od-head .cd-head-text > span { font-size: var(--fs-meta); }
+.mkt-root .od .od-head .cv-close { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border: 1px solid var(--line); border-radius: 10px; background: none; color: var(--ink-soft); cursor: pointer; transition: background-color 120ms ease, color 120ms ease; }
+.mkt-root .od .od-head .cv-close:hover { background: var(--surface); color: var(--ink); }
+.od-body { display: grid; gap: 44px; padding: 24px var(--od-pad) 48px; }
+.od-sec-head { margin-bottom: 16px; }
+.od-sec-head h3 { margin: 0; font: 600 var(--fs-title)/1.3 var(--font-display); }
+.od-sec-head p { max-width: 68ch; margin: 4px 0 0; color: var(--ink-soft); font-size: var(--fs-sub); line-height: 1.55; text-wrap: pretty; }
+
+/* ต้องทำอะไร — พื้นจางสีของคำตัดสิน (ไม่ใช่แถบซ้าย) · ตัวเลขงบตัวใหญ่สุดในแผง */
+.od-order { --tone: var(--op-keep); display: grid; gap: 10px; padding: 22px 24px; border: 1px solid color-mix(in srgb, var(--tone) 28%, transparent); border-radius: 14px; background: color-mix(in srgb, var(--tone) 7%, var(--surface)); }
+.od-order[data-action="pause"] { --tone: var(--op-pause); }
+.od-order[data-action="decrease"] { --tone: var(--op-decrease); }
+.od-order[data-action="increase"] { --tone: var(--op-increase); }
+.od-order[data-action="move"] { --tone: var(--op-move); }
+.od-verdict { display: flex; align-items: center; gap: 8px; margin: 0; color: color-mix(in srgb, var(--tone) 70%, white); font: 600 var(--fs-title)/1.2 var(--font-display); }
+.od-money { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 2px 0 0; font-variant-numeric: tabular-nums; }
+.od-money b { color: var(--ink); font: 600 var(--fs-display)/1.05 var(--font-display); letter-spacing: -0.02em; }
+.od-money s { color: var(--ink-soft); font: 500 var(--fs-section)/1.1 var(--font-display); text-decoration-thickness: 2px; }
+.od-money-arrow { align-self: center; color: var(--ink-soft); }
+.od-money span { color: var(--ink-soft); font-size: var(--fs-body); }
+.od-money--same b { font-size: var(--fs-section); }
+.od-next { max-width: 62ch; margin: 0; color: var(--ink); font-size: var(--fs-body); line-height: 1.6; text-wrap: pretty; }
+.od-next--move { color: var(--color-plan-300); }
+.od-stale { margin: 0; color: var(--color-amber-300); font-size: var(--fs-sub); }
+.od-do { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; margin-top: 8px; }
+.od-am { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 10px; background: var(--ink); color: var(--color-zinc-950); font: 600 var(--fs-sub)/1 var(--font-sans); text-decoration: none; transition: transform 160ms cubic-bezier(0.2, 0, 0, 1), background-color 120ms ease; }
+.od-am:hover { background: color-mix(in srgb, var(--ink) 88%, var(--tone)); }
+.od-am:active { transform: scale(0.97); }
+.od-done { position: relative; display: inline-flex; align-items: center; gap: 10px; min-height: 40px; color: var(--ink); font-size: var(--fs-sub); cursor: pointer; }
+.od-done input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.od-done-box { display: grid; place-items: center; width: 22px; height: 22px; border: 1.5px solid var(--color-zinc-500); border-radius: 6px; color: transparent; transition: background-color 140ms ease, border-color 140ms ease; }
+.od-done input:checked + .od-done-box { border-color: var(--op-increase); background: var(--op-increase); color: var(--color-zinc-950); }
+.od-done input:focus-visible + .od-done-box { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* ทำไม */
+.od-reasons { display: grid; gap: 6px; margin: 0 0 14px; padding: 0; list-style: none; }
+.od-reasons li { max-width: 66ch; color: var(--ink); font-size: var(--fs-body); line-height: 1.6; text-wrap: pretty; }
+.od-note { max-width: 66ch; margin: 0 0 14px; color: var(--color-amber-200); font-size: var(--fs-body); line-height: 1.6; }
+/* ไม้บรรทัดต้นทุน: เขตสีตามเกณฑ์ (ซ้ายถูก ขวาแพง · log) · วงกลวง = รายวัน · เข็ม = รวม 7 วัน */
+.od-ruler { position: relative; margin: 0; padding: 50px 0 0; }
+.od-ruler.is-empty { padding-top: 8px; }
+.od-ruler-track { position: relative; height: 44px; overflow: hidden; border-radius: 10px; }
+.od-zone { position: absolute; top: 0; bottom: 0; padding: 5px 8px; }
+.od-zone small { display: block; overflow: hidden; color: var(--ink-soft); font-size: 12px; line-height: 1.2; white-space: nowrap; }
+.od-zone--increase { background: color-mix(in srgb, var(--op-increase) 18%, var(--surface)); }
+.od-zone--keep { background: color-mix(in srgb, var(--op-keep) 16%, var(--surface)); }
+.od-zone--decrease { background: color-mix(in srgb, var(--op-decrease) 18%, var(--surface)); }
+.od-zone--pause { background: color-mix(in srgb, var(--op-pause) 20%, var(--surface)); }
+.od-zone + .od-zone { box-shadow: inset 1px 0 0 var(--bg); }
+.od-zone--increase small { color: var(--color-emerald-200); }
+.od-zone--decrease small { color: var(--color-amber-200); }
+.od-zone--pause small { color: var(--color-rose-200); }
+.od-rday { position: absolute; bottom: 7px; width: 9px; height: 9px; margin-left: -4.5px; border: 2px solid var(--op-keep); border-radius: 50%; background: var(--surface); opacity: 0.9; }
+.od-rday--increase { border-color: var(--op-increase); }
+.od-rday--decrease { border-color: var(--op-decrease); }
+.od-rday--pause { border-color: var(--op-pause); }
+.od-ruler-here { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1.5px; background: var(--ink); box-shadow: 0 0 0 2px var(--bg); }
+.od-ruler-pin { position: absolute; top: 0; display: grid; justify-items: center; transform: translateX(-50%); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.od-ruler-pin.is-start { justify-items: start; transform: translateX(-6px); }
+.od-ruler-pin.is-end { justify-items: end; transform: translateX(calc(-100% + 6px)); }
+.od-ruler-pin b { font: 600 var(--fs-name)/1.15 var(--font-display); }
+.od-ruler-pin small { color: var(--ink-soft); font-size: var(--fs-meta); }
+.od-ruler-pin--pause b { color: var(--color-rose-300); }
+.od-ruler-pin--decrease b { color: var(--color-amber-300); }
+.od-ruler-pin--increase b { color: var(--color-emerald-300); }
+.od-ruler-ticks { position: relative; height: 22px; margin-top: 6px; }
+.od-ruler-ticks span { position: absolute; top: 0; transform: translateX(-50%); color: var(--ink-soft); font-size: var(--fs-meta); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.od-ruler-ticks span.is-avg { color: var(--ink); }
+/* สิ่งที่เกณฑ์ดู */
+.od-checks { margin: 22px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--hairline); }
+.od-check { display: grid; grid-template-columns: 20px minmax(120px, 168px) minmax(0, 1fr); align-items: baseline; column-gap: 12px; row-gap: 2px; padding: 12px 0; border-bottom: 1px solid var(--hairline); }
+.od-check svg { align-self: center; color: var(--ink-soft); }
+.od-check[data-state="good"] svg { color: var(--op-increase); }
+.od-check[data-state="warn"] svg { color: var(--op-decrease); }
+.od-check[data-state="bad"] svg { color: var(--op-pause); }
+.od-check[data-state="info"] svg { color: var(--op-move); }
+.od-check-label { color: var(--ink-soft); font-size: var(--fs-sub); }
+.od-check b { color: var(--ink); font: 600 var(--fs-name)/1.3 var(--font-display); font-variant-numeric: tabular-nums; }
+.od-check[data-state="bad"] b { color: var(--color-rose-200); }
+.od-check[data-state="warn"] b { color: var(--color-amber-200); }
+.od-check[data-state="good"] b { color: var(--color-emerald-200); }
+.od-check small { grid-column: 3; color: var(--ink-soft); font-size: var(--fs-meta); line-height: 1.5; }
+
+/* 7 วัน: แท่งค่าแอด (สีกลาง ไม่ใช่คำตัดสิน) · เส้นประงบ/วัน · ตัวเลขต้นทุนสีตามเขต */
+.od-key-budget { color: var(--color-plan-300); }
+.od-chart { display: grid; gap: 10px; }
+.od-bars { position: relative; display: grid; grid-template-columns: repeat(var(--od-days), minmax(0, 1fr)); gap: 10px; height: 128px; border-bottom: 1px solid var(--line); }
+.od-bar { position: relative; display: flex; align-items: flex-end; justify-content: center; }
+.od-bar i { width: min(100%, 44px); border-radius: 5px 5px 0 0; background: var(--color-zinc-500); }
+.od-budget-line { position: absolute; z-index: 1; left: 0; right: 0; height: 0; border-top: 2px dashed var(--color-plan-400); }
+.od-daylist { display: grid; grid-template-columns: repeat(var(--od-days), minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; text-align: center; }
+.od-daylist li { display: grid; gap: 2px; min-width: 0; }
+.od-day-date { color: var(--ink-soft); font-size: var(--fs-meta); }
+.od-cpl { font: 600 var(--fs-body)/1.3 var(--font-display); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.od-cpl--increase { color: var(--color-emerald-300); }
+.od-cpl--keep { color: var(--ink); }
+.od-cpl--decrease { color: var(--color-amber-300); }
+.od-cpl--pause { color: var(--color-rose-300); }
+.od-cpl--none { color: var(--ink-soft); font: 400 var(--fs-meta)/1.3 var(--font-sans); }
+.od-daylist small { overflow: hidden; color: var(--ink-soft); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ชิ้นงานในแคมเปญ: แถวกะทัดรัด ภาพย่อ + ชื่อ + คำตัดสิน + ต้นทุน + ค่าแอด (สัดส่วน) */
+.od-cr ul { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--hairline); }
+.mkt-root .od-cr-row { display: grid; grid-template-columns: 76px minmax(0, 1fr) 96px 132px; align-items: center; gap: 16px; width: 100%; padding: 12px 8px; border: 0; border-bottom: 1px solid var(--hairline); border-radius: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background-color 120ms ease; }
+.mkt-root .od-cr-row:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.od-cr-row .op-thumb { --op-cr: var(--color-zinc-500); width: 76px; border-radius: 8px; }
+.od-cr-row .op-thumb--type svg { width: 22px; height: 22px; }
+.od-cr-main { display: grid; gap: 3px; min-width: 0; }
+.od-cr-main > b { overflow: hidden; color: var(--ink); font: 600 var(--fs-body)/1.35 var(--font-sans); text-overflow: ellipsis; white-space: nowrap; }
+.od-cr-main small { overflow: hidden; color: var(--ink-soft); font-size: var(--fs-meta); text-overflow: ellipsis; white-space: nowrap; }
+.od-cr-verdict { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); font-size: var(--fs-sub); font-weight: 500; }
+.od-cr-verdict i { width: 8px; height: 8px; border-radius: 50%; background: var(--op-keep); }
+.od-cr-verdict--emerald i { background: var(--op-increase); }
+.od-cr-verdict--amber i { background: var(--op-decrease); }
+.od-cr-verdict--rose i { background: var(--op-pause); }
+.od-cr-num { display: grid; gap: 2px; justify-items: end; text-align: right; }
+.od-cr-num b { font: 600 var(--fs-name)/1.2 var(--font-display); font-variant-numeric: tabular-nums; }
+.od-cr-num small { color: var(--ink-soft); font-size: 12px; white-space: nowrap; }
+.od-share { display: block; width: 100%; height: 4px; margin-top: 4px; overflow: hidden; border-radius: 99px; background: var(--color-zinc-800); }
+.od-share i { display: block; height: 100%; border-radius: inherit; background: var(--color-zinc-400); }
+
+/* ตัวเลขอื่นจาก Meta — พับไว้ */
+.od-more { border-top: 1px solid var(--hairline); }
+.od-more summary { display: flex; align-items: center; gap: 12px; padding: 16px 0; color: var(--ink); font: 600 var(--fs-body)/1.3 var(--font-display); cursor: pointer; list-style: none; }
+.od-more summary::-webkit-details-marker { display: none; }
+.od-more summary::before { content: ""; width: 7px; height: 7px; margin: 0 2px; border-right: 1.5px solid var(--ink-soft); border-bottom: 1.5px solid var(--ink-soft); transform: rotate(-45deg); transition: transform 160ms ease; }
+.od-more[open] summary::before { transform: rotate(45deg); }
+.od-more summary small { color: var(--ink-soft); font: 400 var(--fs-meta)/1 var(--font-sans); }
+.od-more dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 0 28px; margin: 0 0 8px; }
+.od-more dl div { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--hairline); }
+.od-more dt { color: var(--ink-soft); font-size: var(--fs-sub); }
+.od-more dd { margin: 0; color: var(--ink); font-size: var(--fs-sub); font-variant-numeric: tabular-nums; }
+
+@media (max-width: 600px) {
+  .od { --od-pad: 18px; }
+  .od-body { gap: 36px; }
+  .od-order { padding: 18px; }
+  .od-money s { font-size: var(--fs-title); }
+  .od-check { grid-template-columns: 20px minmax(0, 1fr); }
+  .od-check b, .od-check small { grid-column: 2; }
+  .od-bars, .od-daylist { gap: 4px; }
+  .od-cpl { font-size: var(--fs-meta); }
+  .od-daylist small { display: none; }
+  .mkt-root .od-cr-row { grid-template-columns: 64px minmax(0, 1fr) auto; grid-template-areas: "thumb main main" "thumb cpl spend"; row-gap: 8px; }
+  .od-cr-row .op-thumb { grid-area: thumb; width: 64px; align-self: start; }
+  .od-cr-main { grid-area: main; }
+  .od-cr-num--cpl { grid-area: cpl; justify-items: start; text-align: left; }
+  .od-cr-num--spend { grid-area: spend; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .od-am, .od-done-box, .od-more summary::before, .mkt-root .od-cr-row { transition: none; }
+}
+
+/* ---------- คำอธิบายแท่ง 7 วัน (แทนประโยคยาว) · จำนวนข้างหัวข้อ ---------- */
+.od-sec-head h3 small { margin-left: 6px; color: var(--ink-soft); font: 500 var(--fs-body)/1 var(--font-sans); font-variant-numeric: tabular-nums; }
+.od-key { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.od-key span { display: inline-flex; align-items: center; gap: 7px; }
+.od-key-bar { width: 10px; height: 12px; border-radius: 2px 2px 0 0; background: var(--color-zinc-500); }
+.od-key-budget i { width: 16px; border-top: 2px dashed var(--color-plan-400); }
+
+/* ไม้บรรทัดหน้าชิ้นงาน: ขีดประ = แคมเปญ */
+.od-ruler-camp { position: absolute; top: 0; bottom: 0; border-left: 2px dashed color-mix(in srgb, var(--ink) 70%, transparent); }
+.od-ruler-camp small { position: absolute; bottom: 4px; left: 5px; color: var(--ink); font-size: 12px; white-space: nowrap; }
+.od-ruler-camp.is-end small { left: auto; right: 5px; }
+
+/* ---------- หน้าชิ้นงานในแผง (รื้อ 11 ธ.ค.): ภาพ | คำตัดสิน + ต้นทุน + ไม้บรรทัด → เช็ก → ตัวเลขอื่น ---------- */
+.od-crv { display: grid; gap: 28px; }
+.od-crv-nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: -8px; }
+.mkt-root .od .od-back { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 12px 0 6px; border: 1px solid var(--line); border-radius: 10px; background: none; color: var(--ink); font: 500 var(--fs-sub)/1 var(--font-sans); cursor: pointer; transition: background-color 120ms ease; }
+.mkt-root .od .od-back:hover { background: var(--surface); }
+.od-step { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-soft); font-size: var(--fs-sub); font-variant-numeric: tabular-nums; }
+.mkt-root .od .od-step button { display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 10px; background: none; color: var(--ink); cursor: pointer; }
+.mkt-root .od .od-step button:hover:not(:disabled) { background: var(--surface); }
+.mkt-root .od .od-step button:disabled { color: var(--color-zinc-600); cursor: default; }
+.od-step span { min-width: 44px; text-align: center; }
+
+.od-crv-grid { display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); align-items: start; gap: 28px; }
+.od-crv-media { display: grid; gap: 10px; position: sticky; top: 0; }
+.od-crv-frame { overflow: hidden; aspect-ratio: 4 / 5; border-radius: 12px; background: var(--color-zinc-900); }
+.od-crv-frame > * { width: 100%; height: 100%; }
+.od-crv-links { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; font-size: var(--fs-meta); }
+.od-crv-links a, .mkt-root .od .od-crv-links button { display: inline-flex; align-items: center; gap: 5px; min-height: 28px; padding: 0; border: 0; background: none; color: var(--color-plan-300); font: inherit; text-decoration: none; cursor: pointer; }
+.od-crv-links a:hover, .mkt-root .od .od-crv-links button:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+.od-crv-main { display: grid; gap: 10px; min-width: 0; }
+.od-crv-main h3 { margin: 0; font: 600 var(--fs-title)/1.3 var(--font-display); text-wrap: balance; overflow-wrap: anywhere; }
+.od-crv-verdict { display: inline-flex; align-items: center; gap: 9px; margin: 0; font: 600 var(--fs-name)/1.2 var(--font-display); }
+.od-crv-verdict i { width: 10px; height: 10px; border-radius: 50%; background: var(--op-keep); }
+.od-crv-verdict--emerald { color: var(--color-emerald-300); }
+.od-crv-verdict--emerald i { background: var(--op-increase); }
+.od-crv-verdict--amber { color: var(--color-amber-300); }
+.od-crv-verdict--amber i { background: var(--op-decrease); }
+.od-crv-verdict--rose { color: var(--color-rose-300); }
+.od-crv-verdict--rose i { background: var(--op-pause); }
+.od-crv-why { max-width: 52ch; margin: 0; color: var(--ink); font-size: var(--fs-body); line-height: 1.55; text-wrap: pretty; }
+.od-crv-cost { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 8px 0 0; font-variant-numeric: tabular-nums; }
+.od-crv-cost b { font: 600 var(--fs-section)/1.1 var(--font-display); letter-spacing: -0.01em; }
+.od-crv-cost span { color: var(--ink-soft); font-size: var(--fs-sub); }
+.od-crv .od-ruler { margin-top: 4px; }
+.od-crv .od-checks { margin-top: 0; }
+
+@media (max-width: 600px) {
+  .od-crv-grid { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .od-crv-media { position: static; }
+  .od-crv-frame { aspect-ratio: 1 / 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mkt-root .od .od-back { transition: none; }
+}
+/* หน้าชิ้นงาน: ตัวใหญ่บอกบาทแล้ว — ป้ายเหนือเข็มเหลือแค่ "กี่เท่า" ไม่ซ้ำ */
+.od-crv .od-ruler { padding-top: 30px; }
+.od-crv .od-ruler-pin b { display: none; }

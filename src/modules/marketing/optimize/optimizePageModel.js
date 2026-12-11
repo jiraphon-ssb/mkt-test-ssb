@@ -20,7 +20,7 @@ export const optimizeNeedFrom = (today) => { const back = addDays(today, -28), m
 /* แผงรายละเอียดใช้คำตัดสินของหน้านี้ (ไม่ใช่ของหน้าแคมเปญ) — เดิมแถวบอก "คงไว้" แต่แผงบอก "ขยาย" ขัดกันเอง */
 const NEXT = {
   pause: "ปิดแคมเปญนี้ใน Ads Manager", decrease: "ตั้งงบรายวันใหม่ใน Ads Manager แล้วดูผลอีก 3 วัน", increase: "เพิ่มงบรายวันใน Ads Manager แล้วดูว่าต้นทุนยังนิ่งไหม",
-  move: "ลดงบตัวที่ให้เงิน แล้วเพิ่มงบตัวนี้ในวันเดียวกัน", keep: "ยังไม่ต้องแก้งบ", learning: "รอให้ Meta เรียนรู้เสร็จก่อนแตะงบ", wait: "รอผลลัพธ์เพิ่มก่อนตัดสิน",
+  move: "ลดงบตัวที่ให้เงิน แล้วเพิ่มงบตัวนี้ในวันเดียวกัน", keep: "ยังไม่ต้องแก้งบ", learning: "รอให้ Meta เรียนรู้เสร็จก่อนแตะงบ", wait: "รอแชทเพิ่มก่อนตัดสิน",
   nobudget: "รอดึงงบในรอบ sync ถัดไป", unsupported: "ดูงบที่ชุดโฆษณาใน Ads Manager", off: "แคมเปญปิดอยู่ใน Meta แล้ว",
 };
 export const detailDecisionOf = (d) => ({ tag: d.action === "wait" ? "wait" : d.action, tone: d.tone, label: d.label, why: d.why.join(" · "), next: d.note ?? NEXT[d.action] });

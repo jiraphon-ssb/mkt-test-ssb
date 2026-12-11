@@ -326,6 +326,14 @@ export const CAMPAIGN_META = {
   "Remarketing — คนดูแล้วไม่ทัก": { objective: "messages", status: "active", share: 0.20 },
 };
 
+/* ชุดโฆษณาตัวอย่างต่อแคมเปญ (หน้าแคมเปญเจาะ 3 ชั้น · สเปก 2026-12-11-campaign-drilldown)
+   ชิ้นงานลำดับที่ n อยู่ชุด n % จำนวนชุด — เป็นป้ายอย่างเดียว ไม่แตะตัวเลข ยอดทุกหน้าเท่าเดิม */
+export const CAMPAIGN_ADSETS = {
+  "Always-on — คนเคยทัก":         ["ทักแชท 25–44 กรุงเทพฯ", "Advantage+ กว้าง"],
+  "Prospecting — กลุ่มใหม่":      ["สนใจตกแต่งบ้าน", "Lookalike 1% ลูกค้าเก่า", "กว้าง 25–54"],
+  "Remarketing — คนดูแล้วไม่ทัก": ["ดูวิดีโอ 50% · 30 วัน", "ทักแล้วไม่ซื้อ · 60 วัน"],
+};
+
 /* ผลต่อแคมเปญ (อาร์ต 11 ธ.ค. หน้า Optimize แอด): ตัวคูณ CPL/ROAS ตามลำดับ CAMPAIGN_META — เดิมทุกแคมเปญเท่ากันเป๊ะ ทุกแถวเลย "คงไว้"
    ถ่วงตามสัดส่วนแล้ว = 1 (Σ share÷cpl = 1 · Σ share×roas = 1) → ยอดลีด/ยอดขายรวมของแพลตฟอร์มเท่าเดิม หน้าภาพรวมไม่เพี้ยน */
 export const CAMPAIGN_MIX = [
@@ -427,6 +435,8 @@ export function buildMonthAds(anchorMs = Date.now()) {
         dayLeft -= spend;
         if (spend <= 0) return;
         const cr = CREATIVES[(i + k) % CREATIVES.length];
+        const sets = CAMPAIGN_ADSETS[campaign];
+        const adGroup = sets[((i + k) % CREATIVES.length) % sets.length];
         const mix = CAMPAIGN_MIX[MIX_BY_BRAND[r.brand] ?? 0];
         /* สะสมเศษลีดข้ามวัน — เดิม max(1, ปัด) บังคับ ≥ 1 ลีด/วัน แบรนด์งบน้อย CPL เลยเพี้ยนเหลือ ~1/3 ของที่ตั้ง */
         const carryKey = `${tag}|${r.brand}|${r.channel}|${k}`;
@@ -443,6 +453,7 @@ export function buildMonthAds(anchorMs = Date.now()) {
           id: `ma_${tag}_${r.brand}_${slug(r.channel)}_${i}_${k}`,
           campaign,
           creative: cr.name,
+          ad_group: adGroup,
           track: "project",
           status: "measured",
           brand_id: r.brand,

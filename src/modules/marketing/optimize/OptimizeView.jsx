@@ -2,29 +2,28 @@
    เว็บอ่านอย่างเดียว (ads_read): ไม่มีปุ่มที่เปลี่ยนงบ — ทีมไปกดเองใน Ads Manager ผ่านลิงก์ของแต่ละแถว
    หน้าตา (อาร์ต 11 ธ.ค. รอบ 2 "อย่าโหล"): ตัวเอก = แผนที่แคมเปญ (ต้นทุน × ค่าแอด แบ่งเขตตามเกณฑ์จริง)
    ภาษาภาพเดียวทั้งหน้า = จุดสีตามเขต (แผนที่ · จุด 7 วันในแถว) · ติ๊ก "ทำแล้ว" จำเฉพาะเครื่องนี้ ไม่ส่งอะไรไป Meta */
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeftRight, Check, ExternalLink, Eye, Film, Hourglass, Image as ImageIcon, Minus, PauseCircle, Play, Shapes, ThumbsDown, ThumbsUp, TrendingDown, TrendingUp, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { ArrowLeftRight, Check, ExternalLink, Eye, ThumbsDown, ThumbsUp } from "lucide-react";
 import { Link } from "react-router-dom";
-import { mediaView } from "../creatives/creativeMedia.js";
 import { useApp } from "../useMkt.jsx";
 import { isoDay } from "../adsScope.js";
 import { useAdsData } from "../ads/useAdsData.js";
 import { AdsSourceNotice } from "../ads/AdsSourceControl.jsx";
 import { adsErrorText } from "../ads/adsSyncMessages.js";
 import { useReportFilters } from "../ui/useReportFilters.js";
-import { useDialogFocus } from "../ui/useDialogFocus.js";
 import { fmtNum } from "../dash/charts/theme.js";
-import { FORMAT_LABELS, creativeFormatOf } from "../creatives/creativeLibrary.js";
-import { CampaignDetail } from "../campaigns/CampaignDetail.jsx";
+import { FORMAT_LABELS } from "../creatives/creativeLibrary.js";
+import { OptimizeDrawer } from "./OptimizeDrawer.jsx";
 import { OPTIMIZE_LABEL } from "../ads/glossary.js";
 import { adsManagerUrl, campaignMap, dayZones, moveLinks, resultsChangeText } from "./optimizeExtras.js";
 import { normalizeOptimizeRules } from "./optimizeRules.js";
 import { buildOptimizeModel, optimizeNeedFrom } from "./optimizePageModel.js";
+import { ICON, THAI_MONTH, baht, dayOf, signedBaht } from "./optimizeFormat.js";
+import { Thumb } from "./optimizeUi.jsx";
 import "../ads/adsWorkspace.css";
 import "../campaigns/campaigns.css";
 import "./optimize.css";
 
-const THAI_MONTH = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
 const BKK = { timeZone: "Asia/Bangkok" };
 /** "11 ธ.ค. 08:12" ตามเวลาไทย */
 function stampOf(iso) {
@@ -33,19 +32,14 @@ function stampOf(iso) {
   const time = new Intl.DateTimeFormat("en-GB", { ...BKK, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d);
   return y ? `${day} ${THAI_MONTH[m - 1]} ${time}` : "";
 }
-const dayOf = (iso) => { const [, m, d] = iso.split("-").map(Number); return `${d} ${THAI_MONTH[m - 1]}`; };
-const baht = (n) => `฿${Number(n).toLocaleString("en-US", { maximumFractionDigits: n >= 100 ? 0 : 2 })}`;
-const signedBaht = (n) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${baht(Math.abs(n))}`;
 const shortBaht = (n) => (n >= 1000 ? `฿${fmtNum(n / 1000, n >= 10_000 ? 0 : 1)}k` : baht(n));
 
-const ICON = { pause: PauseCircle, decrease: TrendingDown, increase: TrendingUp, move: ArrowLeftRight, keep: Minus, learning: Hourglass, wait: Hourglass };
 const ACTION_ORDER = ["pause", "decrease", "increase", "move"];
 const REST_ORDER = ["keep", "learning", "wait", "nobudget", "unsupported", "off"];
 const ACTIONABLE = new Set(ACTION_ORDER);
-const groupHint = (rules) => ({
-  pause: "ต้นทุนสูงเกินไป ปิดใน Ads Manager", decrease: "ลดงบตามตัวเลขใหม่", increase: `ต้นทุนถูก เพิ่มงบทีละ ${Math.round(rules.increaseStep * 100)}%`,
-  move: "เอาเงินจากตัวที่ลดหรือปิด มาใส่ตัวที่ถูก งบเดือนรวมเท่าเดิม", keep: "ยังไม่ต้องแก้งบ",
-  learning: "Meta กำลังเรียนรู้ อย่าเพิ่งแตะงบ", wait: "ผลลัพธ์ยังน้อยเกินจะตัดสิน",
+/* คำใต้หัวกลุ่มเหลือเฉพาะกลุ่มที่ชื่อยังไม่บอกเอง */
+const groupHint = () => ({
+  learning: "อย่าเพิ่งแตะงบ", wait: "แชทยังน้อย",
 });
 const CONFIDENCE = { high: "มั่นใจ", ok: "พอใช้", low: "ข้อมูลน้อย" };
 const MEASURE = { better: "ดีขึ้น", worse: "แย่ลง", same: "พอๆ เดิม", pending: "รอข้อมูล" };
@@ -76,11 +70,10 @@ function CampaignMap({ map, moves, rules, hot, setHot, onOpen }) {
   return <section className="op-map" aria-labelledby="op-map-h">
     <header className="op-map-head">
       <h3 id="op-map-h">แผนที่แคมเปญ</h3>
-      <p>จุดละ 1 แคมเปญ ยิ่งสูงยิ่งแพงเมื่อเทียบกับเฉลี่ยของแบรนด์ตัวเอง ยิ่งไปขวายิ่งใช้เงินมาก จุดใหญ่คืองบต่อวันสูง</p>
     </header>
     <div className="op-map-frame">
-      <ol className="op-map-zones" aria-label="เขตตัดสินตามต้นทุนต่อผลลัพธ์">
-        <li className="op-zone op-zone--none" style={{ top: 0, height: "6%" }}><b>ยังไม่มีผลลัพธ์</b></li>
+      <ol className="op-map-zones" aria-label="เขตตัดสินตามต้นทุนต่อแชท">
+        <li className="op-zone op-zone--none" style={{ top: 0, height: "6%" }}><b>ยังไม่มีแชท</b></li>
         {BAND.map(([zone, word], i) => <li key={zone} className={`op-zone op-zone--${zone}`} style={{ top: `${edges[i][0]}%`, height: `${edges[i][1] - edges[i][0]}%` }}>
           <b>{word}</b><small>{limit[zone]}</small></li>)}
       </ol>
@@ -96,7 +89,7 @@ function CampaignMap({ map, moves, rules, hot, setHot, onOpen }) {
           const act = ACTIONABLE.has(p.action);
           return <button key={p.key} type="button" className={`op-dot op-dot--${p.action} ${act ? "is-act" : ""} ${hot === p.key ? "is-hot" : ""}`}
             style={{ left: `${p.x}%`, top: `${topOf(p)}%`, width: p.size, height: p.size }}
-            aria-label={`${p.name} ${p.brand ?? ""}: ${OPTIMIZE_LABEL[p.action] ?? p.action} ${p.noResult ? "ยังไม่มีผลลัพธ์" : p.ratio != null ? `ต้นทุน ${fmtNum(p.ratio, 2)} เท่าของเฉลี่ยแบรนด์` : ""}`}
+            aria-label={`${p.name} ${p.brand ?? ""}: ${OPTIMIZE_LABEL[p.action] ?? p.action} ${p.noResult ? "ยังไม่มีแชท" : p.ratio != null ? `ต้นทุน ${fmtNum(p.ratio, 2)} เท่าของเฉลี่ยแบรนด์` : ""}`}
             onMouseEnter={() => setHot(p.key)} onFocus={() => setHot(p.key)} onBlur={() => setHot(null)} onClick={() => onOpen(p.key)}>
             {act && <span className={`op-dot-label ${p.x > 66 ? "is-left" : ""}`} aria-hidden="true"><span>{p.name}</span>{p.delta != null && <b>{signedBaht(p.delta)}</b>}</span>}
           </button>;
@@ -104,7 +97,7 @@ function CampaignMap({ map, moves, rules, hot, setHot, onOpen }) {
         {tip && <div className={`op-tip ${tip.x > 60 ? "is-left" : ""} ${tip.y > 70 ? "is-up" : ""}`} style={{ left: `${tip.x}%`, top: `${topOf(tip)}%` }} aria-hidden="true">
           <b>{tip.name}</b><span>{tip.brand}</span>
           <span className={`op-tip-verdict op-tip-verdict--${tip.action}`}>{OPTIMIZE_LABEL[tip.action] ?? tip.action}</span>
-          <span>{tip.noResult ? "ยังไม่มีผลลัพธ์" : tip.ratio != null ? `ต้นทุน ${fmtNum(tip.ratio, 2)} เท่าของเฉลี่ย` : "ยังเทียบเฉลี่ยไม่ได้"}</span>
+          <span>{tip.noResult ? "ยังไม่มีแชท" : tip.ratio != null ? `ต้นทุน ${fmtNum(tip.ratio, 2)} เท่าของเฉลี่ย` : "ยังเทียบเฉลี่ยไม่ได้"}</span>
           {tip.delta != null && <span>งบ {signedBaht(tip.delta)}/วัน</span>}
         </div>}
       </div>
@@ -160,9 +153,9 @@ function Days({ r, rules }) {
   const count = (z) => days.filter((d) => d.zone === z).length;
   const ch = r.trend?.change;
   const word = ch == null ? "" : Math.abs(ch) < 0.1 ? "ทรงตัว" : `${ch > 0 ? "แพงขึ้น" : "ถูกลง"} ${Math.round(Math.abs(ch) * 100)}%`;
-  const summary = [...Object.entries(ZONE_WORD).map(([z, w]) => [w, count(z)]), ["ไม่มีผลลัพธ์", days.filter((d) => !d.zone).length]].filter(([, n]) => n).map(([w, n]) => `${w} ${n} วัน`).join(" ");
+  const summary = [...Object.entries(ZONE_WORD).map(([z, w]) => [w, count(z)]), ["ไม่มีแชท", days.filter((d) => !d.zone).length]].filter(([, n]) => n).map(([w, n]) => `${w} ${n} วัน`).join(" ");
   return <span className={`op-days ${ch != null && Math.abs(ch) >= 0.1 ? (ch > 0 ? "is-up" : "is-down") : ""}`} role="img" aria-label={`7 วันล่าสุด: ${summary}${word ? `, ${word}` : ""}`}>
-    <span className="op-days-dots" aria-hidden="true">{days.map((d) => <i key={d.day} className={`op-day op-day--${d.zone ?? "none"}`} title={`${dayOf(d.day)} ${d.cpl != null ? `${baht(d.cpl)}/ผลลัพธ์` : "ไม่มีผลลัพธ์"}`} />)}</span>
+    <span className="op-days-dots" aria-hidden="true">{days.map((d) => <i key={d.day} className={`op-day op-day--${d.zone ?? "none"}`} title={`${dayOf(d.day)} ${d.cpl != null ? `${baht(d.cpl)}/แชท` : "ไม่มีแชท"}`} />)}</span>
     {word && <small aria-hidden="true">{word}</small>}
   </span>;
 }
@@ -183,12 +176,11 @@ function Row({ r, rules, onOpen, hideNoBudgetWhy, done, onToggle, hot, setHot })
     <div className="op-main">
       <p className="op-name"><b>{r.name}</b><span>{r.brand}</span></p>
       {why && <p className="op-why">{why}</p>}
-      {actionable && d.why.length > 1 && <p className="op-why op-why--more">{d.why.slice(1).join(" ")}</p>}
       {d.note && <p className="op-note">{d.note}</p>}
       {(d.moveFrom || d.moveTo) && <p className="op-note op-note--move">
         {d.moveFrom ? `รับ ${d.moveFrom.map((m) => `${baht(m.amount)} จาก ${m.name}`).join(", ")}` : `ย้าย ${d.moveTo.map((m) => `${baht(m.amount)} ไป ${m.name}`).join(", ")}`}</p>}
       {actionable && <p className="op-meta">
-        {d.budgetNow != null && <span className={`op-conf op-conf--${d.confidence}`}>{CONFIDENCE[d.confidence]} จาก {fmtNum(r.leads ?? 0, 0)} ผลลัพธ์</span>}
+        {d.budgetNow != null && <span className={`op-conf op-conf--${d.confidence}`}>{CONFIDENCE[d.confidence]} จาก {fmtNum(r.leads ?? 0, 0)} แชท</span>}
         {r.stale?.days >= 2 && <span className="op-stale">แนะนำมา {r.stale.days} วันแล้ว{r.stale.wasted ? ` ใช้ไปอีก ${baht(r.stale.wasted)}` : ""}</span>}
       </p>}
     </div>
@@ -209,27 +201,14 @@ function groupMoney(list) {
 }
 
 /* ---------- ชิ้นงาน: tile ภาพใหญ่ · ไม่มีภาพ = ไอคอนรูปแบบบนพื้นสีของกลุ่ม (ชื่ออยู่ใต้ภาพแล้ว ไม่ซ้ำ) ---------- */
-const FORMAT_ICON = { video: Film, image: ImageIcon, unknown: Shapes };
-function Thumb({ item }) {
-  const view = mediaView(item.asset);
-  const src = view.items[0]?.src ?? null;
-  const [broken, setBroken] = useState(false);
-  const format = creativeFormatOf(item.row ?? item);
-  const video = view.kind === "video" || format === "video";
-  return <span className={`op-thumb ${src && !broken ? "" : "op-thumb--type"}`} aria-hidden="true">
-    {src && !broken ? <img src={src} alt="" loading="lazy" decoding="async" onError={() => setBroken(true)} />
-      : (() => { const Icon = FORMAT_ICON[format] ?? Shapes; return <Icon size={30} strokeWidth={1.5} />; })()}
-    {video && src && !broken && <i className="op-thumb-play"><Play size={11} /></i>}
-  </span>;
-}
 const CR_GROUPS = [
-  ["good", "ดี", ThumbsUp, "ทำแนวนี้เพิ่ม หรือใช้เป็นต้นแบบชิ้นใหม่", "ยังไม่มีชิ้นที่ถูกกว่าเฉลี่ยแบรนด์ชัดๆ"],
-  ["watch", "ต้องจับตา", Eye, "คนเริ่มเห็นซ้ำ หรือแพงแต่ยังขายได้ เตรียมชิ้นใหม่ไว้แทน", "ยังไม่มีชิ้นที่เริ่มล้า"],
-  ["bad", "แย่", ThumbsDown, "แพงเกินเกณฑ์ ปิดชิ้นนี้ใน Ads Manager หรือทำชิ้นใหม่แทน", "ไม่มีชิ้นที่แพงเกินเกณฑ์"],
+  ["good", "ดี", ThumbsUp, "ยังไม่มี"],
+  ["watch", "ต้องจับตา", Eye, "ยังไม่มี"],
+  ["bad", "แย่", ThumbsDown, "ไม่มี"],
 ];
 function CreativeItem({ item, kind, onOpen }) {
   const big = kind === "watch" && item.frequency != null ? [fmtNum(item.frequency, 2), "ครั้งที่คนเดิมเห็นซ้ำ"]
-    : item.cpl != null ? [baht(item.cpl), `ต่อผลลัพธ์ จาก ${fmtNum(item.leads ?? 0, 0)}`] : [baht(item.spend), "ใช้ไป ยังไม่มีผลลัพธ์"];
+    : item.cpl != null ? [baht(item.cpl), `ต่อแชท จาก ${fmtNum(item.leads ?? 0, 0)}`] : [baht(item.spend), "ใช้ไป ยังไม่มีแชท"];
   return <li><button type="button" className="op-cr" onClick={() => onOpen(item.campaignKey)} aria-label={`${item.creative} ในแคมเปญ ${item.campaign} ดูรายละเอียดแคมเปญ`}>
     <Thumb item={item} />
     <span className="op-cr-body">
@@ -245,23 +224,22 @@ function CreativeItem({ item, kind, onOpen }) {
 function CreativeVerdicts({ v, onOpen, winners, refresh }) {
   const total = v.counts.good + v.counts.watch + v.counts.bad;
   return <section className="op-creatives" aria-labelledby="op-cr-h">
-    <header className="op-sec-head"><div><h2 id="op-cr-h">ชิ้นงาน</h2><p>เกณฑ์เดียวกับหน้า Creative แต่ดูแยกต่อแคมเปญ 7 วันล่าสุด ชิ้นเดียวกันในแคมเปญอื่นอาจผลต่างกัน กดเพื่อดูแคมเปญ</p></div>
+    <header className="op-sec-head"><div><h2 id="op-cr-h">ชิ้นงาน</h2></div>
       <Link to="/mkt/creatives" className="op-sec-link">ดูทุกชิ้นในหน้า Creative</Link></header>
     <div className="op-cr-facts">
       <section aria-labelledby="op-win-h"><h3 id="op-win-h">รูปแบบที่ได้ผลกว่า</h3>
         {winners.length ? winners.map(({ brandId, brand, win }) => <p key={brandId}><b>{brand}: {FORMAT_LABELS[win.winner] ?? win.winner}</b> ถูกกว่า {fmtNum(win.ratio, 1)} เท่า
-          <small>วิดีโอ {baht(win.video)} ภาพ {baht(win.image)} ต่อผลลัพธ์</small></p>)
-          : <p className="op-muted">ยังตัดสินไม่ได้ ต้องมีผลลัพธ์อย่างน้อย 30 ทั้งวิดีโอและภาพ และต่างกัน 1.5 เท่าขึ้นไป</p>}
+          <small>วิดีโอ {baht(win.video)} ภาพ {baht(win.image)} ต่อแชท</small></p>)
+          : <p className="op-muted">แชทยังน้อยเกินจะเทียบ</p>}
       </section>
       <section className="op-refresh" aria-labelledby="op-ref-h"><h3 id="op-ref-h">ต้องเตรียมชิ้นใหม่</h3>
-        {refresh.length ? <ul>{refresh.map((x) => <li key={x.campaignId}><b>{x.name}</b><span>คนเห็นซ้ำเฉลี่ย {fmtNum(x.frequency, 2)} ครั้งใน 7 วัน</span></li>)}</ul>
-          : <p className="op-muted">ยังไม่มีแคมเปญที่คนเห็นซ้ำจนใกล้เบื่อ</p>}
+        {refresh.length ? <ul>{refresh.map((x) => <li key={x.campaignId}><b>{x.name}</b><span>เห็นซ้ำ {fmtNum(x.frequency, 2)} ครั้ง</span></li>)}</ul>
+          : <p className="op-muted">ยังไม่มี</p>}
       </section>
     </div>
-    {total === 0 ? <p className="op-muted">ยังไม่มีชิ้นงานที่ตัดสินได้ ต้องรันครบ 3 วันและมีผลลัพธ์อย่างน้อย 5</p> :
-    <div className="op-cr-cols">{CR_GROUPS.map(([k, label, Icon, hint, empty]) => <section key={k} className={`op-cr-col op-cr-col--${k}`} aria-label={`ชิ้นงาน${label}`}>
+    {total === 0 ? <p className="op-muted">ยังไม่มีชิ้นงานที่ตัดสินได้</p> :
+    <div className="op-cr-cols">{CR_GROUPS.map(([k, label, Icon, empty]) => <section key={k} className={`op-cr-col op-cr-col--${k}`} aria-label={`ชิ้นงาน${label}`}>
       <h3><span><Icon size={16} aria-hidden="true" />{label}</span><small>{v.counts[k]} ชิ้น</small></h3>
-      <p className="op-cr-hint">{hint}</p>
       {v[k].length ? <ul>{v[k].map((item) => <CreativeItem key={item.key} item={item} kind={k} onOpen={onOpen} />)}</ul> : <p className="op-muted">{empty}</p>}
       {v.counts[k] > v[k].length && <Link className="op-cr-more" to="/mkt/creatives">อีก {v.counts[k] - v[k].length} ชิ้นในหน้า Creative</Link>}
     </section>)}</div>}
@@ -280,19 +258,6 @@ function PlanBar({ brand, plan }) {
   </li>;
 }
 
-function Drawer({ row, onClose, canPreview }) {
-  const ref = useRef(null), closeRef = useRef(null);
-  useDialogFocus(true, ref, onClose, closeRef);
-  return <>
-    <button type="button" className="cp-drawer-backdrop" tabIndex={-1} aria-hidden="true" onClick={onClose} />
-    <aside ref={ref} className="cp-drawer" role="dialog" aria-modal="true" aria-label={`รายละเอียด ${row.name}`}>
-      <header className="cd-head"><div className="cd-head-text"><span>{[row.brand, row.platform].filter(Boolean).join(" · ")}</span><h2>{row.name}</h2></div>
-        <button ref={closeRef} type="button" className="cv-close" aria-label="ปิดรายละเอียด" onClick={onClose}><X size={16} /></button></header>
-      <div className="cp-drawer-content"><CampaignDetail row={{ ...row, decision: row.detailDecision }} compareLabel="ช่วงก่อนหน้า" canPreview={canPreview} /></div>
-    </aside>
-  </>;
-}
-
 export function OptimizeView() {
   const { data, inBrandScope, brandFilter } = useApp();
   const todayLocal = isoDay(new Date());
@@ -307,7 +272,7 @@ export function OptimizeView() {
     [data, ads.cards, ads.source, ads.metaBudgets, ads.budgetsAt, ads.budgetsFailed, ads.salesGoals, ads.pilot?.status, ads.pilot?.summary?.lastSuccessAt, inBrandScope, brandFilter, filters.brand, todayLocal, rules]);
   const map = useMemo(() => campaignMap(v.rows, rules), [v.rows, rules]);
   const open = v.rows.find((r) => r.key === openKey) ?? null;
-  const hint = groupHint(rules);
+  const hint = groupHint();
   const groupsOf = (order) => order.map((a) => [a, v.rows.filter((r) => r.decision.action === a)]).filter(([, list]) => list.length);
   const todo = v.rows.filter((r) => ACTIONABLE.has(r.decision.action));
   const doneCount = todo.filter((r) => done.has(r.campaignId)).length;
@@ -320,7 +285,7 @@ export function OptimizeView() {
         <p className="op-stamps">
           {!v.real && <span className="op-budget-at">งบจำลองจากค่าแอด (โหมดตัวอย่าง)</span>}
           {v.real && v.budgetsAt && <span className={`op-budget-at ${v.budgetsStale ? "is-stale" : ""}`}>งบ ณ {stampOf(v.budgetsAt)}{v.budgetsStale && " — ยังไม่ได้ดึงงบของวันนี้"}</span>}
-          {v.dataThrough && <span>ค่าแอดถึง {dayOf(v.dataThrough)} ตัดสินจาก 7 วันล่าสุด</span>}
+          {v.dataThrough && <span>ค่าแอดถึง {dayOf(v.dataThrough)} · 7 วันล่าสุด</span>}
         </p>
       </header>
       <AdsSourceNotice ads={ads} />
@@ -336,7 +301,7 @@ export function OptimizeView() {
       <header className="op-today-head">
         <div className="op-today-say">
           <h2 id="op-today-h">{todo.length ? `วันนี้ต้องแก้ ${todo.length} แคมเปญ` : !v.scopeEmpty && !v.noBudgets ? "วันนี้ยังไม่มีแคมเปญที่ต้องแก้งบ" : "วันนี้ยังตัดสินไม่ได้"}</h2>
-          {todo.length > 0 && <p>{budgetDelta !== 0 ? <>ถ้าทำครบ งบรวมต่อวัน <b>{signedBaht(budgetDelta)}/วัน</b></> : "ถ้าทำครบ งบรวมต่อวันเท่าเดิม"} ไปแก้ใน Ads Manager แล้วติ๊กไว้กันลืม</p>}
+          {todo.length > 0 && <p>{budgetDelta !== 0 ? <>ทำครบ งบรวม <b>{signedBaht(budgetDelta)}/วัน</b></> : "ทำครบ งบรวมเท่าเดิม"}</p>}
         </div>
         {todo.length > 0 && <div className="op-progress">
           <span>ทำแล้ว {doneCount}/{todo.length}</span>
@@ -349,9 +314,9 @@ export function OptimizeView() {
         <div className="op-ledger">
           {v.bridge ? <section aria-labelledby="op-bridge-h"><h3 id="op-bridge-h">งบต่อวัน</h3><Bridge b={v.bridge} /></section>
             : <p className="op-muted">ยังไม่มีงบที่ต้องเปลี่ยน</p>}
-          {v.projection && <p className="op-line">ถ้าทำตามทั้งหมด ผลลัพธ์ต่อวัน<b>{resultsChangeText(v.projection.resultsPerDay)}</b>
+          {v.projection && <p className="op-line">ถ้าทำตามทั้งหมด แชทต่อวัน<b>{resultsChangeText(v.projection.resultsPerDay)}</b>
             {v.projection.costPerResult[0] != null && v.projection.costPerResult[1] != null && <> ต้นทุนเฉลี่ย <b>{baht(v.projection.costPerResult[0])} → {baht(v.projection.costPerResult[1])}</b></>}
-            <small>ประมาณจาก 7 วันล่าสุด เพิ่มงบแล้วต้นทุนมักขึ้น</small></p>}
+            <small>ประมาณการ</small></p>}
           {v.moves.length > 0 && <ul className="op-moves" aria-label="ย้ายงบ">
             {v.moves.map((m) => <li key={`${m.campaignId}-${m.toId}`}><ArrowLeftRight size={16} aria-hidden="true" /><span>ย้าย <b>{baht(m.amount)}/วัน</b> จาก {m.name} ไป {m.toName}</span></li>)}
           </ul>}
@@ -382,7 +347,7 @@ export function OptimizeView() {
             </div>)}
           </div>}
         </>}
-      <p className="op-foot">เว็บนี้อ่านงบอย่างเดียว ไม่เปลี่ยนอะไรใน Meta กดไอคอนลิงก์เพื่อไปแก้ใน Ads Manager ติ๊ก "ทำแล้ว" จำเฉพาะเครื่องนี้</p>
+      <p className="op-foot">เว็บนี้ไม่เปลี่ยนอะไรใน Meta</p>
     </section>
 
     <CreativeVerdicts v={v.creatives} onOpen={setOpenKey} winners={v.winners} refresh={v.refresh} />
@@ -394,9 +359,9 @@ export function OptimizeView() {
           <td>{e.kind === "budget" ? `งบ ${e.from == null ? "—" : baht(e.from)} → ${e.to == null ? "—" : baht(e.to)}` : `สถานะ ${e.from ?? "—"} → ${e.to ?? "—"}`}</td>
           {[e.after3, e.after7].map((m, i) => <td key={i} className={`op-m op-m--${m.status}`}>{MEASURE[m.status]}{m.before != null && m.after != null && <small> {baht(m.before)} → {baht(m.after)}</small>}</td>)}
         </tr>)}</tbody></table>
-        : <p className="op-muted">ยังไม่เห็นการปรับงบหรือเปิด/ปิดแคมเปญ ระบบจับได้จากงบที่ดึงทุกเช้า</p>}
+        : <p className="op-muted">ยังไม่มีการปรับงบ</p>}
     </section>
     </>}
-    {open && <Drawer row={open} onClose={() => setOpenKey(null)} canPreview={ads.canPreview} />}
+    {open && <OptimizeDrawer row={open} rules={rules} onClose={() => setOpenKey(null)} canPreview={ads.canPreview} done={done.has(open.campaignId)} onToggle={toggleDone} />}
   </main>;
 }

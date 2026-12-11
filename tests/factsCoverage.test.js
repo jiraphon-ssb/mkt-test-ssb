@@ -93,7 +93,15 @@ describe.each(CASES)("โหลดบางส่วนแล้วตัวเ�
     expect(used(ab)).toEqual(used(aa));
   });
   it("แคมเปญ", () => {
-    same(buildCampaignsModel({ ...common, ads: full, filters, todayLocal: TODAY }), buildCampaignsModel({ ...common, ads: part, filters, todayLocal: TODAY }));
+    const a = buildCampaignsModel({ ...common, ads: full, filters, todayLocal: TODAY }), b = buildCampaignsModel({ ...common, ads: part, filters, todayLocal: TODAY });
+    /* cards = การ์ดที่โหลดมา (หน้าเจาะ 3 ชั้นใช้ · สเปก 2026-12-11) — สั้นลงตามที่โหลด จึงเทียบเฉพาะการ์ดในช่วง + ช่วงเทียบ
+       ค่าอื่นทุกตัวต้องเท่ากัน · งบ Meta ต่อแถวต้องเท่ากัน */
+    const { cards: ca, ...restA } = a, { cards: cb, ...restB } = b;
+    same(restA, restB);
+    const lo = [a.range.start, a.prevRange?.start].filter(Boolean).sort()[0];
+    const used = (list) => list.filter((c) => c.metrics?.measured_at >= lo && c.metrics.measured_at < a.range.end).map((c) => c.id).sort();
+    expect(used(cb)).toEqual(used(ca));
+    expect(b.rows.map((r) => b.budgetFor(r))).toEqual(a.rows.map((r) => a.budgetFor(r)));
   });
   it("Creative", () => {
     const rows = (ads) => creativeRowsFor({ ...common, ads, period: filters.period, from: filters.from, to: filters.to, today: TODAY }).all;

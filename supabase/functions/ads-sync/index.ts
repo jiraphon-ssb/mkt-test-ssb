@@ -7,6 +7,7 @@ import { refreshGoogleAccessToken } from "../_shared/googleOAuth.js";
 import { syncError, syncRange, todayInTimeZone } from "../_shared/metaInsights.js";
 import { validateExplicitRange } from "../_shared/adsBackfill.js";
 import { shouldSyncBudgets, syncCampaignBudgets } from "../_shared/adsBudgetSync.js";
+import { syncAdSettings } from "../_shared/adSettings.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const STALE_RUN_MINUTES = 8;   // Edge Function ถูกตัดที่ ~150–400 วินาที · run ที่เกิน 8 นาทีตายแน่แล้ว
@@ -68,6 +69,7 @@ Deno.serve(async (request) => {
     runId = run.id;
 
     let facts, summary;
+    let googleAccess: string | null = null, googleLogin: string | null = null;
     let metaToken: string | null = null;   // ใช้ต่อตอนดึงงบแคมเปญหลังเขียนค่าแอด
     if (connection.provider === "google") {
       const token = await decryptTokenFor(authorization, "google");
@@ -81,6 +83,8 @@ Deno.serve(async (request) => {
         clientId: env("GOOGLE_OAUTH_CLIENT_ID"), clientSecret: env("GOOGLE_OAUTH_CLIENT_SECRET"),
         refreshToken: token, fetch,
       });
+      googleAccess = fresh.accessToken;
+      googleLogin = authorized?.login_customer_id ?? null;
       ({ facts, summary } = await collectGoogleFacts({
         customerId: connection.external_account_id, from: range.from, to: range.to, config,
         accessToken: fresh.accessToken, loginCustomerId: authorized?.login_customer_id ?? null, fetch, sleep,
@@ -134,7 +138,13 @@ Deno.serve(async (request) => {
       ? await syncCampaignBudgets({ db, connection, token: metaToken, version: graphVersion(), fetch, sleep })
       : null;
     if (budgets?.error) console.error("[ads-sync] budgets", budgets.error);
-    return json(request, { runId, mode, from: range.from, to: range.to, rowsWritten: written, summary, budgets });
+    // Capture today's settings only. Historical backfills cannot reconstruct past settings.
+    const settings = range.to === today ? await syncAdSettings({
+      db, connection, token: metaToken ?? googleAccess, version: metaToken ? graphVersion() : null,
+      loginCustomerId: googleLogin, fetch, sleep, facts,
+    }) : null;
+    if (settings?.error) console.error("[ads-sync] settings", settings.error);
+    return json(request, { runId, mode, from: range.from, to: range.to, rowsWritten: written, summary, budgets, settings });
   } catch (error) {
     const code = publicSyncCode(error);
     console.error("[ads-sync]", code, error instanceof Error ? error.message : error, (error as { detail?: string })?.detail ?? "");

@@ -3,10 +3,20 @@
    มี dialog ซ้อนข้างใน (หน้าต่างครีเอทีฟในแผงแคมเปญ) = ให้ตัวในจัดการ Esc/Tab เอง */
 import { useEffect, useRef } from "react";
 
-const FOCUSABLE = "button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])";
+const FOCUSABLE = "button:not([disabled]), summary, a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])";
 const nestedDialog = (root, from) => {
   const inner = from?.closest?.("[role='dialog']");
   return inner && inner !== root ? inner : root.querySelector("[role='dialog']");
+};
+
+// ไม่นับปุ่มใน sidebar ที่ซ่อนบนมือถือ หรือเนื้อหาของ details ที่ยังพับอยู่
+const visibleWithin = (element, root) => {
+  for (let node = element; node && node !== root; node = node.parentElement) {
+    const style = getComputedStyle(node);
+    if (node.hidden || node.inert || style.display === "none" || style.visibility === "hidden") return false;
+    if (node.tagName === "DETAILS" && !node.open && !node.querySelector("summary")?.contains(element)) return false;
+  }
+  return true;
 };
 
 /** active: dialog เปิดอยู่ · ref: กล่อง dialog · onClose: ปิด (อ่านค่าล่าสุดเสมอ) · initialFocus: ref ของตัวที่ควรได้ focus แรก */
@@ -27,7 +37,7 @@ export function useDialogFocus(active, ref, onClose, initialFocus = null) {
       }
       if (event.key !== "Tab" || !root.contains(event.target)) return;
       if (nestedDialog(root, event.target)) return;
-      const items = [...root.querySelectorAll(FOCUSABLE)].filter((el) => !nestedDialog(root, el));
+      const items = [...root.querySelectorAll(FOCUSABLE)].filter((el) => !nestedDialog(root, el) && visibleWithin(el, root));
       if (!items.length) return;
       const first = items[0], last = items[items.length - 1];
       if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }

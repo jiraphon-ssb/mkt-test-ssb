@@ -96,7 +96,7 @@ const decision = (action, row, budgetNow, budgetNext, why, extra = {}) => ({
   action, label: OPTIMIZE_LABEL[action], tone: TONE[action], budgetNow, budgetNext, why: why.filter(Boolean),
   note: null, confidence: confidenceOf(row.leads ?? 0), roasUp: false, wantsIncrease: null, ...extra,
 });
-const ratioWhy = (row, avg, ratio, cheaper) => `ต้นทุนต่อผลลัพธ์ ${fmtMoney(row.cpl)} ${cheaper ? "ถูก" : "แพง"}กว่าเฉลี่ยแบรนด์ ${fmtMoney(avg)} (${fmtNum(ratio, 2)} เท่า)`;
+const ratioWhy = (row, avg, ratio, cheaper) => `ต้นทุนต่อแชท ${fmtMoney(row.cpl)} ${cheaper ? "ถูก" : "แพง"}กว่าเฉลี่ยแบรนด์ ${fmtMoney(avg)} (${fmtNum(ratio, 2)} เท่า)`;
 
 /**
  * ตัวตัดสินต่อแคมเปญ
@@ -116,9 +116,9 @@ export function optimizeDecision(row, { budget = null, today, rules = OPTIMIZE_R
     const lowResults = row.complete && row.days >= MIN_DAYS && (row.leads ?? 0) < MIN_LEADS && row.brandCpl > 0;
     if (lowResults && !(row.leads > 0) && row.spend >= row.brandCpl * NO_RESULT_SPEND_X)
       return decision("pause", row, now, now == null ? null : 0,
-        [`ใช้ไป ${fmtMoney(row.spend)} (≥ ${NO_RESULT_SPEND_X} เท่าของต้นทุนเฉลี่ยแบรนด์ ${fmtMoney(row.brandCpl)}) ยังไม่มีผลลัพธ์`]);
+        [`ใช้ไป ${fmtMoney(row.spend)} (≥ ${NO_RESULT_SPEND_X} เท่าของต้นทุนเฉลี่ยแบรนด์ ${fmtMoney(row.brandCpl)}) ยังไม่มีแชท`]);
     if (lowResults && row.cplRatio != null && row.cplRatio >= rules.pauseAbove)
-      return decision("pause", row, now, now == null ? null : 0, [ratioWhy(row, row.brandCpl, row.cplRatio, false), `ผลลัพธ์ ${row.leads} ยังน้อย แต่แพงเกิน ${fmtNum(rules.pauseAbove, 1)} เท่าชัดเจน`]);
+      return decision("pause", row, now, now == null ? null : 0, [ratioWhy(row, row.brandCpl, row.cplRatio, false), `ได้ ${row.leads} แชท ยังน้อย แต่แพงเกิน ${fmtNum(rules.pauseAbove, 1)} เท่าชัดเจน`]);
     return decision("wait", row, now, now, [base.why, base.next]);
   }
   if (base.tag === "idle") return decision("keep", row, now, now, [base.why], { note: base.next });
@@ -134,7 +134,7 @@ export function optimizeDecision(row, { budget = null, today, rules = OPTIMIZE_R
   const costly = !sells && ((ratio != null && ratio >= rules.decreaseAbove) || targetOver || (row.cpl != null && row.cpl > actionRules.highCpl));
   if (costly && ratio != null && ratio >= rules.pauseAbove) return decision("pause", row, now, now == null ? null : 0, [ratioWhy(row, row.brandCpl, ratio, false)], { note: fatigueNote });
   if (costly) {
-    const why = targetOver ? `ต้นทุนต่อผลลัพธ์ ${fmtMoney(row.cpl)} เกินเพดานแบรนด์ ${fmtMoney(targets.cpl)}` : ratio != null ? ratioWhy(row, row.brandCpl, ratio, false) : base.why;
+    const why = targetOver ? `ต้นทุนต่อแชท ${fmtMoney(row.cpl)} เกินเพดานแบรนด์ ${fmtMoney(targets.cpl)}` : ratio != null ? ratioWhy(row, row.brandCpl, ratio, false) : base.why;
     if (budget.learning) return decision("learning", row, now, now, [why, "Meta กำลังเรียนรู้ — ปรับงบตอนนี้จะเริ่มเรียนรู้ใหม่ รอให้ผ่านก่อน"], { note: fatigueNote });
     const next = now == null ? null : Math.max(rules.minDailyBudget, floorTens(now * (1 - rules.decreaseStep)));
     return decision("decrease", row, now, next, [why], { note: fatigueNote });

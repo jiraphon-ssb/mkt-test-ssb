@@ -108,6 +108,7 @@ export function factsToAdCards(facts = [], connections = [], { today, creatives 
       campaign,
       campaign_id: f.campaign_id ?? "",
       ad_group: f.ad_group_name || f.ad_group_id || null,
+      ad_group_id: f.ad_group_id ?? "",   // คีย์ชุดโฆษณาของหน้าแคมเปญเจาะ 3 ชั้น (ชื่อซ้ำได้)
       ad_id: f.ad_id ?? "",
       creative: f.ad_name || f.ad_id || null,
       creative_data: creativeAssetFromRow(creativeByAd.get(`${f.connection_id}|${f.ad_id}`)),

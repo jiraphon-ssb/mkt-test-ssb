@@ -1,9 +1,8 @@
 /* คำสั้นข้างชื่อหน้าในเมนูปุ่มลอย = เหตุผลที่ควรเข้าไปดู (mockup nav-island 9 ธ.ค. 69)
    ไม่มีอะไรต้องทำ = ไม่ขึ้นคำ (เงียบ ไม่ใช่ "ปกติ" ทุกบรรทัด) · ตัวเลขมาจากโมเดลชุดเดียวกับหน้านั้น */
 import { describe, expect, it } from "vitest";
-import { campaignsNote, creativesNote, overviewNote, syncNote } from "../src/shell/pageNotes.js";
+import { creativesNote, optimizeNote, overviewNote, syncNote } from "../src/shell/pageNotes.js";
 
-const row = (tag) => ({ decision: { tag }, spend: 100 });
 
 describe("overviewNote — จังหวะยอดของแบรนด์ที่ดู", () => {
   it("ยังไม่รู้จังหวะ = ไม่มีคำ", () => expect(overviewNote(null)).toBeNull());
@@ -15,18 +14,21 @@ describe("overviewNote — จังหวะยอดของแบรนด�
   });
 });
 
-describe("campaignsNote — แคมเปญที่ต้องลงมือ", () => {
-  it("ไม่มีควรหยุด/ควรแก้ = ไม่มีคำ", () => {
-    expect(campaignsNote([row("scale"), row("good"), row("wait")])).toBeNull();
-    expect(campaignsNote([])).toBeNull();
+/* 11 ธ.ค. (อาร์ต "ย้ายไป Optimize"): หน้าแคมเปญไม่มีคำตัดสินแล้ว → คำบนเมนูย้ายไปที่ Optimize แอด
+   นับแบบเดียวกับหัวหน้า Optimize "วันนี้ต้องแก้ N แคมเปญ" (ปิด · ลดงบ · เพิ่มงบ · ย้ายงบ) */
+describe("optimizeNote — แคมเปญที่วันนี้ต้องแก้", () => {
+  const op = (action) => ({ decision: { action } });
+  it("ไม่มีแคมเปญต้องแก้ (คงไว้/รอ/เรียนรู้) = ไม่มีคำ", () => {
+    expect(optimizeNote([op("keep"), op("wait"), op("learning")])).toBeNull();
+    expect(optimizeNote([])).toBeNull();
   });
-  it("มีแต่ควรแก้ = 'n ควรแก้'", () => {
-    expect(campaignsNote([row("fix"), row("fix"), row("fix"), row("good")])).toMatchObject({ text: "3 ควรแก้", tone: "near" });
+  it("มีต้องปิด = โทนแดง · title แยกตามสิ่งที่ต้องทำ", () => {
+    const n = optimizeNote([op("pause"), op("decrease"), op("increase"), op("keep")]);
+    expect(n).toMatchObject({ text: "3 ต้องแก้", tone: "bad" });
+    expect(n.title).toBe("วันนี้ต้องแก้ 3 แคมเปญ · ปิด 1 · ลดงบ 1 · เพิ่มงบ 1");
   });
-  it("มีควรหยุด = ขึ้นควรหยุดก่อน (เร่งกว่า) · title บอกครบทั้งสองกลุ่ม", () => {
-    const n = campaignsNote([row("stop"), row("fix"), row("fix")]);
-    expect(n).toMatchObject({ text: "1 ควรหยุด", tone: "bad" });
-    expect(n.title).toBe("ควรหยุด 1 · ควรแก้ 2 แคมเปญ (เดือนนี้)");
+  it("ไม่มีต้องปิด = โทนเหลือง · ย้ายงบนับด้วย", () => {
+    expect(optimizeNote([op("move"), op("move"), op("increase")])).toMatchObject({ text: "3 ต้องแก้", tone: "near", title: "วันนี้ต้องแก้ 3 แคมเปญ · เพิ่มงบ 1 · ย้ายงบ 2" });
   });
 });
 

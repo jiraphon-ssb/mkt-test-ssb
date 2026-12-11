@@ -1,0 +1,102 @@
+import { useState } from "react";
+import { DEFAULT_RULES, validRules } from "./campaignInsights.js";
+import { columnKeys } from "./campaignColumns.js";
+
+export const PAGES = {
+  table: "แคมเปญ",
+  review: "รายการที่ควรตรวจ",
+  breakdown: "ที่มาของผลต่าง",
+  compare: "เปรียบเทียบ",
+  history: "ประวัติการเปลี่ยนแปลง",
+};
+export const DEFAULT_TABLE = { sort: "spend", dir: "desc", picks: [], deltas: true };
+const object = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+const text = (value) => typeof value === "string" ? value : "";
+const ids = (value) => Array.isArray(value) ? [...new Set(value.filter((x) => typeof x === "string"))].slice(0, 4) : [];
+const defaultBook = () => ({ columns: {}, deltas: {}, saved: [], rules: DEFAULT_RULES, seen: {} });
+export function cleanView(value) {
+  if (!object(value) || !object(value.route) || !Object.hasOwn(PAGES, value.route.page) || !object(value.filters)) return null;
+  const r = value.route, f = value.filters;
+  const route = {
+    page: r.page,
+    days: [1, 3, 7, 14].includes(r.days) ? r.days : 3,
+    ids: ids(r.ids),
+    only: !!r.only,
+    analysis: !!r.analysis,
+    done: !!r.done,
+  };
+  for (const k of ["item", "mode", "metric", "level", "event", "query", "field", "kind", "reason"]) {
+    if (typeof r[k] === "string") route[k] = r[k];
+  }
+  const filters = Object.fromEntries(
+    ["period", "compare", "from", "to", "brand", "channel", "q", "status", "tab", "fc", "fs", "columns"].map((k) => [k, text(f[k])]),
+  );
+  const table = {
+    sort: text(value.table?.sort) || "spend",
+    dir: value.table?.dir === "asc" ? "asc" : "desc",
+    picks: ids(value.table?.picks),
+    deltas: value.table?.deltas !== false,
+  };
+  return {
+    route,
+    filters,
+    table,
+    keys: Array.isArray(value.keys) ? value.keys.filter((k) => typeof k === "string") : null,
+    rules: validRules(value.rules) ? value.rules : DEFAULT_RULES,
+  };
+}
+export function readBook(key) {
+  try {
+    const data = JSON.parse(localStorage.getItem(key));
+    if (!object(data)) return defaultBook();
+    const book = defaultBook();
+    if (validRules(data.rules)) book.rules = data.rules;
+    if (object(data.columns)) {
+      for (const [slot, list] of Object.entries(data.columns)) {
+        if (Array.isArray(list) && slot.includes("|")) book.columns[slot] = list.filter((x) => typeof x === "string");
+      }
+    }
+    if (object(data.deltas)) {
+      for (const [slot, show] of Object.entries(data.deltas)) {
+        if (typeof show === "boolean" && slot.includes("|")) book.deltas[slot] = show;
+      }
+    }
+    if (object(data.seen)) {
+      for (const [period, map] of Object.entries(data.seen)) {
+        if (object(map) && /^\d{4}-\d\d-\d\d:/.test(period)) {
+          book.seen[period] = Object.fromEntries(Object.entries(map).filter(([, v]) => Array.isArray(v)));
+        }
+      }
+    }
+    if (Array.isArray(data.saved)) {
+      for (const item of data.saved) {
+        const view = cleanView(item?.view);
+        if (view && text(item.name).trim() && text(item.id) && !book.saved.some((row) => row.id === item.id)) {
+          book.saved.push({ id: item.id, name: item.name, pinned: !!item.pinned, view });
+        }
+      }
+    }
+    return book;
+  } catch {
+    return defaultBook();
+  }
+}
+export function useBook(key) {
+  const [book, set] = useState(() => readBook(key));
+  const [failed, fail] = useState(false);
+  function patch(fields) {
+    const next = { ...book, ...fields };
+    set(next);
+    try {
+      localStorage.setItem(key, JSON.stringify(next));
+      fail(false);
+    } catch {
+      fail(true);
+    }
+  }
+  return { book, patch, failed };
+}
+export const slotFor = (channel, kind) => channel + "|" + kind;
+export function viewColumns(book, channel, kind, preset) {
+  return columnKeys(channel, kind, book.columns[slotFor(channel, kind)], preset);
+}

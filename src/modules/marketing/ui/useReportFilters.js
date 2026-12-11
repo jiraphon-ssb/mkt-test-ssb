@@ -25,8 +25,9 @@ export function useReportFilters(page = NO_PAGE) {
     if (next.toString() !== query) setParams(next, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filters]);
-  const update = useCallback((patch) => {
-    setParams((prev) => writeReportFilters(prev, { ...readReportFilters(prev, readSession(), { today, page }), ...patch }, { page }), { replace: true });
+  /* { push: true } = เพิ่มใน history (ปุ่ม Back ย้อนได้) — ใช้ตอนเจาะชั้นในหน้าแคมเปญ · ปกติแทนที่ */
+  const update = useCallback((patch, { push = false } = {}) => {
+    setParams((prev) => writeReportFilters(prev, { ...readReportFilters(prev, readSession(), { today, page }), ...patch }, { page }), { replace: !push });
   }, [setParams, today, page]);
   return [filters, update];
 }

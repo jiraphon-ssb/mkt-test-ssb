@@ -74,3 +74,28 @@ describe("buildCampaignsModel — เกณฑ์ Optimize ที่บันท
     expect([loose.tag, loose.why]).not.toEqual([strict.tag, strict.why]);
   });
 });
+
+/* แผงแคมเปญเปิดดูชิ้นงานด้วยไม้บรรทัดชุดเดียวกับหน้า Optimize — ใช้เกณฑ์ที่ทีมตั้ง ไม่ใช่ค่าเริ่ม */
+it("model ส่งเกณฑ์ Optimize ที่ทีมตั้งออกมาให้แผง", () => {
+  expect(build().rules).toMatchObject({ increaseBelow: 0.7, decreaseAbove: 1.5, pauseAbove: 2.5 });
+});
+
+/* หน้าแคมเปญเจาะ 3 ชั้น (สเปก 2026-12-11-campaign-drilldown): model ส่งการ์ด ช่วงเทียบ และงบ Meta ล่าสุดให้หน้าชั้น */
+describe("buildCampaignsModel — ข้อมูลของหน้าชั้น", () => {
+  it("ข้อมูลตัวอย่าง: มีการ์ด · budgetFor ได้งบรายวันจำลอง", () => {
+    const v = build();
+    expect(v.cards.length).toBe(3);
+    expect(v.budgetFor(v.rows[0])?.daily_budget).toBeGreaterThan(0);
+    expect(v).toHaveProperty("prevRange");
+  });
+  it("ข้อมูลจริงไม่มี metaBudgets = budgetFor คืน null (ไม่เดา)", () => {
+    const v = build({}, { source: "meta_pilot", pilot: { status: "ready", summary: {} } });
+    expect(v.budgetFor(v.rows[0])).toBeNull();
+  });
+  it("ข้อมูลจริง: จับคู่งบด้วย campaign_id ของการ์ด · ใช้ snapshot ล่าสุด", () => {
+    const withId = cards.map((c) => ({ ...c, campaign_id: c.id === "c" ? "777" : "888" }));
+    const v = build({}, { cards: withId, source: "meta_pilot", pilot: { status: "ready", summary: {} },
+      metaBudgets: [{ campaign_id: "777", daily_budget: 500, observed_at: "2026-09-25T01:00:00Z" }, { campaign_id: "777", daily_budget: 900, observed_at: "2026-09-26T01:00:00Z" }] });
+    expect(v.budgetFor(v.rows.find((r) => r.name === "JD1 | RE | VDO | เปิด"))?.daily_budget).toBe(900);
+  });
+});

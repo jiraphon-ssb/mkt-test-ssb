@@ -1,7 +1,9 @@
 /* ตัวเลขทั้งหน้าแคมเปญจากข้อมูล + ตัวกรอง — logic ล้วน (แยกจาก component ให้เทสได้) */
 import { analyticsCards } from "../mktAnalytics.js";
 import { adChannelsByBrand, adsChannelList, filterByChannel, revenueBasisCards } from "../adsOverview.js";
-import { campaignRows, campaignDecision, campaignsByBrand, latestSpendDay, withSpendShare } from "../adsCampaigns.js";
+import { campaignKeyOf, campaignRows, campaignDecision, campaignsByBrand, latestSpendDay, withSpendShare } from "../adsCampaigns.js";
+import { latestBudgets } from "../optimize/optimizeModel.js";
+import { demoMetaBudgets } from "../optimize/demoBudgets.js";
 import { campaignDeliveryOf, statusSnapshotNote } from "../creatives/creativeStatus.js";
 import { compareRange, dataCutoff, effectiveCompare, isoDay, periodRange, syncedThrough } from "../adsScope.js";
 import { combineTargets, normalizeTargets, periodForTargets, plansFromTargets } from "../adsTargets.js";
@@ -36,7 +38,7 @@ export function buildCampaignsModel({ data, ads, inBrandScope, brandFilter, filt
     const cutoff = ads.source === "meta_pilot" ? dataCutoff(todayLocal, dataThrough) : null;
     const range = periodRange(period, customFrom, customTo, new Date(), cutoff);
     const before = compareRange(period, range, compare);
-    const brands = (data.brands ?? []).filter((b) => b.active !== false && (brandFilter === "all" || b.id === brandFilter));
+    const brands = (data.brands ?? []).filter((b) => b.active !== false && (brandFilter === "all" || b.id === brandFilter || (brandFilter === "multi" && inBrandScope({brand_id:b.id}))));
     const selectedBrand = brandSel === "all" || brands.some((b) => b.id === brandSel) ? brandSel : "all";
     const month = isoDay(new Date()).slice(0, 7);
     const shownFrom = isoDay(new Date(range.start)), shownTo = range.end > range.start ? isoDay(new Date(new Date(range.end).getTime() - 1)) : shownFrom;
@@ -63,11 +65,19 @@ export function buildCampaignsModel({ data, ads, inBrandScope, brandFilter, filt
        เทียบกันตรงๆ จะติด "ตรวจแก้" ทุกแคมเปญ · ไม่มีเพดาน = กฎกลาง */
     const decisionTargets = (brandId) => real ? (targets[brandId]?.cpl != null ? { cpl: targets[brandId].cpl } : null) : targets[brandId] ?? null;
     /* เกณฑ์เพิ่ม/ลด/ปิดชุดเดียวกับหน้า Optimize (แท็บกฎ · 11 ธ.ค.) — สองหน้าต้องไม่ตัดสินขัดกัน */
-    const ruleOpts = campaignRuleOpts(normalizeOptimizeRules(data.settings?.ads_control?.optimizeRules));
+    const rules = normalizeOptimizeRules(data.settings?.ads_control?.optimizeRules);
+    const ruleOpts = campaignRuleOpts(rules);
     const rows = withSpendShare(filtered).map((r) => ({ ...r, decision: campaignDecision(r, decisionTargets(r.brandId), undefined, { roasFromMeta: !real, ...ruleOpts }) }));
     const brandSums = campaignsByBrand(all);
+    /* หน้าแคมเปญเจาะ 3 ชั้น (สเปก 2026-12-11-campaign-drilldown): งบ Meta ล่าสุดต่อแคมเปญ
+       ข้อมูลจริง = snapshot จาก ads-sync · ข้อมูลตัวอย่าง = งบจำลองชุดเดียวกับหน้า Optimize · ไม่มี = null */
+    const budgets = latestBudgets(real ? (ads.metaBudgets ?? []) : demoMetaBudgets(scoped, range, todayLocal));
+    const budgetFor = (row) => {
+      const id = scoped.find((c) => c.campaign_id && campaignKeyOf(c) === row.key)?.campaign_id;
+      return (id && budgets.get(id)) || budgets.get(row.key) || null;
+    };
     return {
-      rows, brands, selectedBrand, byBrand: brandSums.byBrand,
+      rows, rules, brands, selectedBrand, byBrand: brandSums.byBrand, cards: scoped, prevRange: before, budgetFor,
       /* เป้า: แบรนด์ที่เลือก หรือรวมทุกแบรนด์ในขอบเขต — ตัวเลขจริงเทียบใน CampaignsTable (ตามมุมมองที่กรองอยู่) */
       goalTargets: real ? realGoalTargets(brands, selectedBrand, salesTargets, ads.salesGoals, goalMonth)
         : selectedBrand === "all" ? combineTargets(brands.map((b) => targets[b.id])) : normalizeTargets(targets[selectedBrand]),
