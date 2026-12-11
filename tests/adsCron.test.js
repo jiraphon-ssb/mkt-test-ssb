@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { planCreativeTargets, planCronJobs, planReconcileTargets, salesDue, summarizeTick, tokenWarning } from "../supabase/functions/_shared/adsCron.js";
+import { planCreativeTargets, planCronJobs, planReconcileTargets, salesDue, summarizeTick, tokenWarning, syncNote } from "../supabase/functions/_shared/adsCron.js";
 
 const NOW = "2026-09-16T10:00:00.000Z";
 const conn = (id, patch = {}) => ({ id, status: "connected", authorization_id: "auth-" + id, timezone: "Asia/Bangkok", config: { backfillDays: 31 }, ...patch });
@@ -208,5 +208,15 @@ describe("tokenWarning — เตือนก่อน token หมดอาย�
     expect(tokenWarning("2026-09-15T00:00:00.000Z", at("2026-09-16T10:00:00Z"))).toEqual({ code: "META_TOKEN_INVALID", daysLeft: 0 });
     expect(tokenWarning(null, at("2026-09-16T10:00:00Z"))).toBeNull();
     expect(tokenWarning("ไม่ใช่เวลา", at("2026-09-16T10:00:00Z"))).toBeNull();
+  });
+});
+
+/* รีวิวท้ายงาน Optimize: ดึงงบแคมเปญพังแต่ค่าแอดสำเร็จ = ต้องเห็นในประวัติ sync (สเปก ads-optimize ข้อ 6) ไม่ใช่เงียบหาย */
+describe("syncNote", () => {
+  it("งบแคมเปญดึงไม่ได้ = note เป็นรหัสนั้น · ไม่มีปัญหา = null · ปัญหาเดิมยังมาก่อน", () => {
+    expect(syncNote({ rowsWritten: 10, budgets: { written: 0, unchanged: 0, error: "BUDGET_SYNC_FAILED" } })).toBe("BUDGET_SYNC_FAILED");
+    expect(syncNote({ rowsWritten: 10, budgets: { written: 3, unchanged: 2, error: null } })).toBe(null);
+    expect(syncNote({ hashImages: { reason: "HASH_LOOKUP_FAILED" }, budgets: { error: "BUDGET_SYNC_FAILED" } })).toBe("HASH_LOOKUP_FAILED");
+    expect(syncNote(null)).toBe(null);
   });
 });

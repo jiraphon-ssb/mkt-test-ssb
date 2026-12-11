@@ -1,0 +1,9 @@
+{
+  "_note": "รูปคำตอบ GET /act_{id}/adsets?fields=campaign_id,effective_status,learning_stage_info · id ปลอม",
+  "data": [
+    { "id": "120210000000000001", "campaign_id": "120200000000000001", "effective_status": "ACTIVE", "learning_stage_info": { "status": "LEARNING", "conversions": 12 } },
+    { "id": "120210000000000002", "campaign_id": "120200000000000002", "effective_status": "ACTIVE", "learning_stage_info": { "status": "SUCCESS" } },
+    { "id": "120210000000000003", "campaign_id": "120200000000000003", "effective_status": "ACTIVE" },
+    { "id": "120210000000000004", "campaign_id": "120200000000000004", "effective_status": "ACTIVE", "learning_stage_info": { "status": "FAIL" } }
+  ]
+}

@@ -24,6 +24,7 @@ const TEXT = {
   SYNC_WRITE_FAILED: "บันทึกยอดลงฐานไม่สำเร็จ ยอดเดิมยังอยู่ครบ",
   RECONCILE_FAILED: "ตรวจยอดไม่สำเร็จ ลองใหม่อีกครั้ง",
   CREATIVE_SYNC_FAILED: "ดึง Creative ไม่สำเร็จ ยอดยังอยู่ครบ ลองใหม่ภายหลัง",
+  BUDGET_SYNC_FAILED: "ดึงงบแคมเปญจาก Meta ไม่สำเร็จ ค่าแอดยังเข้าครบ — หน้า Optimize ใช้งบรอบก่อนไปก่อน",
   SYNC_RANGE_INVALID: "ช่วงวันที่ขอดึงไม่ถูกต้อง",
   CURSOR_INVALID: "ตำแหน่งดึง Creative ต่อไม่ถูกต้อง ลองดึงใหม่",
   AD_ID_INVALID: "รหัสโฆษณาไม่ถูกต้อง",

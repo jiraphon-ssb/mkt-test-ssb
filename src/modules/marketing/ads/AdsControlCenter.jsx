@@ -19,6 +19,7 @@ import { adsErrorText } from "./adsSyncMessages.js";
 import { CreativeRulesEditor } from "../creatives/CreativeRulesEditor.jsx";
 import { GoalSettingsPanel } from "./GoalSettingsPanel.jsx";
 import { incompleteRules, normalizeCreativeRules, ruleTitle } from "../creatives/creativeRules.js";
+import { normalizeOptimizeRules } from "../optimize/optimizeRules.js";
 import "./adsSettings.css";
 
 /* ช่องทางที่เปิดใช้จริงแล้ว — Google เปิด 8 ต.ค. 69 หลังต่อ Google Ads API ได้ · ChatGPT Ads เปิด 10 ธ.ค. 69 (เชื่อมด้วย API key) */
@@ -337,7 +338,31 @@ const RULE_FIELDS = [
 
 /* แท็บกฎ (รอบ 3) — ถอดกล่อง "กฎที่ระบบต้องรักษา" (รายการตายตัว ไม่มีใครแก้/ทำอะไรกับมันได้)
    ช่องกรอกมีหน่วยอยู่ในกล่อง (เดิม "ชม." ล้นออกนอกการ์ด) · กล่องเดียวต่อเรื่อง */
-function Rules({ rules, setRules, creativeRules, setCreativeRules, brands, isLead }) {
+/* เกณฑ์ Optimize (11 ธ.ค.) — หน้า Optimize แอด + หน้าแคมเปญใช้ชุดเดียวกัน · % เก็บเป็นสัดส่วน แสดงเป็นเลขเต็ม
+   [key, ชื่อ, หน่วย, คำอธิบาย, scale (100 = แสดงเป็น %)] */
+const OPTIMIZE_FIELDS = [
+  ["increaseBelow", "เพิ่มงบเมื่อต้นทุนไม่เกิน", "เท่า", "ของต้นทุนต่อผลลัพธ์เฉลี่ยแบรนด์ (0.3–1)", 1],
+  ["decreaseAbove", "ลดงบเมื่อแพงกว่าเฉลี่ย", "เท่า", "ตั้งแต่กี่เท่าของเฉลี่ยแบรนด์ (1.1–5)", 1],
+  ["pauseAbove", "ปิดเมื่อแพงกว่าเฉลี่ย", "เท่า", "ต้องมากกว่าเกณฑ์ลดงบ ไม่งั้นใช้ค่าเริ่ม", 1],
+  ["increaseStep", "เพิ่มงบครั้งละ", "%", "ปัดขึ้นหลักสิบบาท (5–50%)", 100],
+  ["decreaseStep", "ลดงบครั้งละ", "%", "ปัดลงหลักสิบบาท (5–50%)", 100],
+  ["minUtilization", "เพิ่มได้เมื่อใช้งบถึง", "%", "ใช้งบต่อวันไม่ถึงนี้ เพิ่มงบไม่ช่วย (50–100%)", 100],
+  ["minDailyBudget", "งบต่อวันขั้นต่ำ", "บาท", "ลดงบไม่ต่ำกว่านี้ — ขั้นต่ำของบัญชี Meta", 1],
+];
+const shownRule = (value, scale) => (value === "" || value == null ? "" : Math.round(Number(value) * scale * 100) / 100);
+
+function OptimizeRulesEditor({ rules, setRules, disabled }) {
+  return <section className="acc-block" aria-labelledby="acc-opt-title">
+    <header className="acc-block-head"><div><h2 id="acc-opt-title">เกณฑ์ Optimize</h2><p>ใช้บอกว่าแคมเปญไหนควรเพิ่ม ลด หรือปิดงบ ในหน้า Optimize แอด และหน้าแคมเปญ</p></div></header>
+    <div className="acc-rule-list">{OPTIMIZE_FIELDS.map(([key, label, unit, help, scale]) => <label className="acc-rule" key={key}>
+      <span><strong>{label}</strong><small>{help}</small></span>
+      <span className="acc-input-unit"><input type="number" min={0} step={scale === 100 ? 1 : 0.05} disabled={disabled} value={shownRule(rules[key], scale)}
+        onChange={(e) => { const raw = e.target.value; setRules((current) => ({ ...current, [key]: raw === "" ? "" : Number(raw) / scale })); }} /><b>{unit}</b></span>
+    </label>)}</div>
+  </section>;
+}
+
+function Rules({ rules, setRules, creativeRules, setCreativeRules, optimizeRules, setOptimizeRules, brands, isLead }) {
   return <div className="acc-stack">
     <section className="acc-block" aria-labelledby="acc-rules-title">
       <header className="acc-block-head"><div><h2 id="acc-rules-title">เกณฑ์ข้อมูล</h2><p>ใช้ตัดสินป้ายสถานะข้อมูลทุกหน้า และผลตรวจยอด</p></div></header>
@@ -346,6 +371,7 @@ function Rules({ rules, setRules, creativeRules, setCreativeRules, brands, isLea
         <span className="acc-input-unit"><input type="number" min={floor} disabled={!isLead} value={Math.max(floor, Number(rules[key]) || 0)} onChange={(e) => setRules((current) => ({ ...current, [key]: numberValue(e.target.value) }))} /><b>{unit}</b></span>
       </label>)}</div>
     </section>
+    <OptimizeRulesEditor rules={optimizeRules} setRules={setOptimizeRules} disabled={!isLead} />
     <CreativeRulesEditor rules={creativeRules} setRules={setCreativeRules} brands={brands} disabled={!isLead} />
   </div>;
 }
@@ -447,6 +473,7 @@ export function AdsControlCenter({ brands, saved, onSave, toast, ads = null }) {
   const [config, setConfig] = useState(() => ({ mappings: initial.mappings ?? {}, sources: initial.sources ?? {} }));
   const [rules, setRules] = useState(() => withFloors({ ...DEFAULT_RULES, reconciliationTolerance: 1, ...(initial.rules ?? {}) }));
   const [creativeRules, setCreativeRules] = useState(() => normalizeCreativeRules(initial.creativeRules));
+  const [optimizeRules, setOptimizeRules] = useState(() => normalizeOptimizeRules(initial.optimizeRules));
   const { demo, user } = useAuth();
   const isLead = user?.role === "team_lead";
   const [linking, setLinking] = useState(false);
@@ -458,7 +485,7 @@ export function AdsControlCenter({ brands, saved, onSave, toast, ads = null }) {
      replaceByProvider: อาร์ตกด "ใช้ key นี้แทนบัญชีแบบไฟล์เดิม" → ส่ง replace[brandId] = connection id ของแถวไฟล์ แล้วบันทึกซ้ำ */
   const save = async (replaceByProvider = {}) => {
     /* targets: แท็บเป้าถอดแล้ว (ข้อมูลจริงใช้เป้าระบบขาย) — เก็บค่าเดิมไว้ให้โหมดข้อมูลจำลองอ่านต่อ ไม่ลบทิ้ง */
-    const next = { mappings: config.mappings, sources: config.sources, targets: initial.targets ?? {}, rules, creativeRules: normalizeCreativeRules(creativeRules), updatedAt: new Date().toISOString() };
+    const next = { mappings: config.mappings, sources: config.sources, targets: initial.targets ?? {}, rules, creativeRules: normalizeCreativeRules(creativeRules), optimizeRules: normalizeOptimizeRules(optimizeRules), updatedAt: new Date().toISOString() };
     onSave(next);
     // กฎคัดครีเอทีฟที่ยังไม่มีค่าเกณฑ์ บันทึกไว้ได้แต่ไม่ถูกใช้ — บอกชื่อให้รู้ ไม่ปล่อยให้เข้าใจว่าใช้ได้แล้ว
     const pending = incompleteRules(creativeRules);
@@ -524,7 +551,8 @@ export function AdsControlCenter({ brands, saved, onSave, toast, ads = null }) {
   const snap = (value) => JSON.stringify(value ?? {});
   const baseRules = useMemo(() => withFloors({ ...DEFAULT_RULES, reconciliationTolerance: 1, ...(initial.rules ?? {}) }), [initial]);
   const dirtySources = snap(config.mappings) !== snap(initial.mappings) || snap(config.sources) !== snap(initial.sources);
-  const dirtyRules = snap(rules) !== snap(baseRules) || snap(normalizeCreativeRules(creativeRules)) !== snap(normalizeCreativeRules(initial.creativeRules));
+  const dirtyRules = snap(rules) !== snap(baseRules) || snap(normalizeCreativeRules(creativeRules)) !== snap(normalizeCreativeRules(initial.creativeRules))
+    || snap(normalizeOptimizeRules(optimizeRules)) !== snap(normalizeOptimizeRules(initial.optimizeRules));
   const dirty = dirtySources || dirtyRules;
   useEffect(() => {
     if (!dirty) return undefined;
@@ -589,7 +617,7 @@ export function AdsControlCenter({ brands, saved, onSave, toast, ads = null }) {
         conflicts={conflicts} conflictLabels={conflictLabels}
         onReplaceFile={(providerId, brandId, connectionId) => { if (!linking) save({ [providerId]: { [brandId]: connectionId } }); }} />}
       {tab === "goals" && <GoalSettingsPanel brands={brands} isLead={isLead} toast={toast} actionsSlot={actionsEl} />}
-      {tab === "rules" && <Rules rules={rules} setRules={setRules} creativeRules={creativeRules} setCreativeRules={setCreativeRules} brands={brands} isLead={isLead} />}
+      {tab === "rules" && <Rules rules={rules} setRules={setRules} creativeRules={creativeRules} setCreativeRules={setCreativeRules} optimizeRules={optimizeRules} setOptimizeRules={setOptimizeRules} brands={brands} isLead={isLead} />}
       {tab === "reconcile" && <Reconciliation config={currentConfig} brands={brands} toast={toast} isLead={isLead} />}
     </div>
   </main>;

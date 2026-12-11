@@ -16,6 +16,20 @@ export const DECISION_LABEL = {
 };
 export const FATIGUE_LABEL = "เริ่มล้า";
 
+/** คำตัดสินหน้า Optimize แอด (สเปก 2026-12-11 ads-optimize) — บอกว่าทีมควรทำอะไรกับงบใน Ads Manager · เว็บไม่เปลี่ยนเอง */
+export const OPTIMIZE_LABEL = {
+  pause: "ปิด",
+  decrease: "ลดงบ",
+  increase: "เพิ่มงบ",
+  move: "ย้ายงบ",
+  keep: "คงไว้",
+  learning: "กำลังเรียนรู้",
+  wait: "รอข้อมูล",
+  nobudget: "ยังไม่มีงบจาก Meta",
+  unsupported: "งบอยู่ที่ชุดโฆษณา",
+  off: "ปิดอยู่แล้ว",
+};
+
 /** ตัวเลขที่ชื่อคล้ายกันแต่คนละฐาน — ชื่อบนหน้าจอต้องบอกฐานเสมอ */
 export const METRIC_LABEL = {
   result: "ผลลัพธ์",              // สิ่งที่ Meta นับให้แอด (เริ่มแชต/ฟอร์ม) — ไม่ใช่ "Lead" ของระบบขาย

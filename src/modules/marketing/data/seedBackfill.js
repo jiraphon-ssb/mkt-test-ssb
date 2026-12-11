@@ -326,6 +326,15 @@ export const CAMPAIGN_META = {
   "Remarketing — คนดูแล้วไม่ทัก": { objective: "messages", status: "active", share: 0.20 },
 };
 
+/* ผลต่อแคมเปญ (อาร์ต 11 ธ.ค. หน้า Optimize แอด): ตัวคูณ CPL/ROAS ตามลำดับ CAMPAIGN_META — เดิมทุกแคมเปญเท่ากันเป๊ะ ทุกแถวเลย "คงไว้"
+   ถ่วงตามสัดส่วนแล้ว = 1 (Σ share÷cpl = 1 · Σ share×roas = 1) → ยอดลีด/ยอดขายรวมของแพลตฟอร์มเท่าเดิม หน้าภาพรวมไม่เพี้ยน */
+export const CAMPAIGN_MIX = [
+  { cpl: [0.75, 1.1, 2.4444], roas: [1.25, 1.0, 0.4375] },   // คนเคยทักถูก · รีมาร์เก็ตแพงและขายไม่คุ้ม
+  { cpl: [1.0, 0.7, 4.0], roas: [1.0, 1.4, 0.3] },            // กลุ่มใหม่ถูกสุด · รีมาร์เก็ตเผาเงิน
+  { cpl: [0.9, 1.0, 1.3333], roas: [1.1, 1.0, 0.775] },        // ต่างกันนิดหน่อย
+];
+const MIX_BY_BRAND = { b_jt: 0, b_td: 1, b_ta: 2, b_jk: 0 };
+
 /** สัดส่วนงบ/objective/สถานะ ต่อ แบรนด์×แพลตฟอร์ม×แคมเปญ ของเดือนที่ anchor อยู่ */
 export function buildCampaignBudgets(anchorMs = Date.now()) {
   const month = new Date(anchorMs).toISOString().slice(0, 7);
@@ -397,6 +406,7 @@ export function buildMonthAds(anchorMs = Date.now()) {
   /** แจกยอดรวมลงวัน → แล้วแจกต่อลงแคมเปญตามสัดส่วน (CAMPAIGN_META.share) — บังคับผลรวมเท่าเดิมเป๊ะทั้งสองชั้น (เกจงบต้องไม่เพี้ยน)
       ทุกแคมเปญมีการ์ดทุกวันเหมือน daily facts จริง · วันสุดท้ายแบบ partial (วันนี้ = ครึ่งวัน) เมื่อ partialLast */
   const slug = (txt) => String(txt).replace(/[^a-z0-9]+/gi, "").toLowerCase();
+  const leadCarry = new Map();
   const emit = (r, dates, total, tag, partialLast = false) => {
     if (dates.length === 0 || total <= 0) return;
     const w = dates.map((_, i) => (0.7 + rnd() * 0.6) * (partialLast && i === dates.length - 1 ? 0.5 : 1));
@@ -417,12 +427,17 @@ export function buildMonthAds(anchorMs = Date.now()) {
         dayLeft -= spend;
         if (spend <= 0) return;
         const cr = CREATIVES[(i + k) % CREATIVES.length];
-        const leads = Math.max(1, Math.round(spend / r.cpl));
+        const mix = CAMPAIGN_MIX[MIX_BY_BRAND[r.brand] ?? 0];
+        /* สะสมเศษลีดข้ามวัน — เดิม max(1, ปัด) บังคับ ≥ 1 ลีด/วัน แบรนด์งบน้อย CPL เลยเพี้ยนเหลือ ~1/3 ของที่ตั้ง */
+        const carryKey = `${tag}|${r.brand}|${r.channel}|${k}`;
+        const owed = (leadCarry.get(carryKey) ?? 0) + spend / (r.cpl * mix.cpl[k]);
+        const leads = Math.floor(owed + 1e-9);
+        leadCarry.set(carryKey, owed - leads);
         const reach = Math.round(spend * 16);
         const impressions = Math.round(reach * (cr.freq + cr.decay * wear * 1.6));
         const clicks = Math.max(1, Math.round(impressions * cr.ctr * (1 - cr.decay * wear)));
         const engagement = Math.max(1, Math.round(reach * r.er));
-        const revenue = Math.round(spend * r.roas * cr.roasMul);
+        const revenue = Math.round(spend * r.roas * cr.roasMul * mix.roas[k]);
         const newRevenue = Math.round(revenue * 0.62);
         cards.push({
           id: `ma_${tag}_${r.brand}_${slug(r.channel)}_${i}_${k}`,

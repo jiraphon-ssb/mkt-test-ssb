@@ -144,3 +144,8 @@ export function tokenWarning(expiresAt, now = Date.now()) {
   const daysLeft = Math.floor(msLeft / 86_400_000);
   return daysLeft <= TOKEN_WARN_DAYS ? { code: "META_TOKEN_EXPIRING", daysLeft } : null;
 }
+
+/* note ในประวัติ cron = ปัญหาที่ไม่ถึงขั้นล้มงาน (ขอภาพจาก hash ไม่ได้ · ดึงภาพโพสต์ไม่ทัน · เป้า · งบแคมเปญ) — ต้องเห็น ไม่งั้นเงียบหาย
+   งบแคมเปญพัง = หน้า Optimize ใช้งบเก่า (สเปก ads-optimize ข้อ 6) */
+export const syncNote = (data) =>
+  data?.hashImages?.reason ?? data?.postMedia?.reason ?? data?.goals?.error ?? data?.budgets?.error ?? null;

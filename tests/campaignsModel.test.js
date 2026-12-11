@@ -57,3 +57,20 @@ describe("ตัวกรองสถานะ: ไม่มีโฆษณา�
     expect(deliveryFilterKey({ creatives: [{ asset: { status: "ACTIVE" } }] })).toBe("active");
   });
 });
+
+/* เกณฑ์ Optimize ที่บันทึกในแท็บกฎ (11 ธ.ค.) — หน้าแคมเปญใช้ชุดเดียวกับหน้า Optimize ไม่งั้นสองหน้าตัดสินขัดกัน */
+describe("buildCampaignsModel — เกณฑ์ Optimize ที่บันทึกไว้", () => {
+  it("ตั้งเกณฑ์ลด/ปิดให้หลวมขึ้น = แคมเปญแพง 4 เท่าไม่ถูกตัดสินแบบเดิม", () => {
+    const days = [10, 11, 12, 13, 14].map((d) => `2026-09-${d}T09:00:00.000Z`);
+    const spread = cards.flatMap((c) => days.map((at, i) => ({ ...c, id: `${c.id}${i}`, metrics: { ...c.metrics, spend: c.metrics.spend / 5, leads: c.metrics.leads / 5, measured_at: at } })));
+    const tagOf = (optimizeRules) => buildCampaignsModel({
+      data: { brands: [{ id: "b_jk", name: "JK Design" }], settings: { ads_control: { optimizeRules } }, ad_budgets: [] },
+      ads: { cards: spread, source: "mock", mockFallback: false, sales: [], salesGoals: [], pilot: { status: "ready" } },
+      inBrandScope: () => true, brandFilter: "all", todayLocal: "2026-09-26",
+      filters: { period: "custom", from: "2026-09-01", to: "2026-09-26", compare: "none", channel: "all", brand: "all", status: "all", q: "" },
+    }).rows.find((r) => r.name === "JD1 | RE | VDO | เปิด").decision;
+    const strict = tagOf(undefined), loose = tagOf({ decreaseAbove: 4.5, pauseAbove: 6 });
+    expect(strict.tag).not.toBe("wait");
+    expect([loose.tag, loose.why]).not.toEqual([strict.tag, strict.why]);
+  });
+});

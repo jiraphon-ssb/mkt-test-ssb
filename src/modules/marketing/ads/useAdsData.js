@@ -13,7 +13,10 @@ import { adsCardsForSource, adsSourceAccess, factsLoadRange, factsToAdCards, nor
 import { mergeGoals, mergedGoalRows } from "./goalOverrides.js";
 
 const STORAGE_KEY = "ssb.ads.source";
-const EMPTY = { status: "idle", facts: [], factsFrom: null, firstFactDate: undefined, extendError: null, media: null, mediaStatus: "idle", creatives: [], creativesFailed: false, salesFailed: false, goalsFailed: false, connections: [], sales: [], salesGoals: [], goalOverrides: [], error: null, loadedAt: null };
+const BUDGET_DAYS = 21;
+/** เวลาที่ดึงงบล่าสุด (หัวหน้า Optimize บอก "งบ ณ …" ตามจริง ไม่ทำเหมือนสด) */
+export const latestObservedAt = (rows = []) => rows.reduce((max, r) => (r.observed_at && (!max || r.observed_at > max) ? r.observed_at : max), null);
+const EMPTY = { status: "idle", facts: [], factsFrom: null, firstFactDate: undefined, extendError: null, media: null, mediaStatus: "idle", creatives: [], creativesFailed: false, salesFailed: false, goalsFailed: false, metaBudgets: [], budgetsFailed: false, budgetsAt: null, connections: [], sales: [], salesGoals: [], goalOverrides: [], error: null, loadedAt: null };
 let cache = EMPTY;
 let inflight = null;
 let extending = null;
@@ -110,8 +113,8 @@ export async function loadPilotFacts({ force = false, from = null } = {}) {
       const range = { from: start, to: today };
       const salesRange = { from: windowFrom(today), to: today };
       /* ภาพครีเอทีฟพัง = ยอดยังดูได้ แต่ต้องไม่หายเงียบ (26 ก.ย.: เห็นจริง รายการขึ้นชิ้นไม่มีภาพและไม่รวมกันโดยไม่มีใครบอก) */
-      let creativesFailed = false, salesFailed = false, goalsFailed = false;   // ยอดขาย/เป้าพังต้องไม่หายเงียบ (ทดสอบละเอียดรอบ 2)
-      const [connections, facts, firstFactDate, creatives, sales, salesGoals, goalOverrides] = await Promise.all([
+      let creativesFailed = false, salesFailed = false, goalsFailed = false, budgetsFailed = false;   // ยอดขาย/เป้าพังต้องไม่หายเงียบ (ทดสอบละเอียดรอบ 2)
+      const [connections, facts, firstFactDate, creatives, sales, salesGoals, goalOverrides, metaBudgets] = await Promise.all([
         apiClient.ads.connections(), apiClient.ads.facts(range),
         // วันแรกที่มีค่าแอดจริง (แถวเดียว) — ถามไม่ได้ = undefined → ใช้วันแรกของที่โหลดมา (แบบเดิม)
         apiClient.ads.firstFactDate({ from: salesRange.from }).catch(() => undefined), apiClient.ads.creatives({ media: false }).catch(() => { creativesFailed = true; return []; }),   // creative พัง = ยังดูยอดได้ แต่ติดธงให้หน้าบอกผู้ใช้
@@ -119,6 +122,9 @@ export async function loadPilotFacts({ force = false, from = null } = {}) {
         apiClient.ads.businessFacts({ ...salesRange, sources: ["crm", "tmk"] }).catch(() => { salesFailed = true; return []; }),                   // ยอดขายจริงยังไม่เชื่อม = ยังดูยอดแอดได้
         apiClient.ads.salesGoals().catch(() => { goalsFailed = true; return []; }),                                                           // เป้าจากระบบขาย (เฟส 3) ยังไม่มีก็ใช้เป้าในหน้าตั้งค่า
         apiClient.ads.goalOverrides().catch(() => { goalsFailed = true; return []; }),                                                        // เป้าที่คนแก้เอง — อ่านไม่ได้ก็ยังใช้เป้าจากระบบขายได้
+        /* งบแคมเปญ Meta (หน้า Optimize · สเปก 2026-12-11) ย้อน 21 วัน = 7 วันตัดสิน + 7 วันวัดผล + ช่วงก่อนปรับ
+           ตารางยังไม่มี/อ่านไม่ได้ = ค่าแอดยังดูได้ แต่ติดธงให้หน้า Optimize บอกผู้ใช้ */
+        Promise.resolve().then(() => apiClient.ads.campaignBudgets({ since: isoDay(new Date(Date.now() - BUDGET_DAYS * 86_400_000)) })).catch(() => { budgetsFailed = true; return []; }),
       ]);
       /* ส่วนที่ขาดที่ยิงคู่ขนานไว้: รวมต่อกันจากใหม่ไปเก่า หยุดที่ตัวแรกที่พัง (ห้ามมีรูกลางช่วง) — ที่เหลือ extendFacts ลองอีกรอบ */
       let factsFrom = start, rows = facts;
@@ -132,7 +138,7 @@ export async function loadPilotFacts({ force = false, from = null } = {}) {
       const mediaStatus = !force || mediaInflight ? cache.mediaStatus : cache.media ? "stale" : "idle";
       /* ส่ง connections ทุก provider — เดิมกรองเหลือ Meta ตรงนี้ ทำให้ค่าแอด Google/ChatGPT ถูกตัดทิ้งก่อนถึงหน้าจอ
          จุดที่ต้องใช้เฉพาะ Meta (หน้าบิล & กระทบยอด) กรองเองที่ปลายทาง */
-      publish({ status: "ready", facts: rows, factsFrom, firstFactDate, extendError: null, media: cache.media, mediaStatus, creatives, creativesFailed, salesFailed, goalsFailed, sales, salesGoals, goalOverrides, connections: connections ?? [], error: null, loadedAt: new Date().toISOString() });
+      publish({ status: "ready", facts: rows, factsFrom, firstFactDate, extendError: null, media: cache.media, mediaStatus, creatives, creativesFailed, salesFailed, goalsFailed, sales, salesGoals, goalOverrides, metaBudgets: metaBudgets ?? [], budgetsFailed, budgetsAt: latestObservedAt(metaBudgets), connections: connections ?? [], error: null, loadedAt: new Date().toISOString() });
     } catch (error) {
       publish({ ...EMPTY, status: "error", error });
     } finally {
@@ -179,6 +185,8 @@ export function useAdsData({ needFrom = null, media = false } = {}) {
     sales: source === "meta_pilot" ? (pilot.sales ?? []) : [],   // ยอดขายจริงใช้กับยอดจริงเท่านั้น ห้ามผสมกับข้อมูลจำลอง
     // เป้าที่ทุกหน้าได้รับ = ค่าที่ merge แล้ว (ค่าที่แก้ในหน้าตั้งค่าชนะ) — หน้าอื่นไม่ต้องรู้ว่ามี override
     salesGoals: source === "meta_pilot" ? goals : [],
+    metaBudgets: source === "meta_pilot" ? (pilot.metaBudgets ?? []) : [],   // งบจริงจาก Meta — โหมดตัวอย่างใช้งบจำลอง (optimize/demoBudgets.js)
+    budgetsFailed: source === "meta_pilot" && Boolean(pilot.budgetsFailed), budgetsAt: source === "meta_pilot" ? (pilot.budgetsAt ?? null) : null,
     mockFallback: source === "mock",                   // ยอดใหม่ 62% เป็นค่าจำลอง — ห้ามใช้กับข้อมูลจริง
     pilot: { status, error, mediaStatus: pilot.mediaStatus, mediaFailed: pilot.mediaStatus === "error", loadedAt: pilot.loadedAt, creativesFailed: Boolean(pilot.creativesFailed), salesFailed: Boolean(pilot.salesFailed), goalsFailed: Boolean(pilot.goalsFailed), summary },
     reload: () => loadPilotFacts({ force: true }),

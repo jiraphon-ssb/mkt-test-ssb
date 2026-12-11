@@ -7,7 +7,7 @@
    ทำทีละน้อยต่อรอบ (ดึง ≤4 ก้อน · ตรวจยอด ≤4 บัญชี) เพราะ Edge Function มีเพดานเวลา — ที่เหลือรอบหน้าค่อยทำ
    ทุกรอบบันทึกลง ad_cron_ticks แม้ไม่มีอะไรต้องทำ เพื่อให้ตอบได้ว่าระบบยังวิ่งอยู่จริง */
 import { activeMemberUserIds, adminClient, corsHeaders, decryptTokenFor, env, graphVersion, isServiceRole, json } from "../_shared/adsOAuth.ts";
-import { planCreativeTargets, planCronJobs, planReconcileTargets, salesDue, summarizeTick, tokenWarning } from "../_shared/adsCron.js";
+import { planCreativeTargets, planCronJobs, planReconcileTargets, salesDue, summarizeTick, syncNote, tokenWarning } from "../_shared/adsCron.js";
 import { hourInTimeZone, todayInTimeZone } from "../_shared/metaInsights.js";
 import { API_SYNC_PROVIDERS } from "../_shared/adsSyncJob.js";
 import { DAILY_TZ, doneToday } from "../_shared/dailySchedule.js";
@@ -112,7 +112,7 @@ async function runTick(request: Request, db: ReturnType<typeof adminClient>, cra
       });
       const data = await response.json().catch(() => ({}));
       // note = ปัญหาที่ไม่ถึงขั้นล้มงาน (เช่น ขอภาพจาก hash ไม่ได้ / ดึงภาพจากโพสต์ไม่ทัน) — ต้องเห็นในประวัติ ไม่งั้นเงียบหาย
-      const note = data?.hashImages?.reason ?? data?.postMedia?.reason ?? data?.goals?.error ?? null;
+      const note = syncNote(data);
       return { ok: response.ok, code: response.ok ? null : data?.error ?? String(response.status), rows: data?.rowsWritten ?? data?.saved ?? data?.written ?? null, ms: Date.now() - started, ...(note ? { note } : {}) };
     } catch (error) {
       return { ok: false, code: error instanceof Error ? error.name : "FETCH_FAILED", ms: Date.now() - started };

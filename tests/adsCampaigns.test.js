@@ -370,10 +370,17 @@ describe("CPL เทียบค่าเฉลี่ยแบรนด์", () 
     expect(d.why).toBe("CPL ฿159.20 แพงกว่าเฉลี่ยแบรนด์ ฿70.85 อยู่ 124.70%");
     expect(d.basis).toBe("average");
   });
-  it("ถูกกว่าเฉลี่ย ≤ 0.8 เท่า → ต้นทุนดี (ไม่ใช่สเกล — ยังไม่มียอดขายรายแคมเปญ)", () => {
+  /* สเปก 2026-12-11 ads-optimize (อาร์ตเคาะ "บอกเพิ่มงบ"): ถูกกว่าเฉลี่ย ≤ 0.7 เท่า = สเกลได้ แม้ยังไม่รู้ยอดขายรายแคมเปญ
+     — เดิมขึ้น "ต้นทุนดี" เพราะ "คนทักถูก ≠ ขายได้" · เปลี่ยนโดยตั้งใจ และเหตุผลต้องบอกว่าตัดสินจากต้นทุนต่อแชท */
+  it("ถูกกว่าเฉลี่ย ≤ 0.7 เท่า → สเกลได้ พร้อมบอกว่ายังไม่รู้ยอดขาย · 0.7–0.8 เท่า = ต้นทุนดีเหมือนเดิม", () => {
     const d = campaignDecision(row(43.67), null, undefined, real);
-    expect(d).toMatchObject({ tag: "good", label: "ต้นทุนดี", tone: "emerald", basis: "average" });
-    expect(d.why).toBe("CPL ฿43.67 ถูกกว่าเฉลี่ยแบรนด์ ฿70.85 อยู่ 38.36%");
+    expect(d).toMatchObject({ tag: "scale", label: "สเกลได้", tone: "emerald", basis: "average" });
+    expect(d.why).toBe("CPL ฿43.67 ถูกกว่าเฉลี่ยแบรนด์ ฿70.85 อยู่ 38.36% · ตัดสินจากต้นทุนต่อแชท — ยังไม่รู้ยอดขายของแคมเปญนี้");
+    expect(campaignDecision(row(53.14), null, undefined, real)).toMatchObject({ tag: "good", basis: "average" });   // 0.75 เท่า
+    expect(campaignDecision(row(43.67), null, undefined, { ...real, increaseBelow: 0.5 }).tag).toBe("good");   // เกณฑ์ปรับได้ (แท็บกฎ)
+  });
+  it("สเกลจาก CPL ยังโดนกันงบ: งบแคมเปญใช้เร็วกว่าจังหวะเดือน = งบติดขัด", () => {
+    expect(campaignDecision({ ...row(43.67), pace: { remaining: 100, used: 0.9, expected: 0.5 } }, null, undefined, real).tag).toBe("gate");
   });
   it("อยู่ระหว่างกลาง → ติดตามเหมือนเดิม", () => {
     expect(campaignDecision(row(86.99), null, undefined, real).tag).toBe("watch");
@@ -391,7 +398,7 @@ describe("CPL เทียบค่าเฉลี่ยแบรนด์", () 
     expect(over.tag).toBe("fix");
     expect(over.why).toContain("฿400.00");
     expect(campaignDecision(row(159.2), { cpl: 790 }, undefined, real)).toMatchObject({ tag: "fix", basis: "average" });
-    expect(campaignDecision(row(43.67), { cpl: 790 }, undefined, real).tag).toBe("good");
+    expect(campaignDecision(row(43.67), { cpl: 790 }, undefined, real).tag).toBe("scale");   // 0.62 เท่า (สเปก 2026-12-11)
   });
   it("กฎที่สำคัญกว่ายังมาก่อน: รอข้อมูล / ใช้เงินไม่มีผล", () => {
     expect(campaignDecision({ ...row(159.2), days: 2 }, null, undefined, real).tag).toBe("wait");

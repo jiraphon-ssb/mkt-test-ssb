@@ -144,10 +144,21 @@ const metaSells = (row, rules) => row.roas != null && row.roas >= rules.fixRoas;
 const sellsTag = (row, costWhy) => tagOf("sells", `${costWhy} แต่ Meta เห็นยอดขาย ROAS ${fmtNum(row.roas, 2)}×`,
   "อย่าเพิ่งปิด — เทียบยอดขายจริงของแบรนด์ในหน้าภาพรวมก่อน แล้วค่อยลดต้นทุน");
 /** ป้ายแพงกว่าเฉลี่ย: ≥ 2.5 เท่า ควรหยุด · 1.5–2.5 เท่า ควรแก้ตามสาเหตุ (ใช้ทั้งแคมเปญและกลุ่มเป้าหมาย) · ขายได้ = แพงแต่ขายได้ */
-function costlyTag(row, avg, ratio, stopNext, rules) {
+function costlyTag(row, avg, ratio, stopNext, rules, stopAt = CPL_STOP) {
   const why = `CPL ${fmtMoney(row.cpl)} แพงกว่าเฉลี่ยแบรนด์ ${fmtMoney(avg)} อยู่ ${fmtPct(ratio - 1)}`;
   if (metaSells(row, rules)) return sellsTag(row, why);
-  return ratio >= CPL_STOP ? tagOf("stop", why, stopNext, "average") : tagOf("fix", why, fixNext(row, rules), "average");
+  return ratio >= stopAt ? tagOf("stop", why, stopNext, "average") : tagOf("fix", why, fixNext(row, rules), "average");
+}
+/* สเปก 2026-12-11 ads-optimize (อาร์ตเคาะ "บอกเพิ่มงบ"): ข้อมูลจริงถูกกว่าเฉลี่ยแบรนด์ ≤ 0.7 เท่า = สเกลได้
+   ยอดขายรายแคมเปญยังไม่มี → ต้องบอกในเหตุผลทุกครั้ง · ค่าเกณฑ์ปรับได้จากแท็บกฎ (ส่งมาทาง opts) */
+export const INCREASE_BELOW = 0.7;
+export const CPL_ONLY_NOTE = "ตัดสินจากต้นทุนต่อแชท — ยังไม่รู้ยอดขายของแคมเปญนี้";
+/** ผลดีแต่งบแคมเปญหมด/ใช้เร็วกว่าจังหวะเดือน = ยังสเกลไม่ได้ */
+function gateOf(row) {
+  const p = row.pace ?? {};
+  if (p.used != null && (p.remaining <= 0 || p.used > p.expected + 0.1))
+    return tagOf("gate", p.remaining <= 0 ? "ผลดีแต่งบแคมเปญหมดแล้ว" : "ผลดีแต่ใช้งบเร็วกว่าจังหวะเดือน", "ขอเพิ่มงบ/โยกงบจากตัวที่ควรหยุดก่อน แล้วค่อยสเกล");
+  return null;
 }
 /** แถวที่ไม่มีค่าแอด 3 วันล่าสุด: ป้ายควรแก้/ควรหยุดไม่มีความหมายแล้ว → บอกว่าหยุดใช้เงินแล้ว พร้อมเหตุผลเดิมไว้ตัดสินตอนจะเปิดใหม่ */
 function idleAware(row, d) {
@@ -165,7 +176,7 @@ function idleAware(row, d) {
 export function campaignDecision(row, targets = null, rules = ACTION_RULES, opts = {}) {
   return idleAware(row, decideCampaign(row, targets, rules, opts));
 }
-function decideCampaign(row, targets, rules, { roasFromMeta = true } = {}) {
+function decideCampaign(row, targets, rules, { roasFromMeta = true, increaseBelow = INCREASE_BELOW, cplHigh = CPL_HIGH, cplStop = CPL_STOP } = {}) {
   if (!row.complete) return tagOf("wait", "ข้อมูลผลลัพธ์ยังไม่ครบทุกวัน", "รอ sync/กรอกผลให้ครบก่อนตัดสิน");
   if (row.days < MIN_DAYS) return tagOf("wait", `รันมา ${row.days} วัน (ต้องครบ ${MIN_DAYS} วัน)`, "รอให้ครบวันขั้นต่ำ");
   const wasted = row.spend > rules.wasteSpend && row.leads === 0;
@@ -193,15 +204,14 @@ function decideCampaign(row, targets, rules, { roasFromMeta = true } = {}) {
     return tagOf("fix", `ROAS ${fmtNum(row.roas, 2)}× ต่ำกว่าเป้าแบรนด์ ${fmtNum(targets.roas, 2)}×`, "แก้ข้อเสนอหรือหน้าปลายทางก่อน");
   /* เทียบค่าเฉลี่ยแบรนด์เมื่อยังไม่ตั้งเป้า CPL · ข้อมูลจริง: เป้าที่ส่งมาคือเพดานจากระบบขาย (เช็กไปแล้วด้านบน) ไม่ใช่เป้า จึงยังเทียบค่าเฉลี่ยต่อ */
   const avgRule = (!roasFromMeta || !(targets?.cpl > 0)) && row.cplRatio != null && row.brandCpl != null;
-  if (avgRule && row.cplRatio >= CPL_HIGH) return costlyTag(roasFromMeta ? { ...row, roas: null } : row, row.brandCpl, row.cplRatio, "ปิดแคมเปญนี้ แล้วย้ายงบไปแคมเปญที่ CPL ต่ำกว่า", rules);
-  if (base.action === "Scale") {
-    const p = row.pace ?? {};
-    if (p.used != null && (p.remaining <= 0 || p.used > p.expected + 0.1))
-      return tagOf("gate", p.remaining <= 0 ? "ผลดีแต่งบแคมเปญหมดแล้ว" : "ผลดีแต่ใช้งบเร็วกว่าจังหวะเดือน", "ขอเพิ่มงบ/โยกงบจากตัวที่ควรหยุดก่อน แล้วค่อยสเกล");
-    return tagOf("scale", base.why, base.next);
-  }
+  if (avgRule && row.cplRatio >= cplHigh) return costlyTag(roasFromMeta ? { ...row, roas: null } : row, row.brandCpl, row.cplRatio, "ปิดแคมเปญนี้ แล้วย้ายงบไปแคมเปญที่ CPL ต่ำกว่า", rules, cplStop);
+  if (base.action === "Scale") return gateOf(row) ?? tagOf("scale", base.why, base.next);
+  const cheapWhy = avgRule ? `CPL ${fmtMoney(row.cpl)} ถูกกว่าเฉลี่ยแบรนด์ ${fmtMoney(row.brandCpl)} อยู่ ${fmtPct(1 - row.cplRatio)}` : null;
+  /* หยุดใช้เงินแล้ว (≥ 3 วัน) ไม่แนะนำเติมงบ — คงป้ายต้นทุนดีไว้ตัดสินตอนเปิดใหม่ */
+  if (!roasFromMeta && avgRule && row.cplRatio <= increaseBelow && !(row.idleDays >= IDLE_DAYS))
+    return gateOf(row) ?? tagOf("scale", `${cheapWhy} · ${CPL_ONLY_NOTE}`, "เพิ่มงบทีละ 20% แล้วดูว่าต้นทุนต่อแชทยังนิ่งไหม", "average");
   if (avgRule && row.cplRatio <= CPL_LOW)
-    return tagOf("good", `CPL ${fmtMoney(row.cpl)} ถูกกว่าเฉลี่ยแบรนด์ ${fmtMoney(row.brandCpl)} อยู่ ${fmtPct(1 - row.cplRatio)}`, "ดูยอดขายของแบรนด์ในหน้าภาพรวม ประกอบก่อนเติมงบ", "average");
+    return tagOf("good", cheapWhy, "ดูยอดขายของแบรนด์ในหน้าภาพรวม ประกอบก่อนเติมงบ", "average");
   if (!roasFromMeta) return tagOf("watch", "CPL อยู่ในเกณฑ์ · ยังไม่มียอดขายรายแคมเปญ จึงยังไม่แนะนำสเกล", "ดูยอดขายของแบรนด์ในหน้าภาพรวม ประกอบก่อนเติมงบ");
   return tagOf("watch", base.why, base.next);
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildBackfill, buildMonthAds, mondayOf, BACKFILL_WEEKS, buildCampaignBudgets, CAMPAIGN_META } from "../src/modules/marketing/data/seedBackfill.js";
+import { buildBackfill, buildMonthAds, mondayOf, BACKFILL_WEEKS, buildCampaignBudgets, CAMPAIGN_META, CAMPAIGN_MIX } from "../src/modules/marketing/data/seedBackfill.js";
 import { buildSeed } from "../src/modules/marketing/data/seed.js";
 import { analyticsCards, ideaToPublishedCycle, kpiSummary, lastCompletedWeeks, publishHeatmap, stageFlows, weeklySeries, weeksRange, adsRollup, } from "../src/modules/marketing/mktAnalytics.js";
 import { brandAverageER, engagementRate, isStuck } from "../src/modules/marketing/mktRules.js";
@@ -199,5 +199,26 @@ describe("buildMonthAds — การ์ดแอด mock ต้องใช้�
     const spend = cards.filter((c) => c.id.startsWith("ma_cur_b_jt_metaads_")).reduce((n, c) => n + c.metrics.spend, 0);
     expect(spend).toBe(Math.round(30_000 * 0.45));
     expect(new Set(cards.map((c) => c.id)).size).toBe(cards.length);
+  });
+});
+
+/* หน้า Optimize แอด (อาร์ต 11 ธ.ค.): เดิมทุกแคมเปญในแบรนด์ได้ CPL/ROAS เท่ากันเป๊ะ → ทุกแถว "คงไว้" โหมดตัวอย่างไม่มีอะไรให้ดู
+   ให้แต่ละแคมเปญต่างกัน แต่ถ่วงตามสัดส่วนแล้ว = 1 → ยอดลีด/ยอดขายรวมของแบรนด์ (หน้าภาพรวม) แทบเท่าเดิม */
+describe("buildMonthAds — แคมเปญในแบรนด์เดียวกันผลต่างกัน", () => {
+  const ANCHOR = new Date(2026, 8, 14, 10, 0, 0).getTime();
+  const cards = buildMonthAds(ANCHOR);
+  const sum = (list, k) => list.reduce((n, c) => n + (c.metrics[k] ?? 0), 0);
+  it("ทุกชุดตัวคูณ: Σ สัดส่วน ÷ ตัวคูณ CPL = 1 และ Σ สัดส่วน × ตัวคูณ ROAS = 1", () => {
+    const shares = Object.values(CAMPAIGN_META).map((m) => m.share);
+    for (const mix of CAMPAIGN_MIX) {
+      expect(shares.reduce((n, s, i) => n + s / mix.cpl[i], 0)).toBeCloseTo(1, 2);
+      expect(shares.reduce((n, s, i) => n + s * mix.roas[i], 0)).toBeCloseTo(1, 2);
+    }
+  });
+  it("JK Design Meta: CPL ต่อแคมเปญต่างกันเกิน 2 เท่า · ลีดรวมแบรนด์ = ค่าแอด ÷ CPL ที่ตั้ง (ไม่โดนบังคับ ≥ 1 ลีด/วัน)", () => {
+    const jk = cards.filter((c) => c.id.startsWith("ma_cur_b_jk_metaads_"));
+    const cpl = Object.keys(CAMPAIGN_META).map((name) => { const l = jk.filter((c) => c.campaign === name); return sum(l, "spend") / sum(l, "leads"); });
+    expect(Math.max(...cpl) / Math.min(...cpl)).toBeGreaterThan(2);
+    expect(Math.abs(sum(jk, "leads") - sum(jk, "spend") / 450)).toBeLessThanOrEqual(3);   // เศษค้างได้ไม่เกิน 1 ต่อแคมเปญ
   });
 });

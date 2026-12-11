@@ -74,7 +74,7 @@ describe("AdsControlCenter", () => {
   it("แท็บกฎ: เหลือเฉพาะช่องที่ระบบใช้จริง (ล่าช้า · ขาดหาย · ผลต่างยอด) · ไม่อ้าง CRM แล้ว", () => {
     render(<MemoryRouter><AdsControlCenter brands={brands} saved={{}} onSave={() => {}} /></MemoryRouter>);
     fireEvent.click(screen.getByRole("tab", { name: /^กฎ/ }));
-    const labels = [...document.querySelectorAll(".acc-rule strong")].map((el) => el.textContent);
+    const labels = [...document.querySelectorAll("[aria-labelledby='acc-rules-title'] .acc-rule strong")].map((el) => el.textContent);
     expect(labels).toEqual(["ข้อมูลเริ่มล่าช้า", "ข้อมูลขาดหาย", "ผลต่างยอดที่ยอมรับ"]);
     expect(document.body.textContent).not.toMatch(/CRM/);
     // 10 ธ.ค. 69 รอบ 3: กล่อง "กฎที่ระบบต้องรักษา" เป็นรายการตายตัวที่ไม่มีใครแก้ได้ — ถอดออก
@@ -168,6 +168,32 @@ describe("ปุ่มบันทึกรู้จักการแก้ค�
     fireEvent.click(screen.getByRole("link", { name: /ภาพรวมโฆษณา/ }));
     expect(confirm).toHaveBeenCalledOnce();
     confirm.mockRestore();
+  });
+  /* หน้า Optimize แอด (11 ธ.ค.): เกณฑ์เพิ่ม/ลด/ปิดงบ ปรับได้ที่เดียวกับกฎอื่น · เก็บใน settings blob เดียวกัน */
+  it("แท็บกฎมีช่องเกณฑ์ Optimize 7 ช่อง หน่วยอยู่ในกล่อง · % แสดงเป็นเลขเต็ม", () => {
+    show();
+    fireEvent.click(screen.getByRole("tab", { name: /^กฎ/ }));
+    const box = document.querySelector("[aria-labelledby='acc-opt-title']");
+    expect(box.querySelector("h2").textContent).toBe("เกณฑ์ Optimize");
+    const rows = box.querySelectorAll(".acc-rule");
+    expect(rows).toHaveLength(7);
+    for (const row of rows) expect(row.querySelector(".acc-input-unit input")).toBeTruthy();
+    expect(screen.getByLabelText(/เพิ่มงบครั้งละ/).value).toBe("20");
+  });
+  it("บันทึกแล้ว blob มี optimizeRules (ค่าผ่านตัวคุมขอบ · % เก็บเป็นสัดส่วน)", () => {
+    const onSave = vi.fn();
+    render(<MemoryRouter><AdsControlCenter brands={brands} saved={{}} onSave={onSave} toast={() => {}} /></MemoryRouter>);
+    fireEvent.click(screen.getByRole("tab", { name: /^กฎ/ }));
+    fireEvent.change(screen.getByLabelText(/เพิ่มงบครั้งละ/), { target: { value: "15" } });
+    fireEvent.change(screen.getByLabelText(/ปิดเมื่อแพงกว่าเฉลี่ย/), { target: { value: "3" } });
+    fireEvent.click(screen.getByRole("button", { name: /^บันทึก/ }));
+    expect(onSave.mock.calls[0][0].optimizeRules).toMatchObject({ increaseStep: 0.15, pauseAbove: 3, decreaseAbove: 1.5 });
+  });
+  it("ไม่ใช่หัวหน้าทีม: ช่องเกณฑ์ Optimize แก้ไม่ได้", () => {
+    auth.user = { role: "staff" };
+    show();
+    fireEvent.click(screen.getByRole("tab", { name: /^กฎ/ }));
+    for (const input of document.querySelectorAll("[aria-labelledby='acc-opt-title'] input")) expect(input.disabled).toBe(true);
   });
   it("ไม่ใช่หัวหน้าทีม: ช่องกฎถูกปิดจริง ไม่ใช่แก้ได้แต่เซฟไม่ได้", () => {
     auth.user = { role: "staff" };

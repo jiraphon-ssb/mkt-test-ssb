@@ -6,6 +6,7 @@ import { API_SYNC_PROVIDERS, authorizationFailureStatus, collectGoogleFacts, col
 import { refreshGoogleAccessToken } from "../_shared/googleOAuth.js";
 import { syncError, syncRange, todayInTimeZone } from "../_shared/metaInsights.js";
 import { validateExplicitRange } from "../_shared/adsBackfill.js";
+import { shouldSyncBudgets, syncCampaignBudgets } from "../_shared/adsBudgetSync.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const STALE_RUN_MINUTES = 8;   // Edge Function ถูกตัดที่ ~150–400 วินาที · run ที่เกิน 8 นาทีตายแน่แล้ว
@@ -67,6 +68,7 @@ Deno.serve(async (request) => {
     runId = run.id;
 
     let facts, summary;
+    let metaToken: string | null = null;   // ใช้ต่อตอนดึงงบแคมเปญหลังเขียนค่าแอด
     if (connection.provider === "google") {
       const token = await decryptTokenFor(authorization, "google");
       /* ของ Google ที่เก็บไว้คือ refresh token — ต้องแลกเป็น access token สดก่อนทุกครั้ง (อายุ 1 ชม.)
@@ -99,6 +101,7 @@ Deno.serve(async (request) => {
         accountId: connection.external_account_id, from: range.from, to: range.to, config,
         version: graphVersion(), token, fetch, sleep,
       }));
+      metaToken = token;
     } else if (connection.provider === "openai") {
       ({ facts, summary } = await collectOpenAiFacts({
         apiKey: await decryptTokenFor(authorization, "openai"), from: range.from, to: range.to, timezone: connection.timezone,
@@ -126,7 +129,12 @@ Deno.serve(async (request) => {
       ...(connection.provider === "openai" ? { p_supersede_file: true } : {}),
     });
     if (writeError) { console.error("[ads-sync] write", writeError.message); throw syncError("SYNC_WRITE_FAILED"); }
-    return json(request, { runId, mode, from: range.from, to: range.to, rowsWritten: written, summary });
+    /* งบแคมเปญสำหรับหน้า Optimize — หลังค่าแอดเขียนสำเร็จแล้วเท่านั้น · ล้ม = ค่าแอดยังสำเร็จ แค่บอกในคำตอบ/log */
+    const budgets = metaToken && shouldSyncBudgets({ provider: connection.provider, rangeTo: range.to, today })
+      ? await syncCampaignBudgets({ db, connection, token: metaToken, version: graphVersion(), fetch, sleep })
+      : null;
+    if (budgets?.error) console.error("[ads-sync] budgets", budgets.error);
+    return json(request, { runId, mode, from: range.from, to: range.to, rowsWritten: written, summary, budgets });
   } catch (error) {
     const code = publicSyncCode(error);
     console.error("[ads-sync]", code, error instanceof Error ? error.message : error, (error as { detail?: string })?.detail ?? "");

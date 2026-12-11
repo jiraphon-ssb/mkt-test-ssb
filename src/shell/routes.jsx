@@ -17,7 +17,7 @@ export const NAV_SECTIONS = [
       { id: "mkt_ads", path: "/mkt/ads", label: "ภาพรวม", icon: Gauge, perm: PERM, view: "ads" },
       { id: "mkt_campaigns", path: "/mkt/campaigns", label: "แคมเปญ", icon: LayoutList, perm: PERM, view: "campaigns" },
       { id: "mkt_creatives", path: "/mkt/creatives", label: "Creative", icon: Images, perm: PERM, view: "creatives" },
-      { id: "ads_optimize", label: "Optimize แอด", icon: SlidersHorizontal, soon: true },
+      { id: "ads_optimize", path: "/mkt/optimize", label: "Optimize แอด", icon: SlidersHorizontal, perm: PERM, view: "optimize" },
     ],
   },
   {
@@ -48,7 +48,7 @@ export const NAV_SECTIONS = [
 export const ALL_NAV = NAV_SECTIONS.flatMap((s) => s.items).filter((n) => n.path);
 
 /** หน้ารายงานที่ใช้ตัวกรองกลาง (ช่วงวัน · แบรนด์ ฯลฯ) ร่วมกัน */
-export const REPORT_PATHS = ["/mkt/ads", "/mkt/campaigns", "/mkt/creatives"];
+export const REPORT_PATHS = ["/mkt/ads", "/mkt/campaigns", "/mkt/creatives", "/mkt/optimize"];
 
 export const DEFAULT_ROUTE = "/mkt/ads";
 

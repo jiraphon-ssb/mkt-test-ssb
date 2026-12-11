@@ -7,6 +7,7 @@ import { compareRange, dataCutoff, effectiveCompare, isoDay, periodRange, synced
 import { combineTargets, normalizeTargets, periodForTargets, plansFromTargets } from "../adsTargets.js";
 import { campaignSalesSummary, combineGoalTargets, goalTargetsByBrand, plansFromSalesGoals } from "../ads/salesOverview.js";
 import { SALES_BRAND_IDS } from "../ads/syncSources.js";
+import { campaignRuleOpts, normalizeOptimizeRules } from "../optimize/optimizeRules.js";
 
 /* เป้ารวมจากระบบขาย: แบรนด์ที่เลือก หรือถ่วงรวมแบรนด์ที่มีแหล่งยอดขาย (แบรนด์รอเชื่อมไม่ดึงเป้ารวมเป็น null) */
 function realGoalTargets(brands, selectedBrand, salesTargets, salesGoals, goalMonth) {
@@ -61,7 +62,9 @@ export function buildCampaignsModel({ data, ads, inBrandScope, brandFilter, filt
     /* ข้อมูลจริง: ตัดสินรายแคมเปญด้วยเพดาน CPL จากระบบขายเท่านั้น — ROAS เป้าเป็นยอดจริงระดับแบรนด์ ส่วน ROAS แคมเปญเป็นยอดที่ Meta เห็น
        เทียบกันตรงๆ จะติด "ตรวจแก้" ทุกแคมเปญ · ไม่มีเพดาน = กฎกลาง */
     const decisionTargets = (brandId) => real ? (targets[brandId]?.cpl != null ? { cpl: targets[brandId].cpl } : null) : targets[brandId] ?? null;
-    const rows = withSpendShare(filtered).map((r) => ({ ...r, decision: campaignDecision(r, decisionTargets(r.brandId), undefined, { roasFromMeta: !real }) }));
+    /* เกณฑ์เพิ่ม/ลด/ปิดชุดเดียวกับหน้า Optimize (แท็บกฎ · 11 ธ.ค.) — สองหน้าต้องไม่ตัดสินขัดกัน */
+    const ruleOpts = campaignRuleOpts(normalizeOptimizeRules(data.settings?.ads_control?.optimizeRules));
+    const rows = withSpendShare(filtered).map((r) => ({ ...r, decision: campaignDecision(r, decisionTargets(r.brandId), undefined, { roasFromMeta: !real, ...ruleOpts }) }));
     const brandSums = campaignsByBrand(all);
     return {
       rows, brands, selectedBrand, byBrand: brandSums.byBrand,

@@ -2485,6 +2485,19 @@ const adsData = {
       .order("fact_date").order("id").range(offset, offset + page - 1);
     return allPages(query, { page });
   },
+  /** ประวัติงบแคมเปญ Meta (ad_campaign_budgets · ads-sync เขียน · อ่านอย่างเดียว) ตั้งแต่ since — หน้า Optimize แอด
+      ads-sync เขียนแถวใหม่เฉพาะเมื่อเปลี่ยน → จำนวนแถวน้อย แต่ยังใช้ allPages กันตัดที่ 1000 */
+  async campaignBudgets({ since }) {
+    const db = requireSupabase();
+    const page = 1000;
+    const query = (offset, opts = {}) => db.from("ad_campaign_budgets")
+      .select("connection_id,campaign_id,campaign_name,status,effective_status,budget_level,daily_budget,lifetime_budget,budget_remaining,start_time,stop_time,reach_7d,frequency_7d,learning,observed_at", opts)
+      .gte("observed_at", `${since}T00:00:00+07:00`).order("observed_at").order("id").range(offset, offset + page - 1);
+    const rows = await allPages(query, { page });
+    // numeric มาจาก PostgREST เป็นสตริงได้ — แปลงครั้งเดียวที่นี่
+    const num = (v) => (v == null ? null : Number(v));
+    return rows.map((r) => ({ ...r, daily_budget: num(r.daily_budget), lifetime_budget: num(r.lifetime_budget), budget_remaining: num(r.budget_remaining), reach_7d: num(r.reach_7d), frequency_7d: num(r.frequency_7d) }));
+  },
   /** วันแรกที่มีค่าแอด (ตั้งแต่ from) — แถวเดียว · หน้าโหลดค่าแอดเฉพาะช่วงที่ใช้ จึงหาวันแรกจากแถวที่โหลดมาไม่ได้
       กรองระดับเดียวกับ facts() เพื่อให้ความหมายตรงกับ pilotSummary เดิม */
   async firstFactDate({ from = null } = {}) {
