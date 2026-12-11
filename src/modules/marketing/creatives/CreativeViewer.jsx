@@ -1,5 +1,5 @@
 /* หน้าต่างครีเอทีฟตัวเดียว — แบบ B ที่อาร์ตเคาะ 25 ก.ย. ("ต้องแสดงข้อมูลละเอียด")
-   ซ้าย: รูปทั้งชุด (หรือตัวอย่างจาก Meta ในกรอบเดียวกัน) · ลิงก์โพสต์ · ข้อความโฆษณา
+   ซ้าย: รูปทั้งชุดเต็มความสูง (วิดีโอกดเล่นได้ · ตัวอย่างจาก Meta ในกรอบเดียวกัน) · ลิงก์โพสต์
    ขวา: สถานะ · คำแนะนำ · ตัวเลข 3 กลุ่ม (การใช้เงิน · การเข้าถึง · แชทและการซื้อ)
    ล่าง: อยู่ใน N แคมเปญ แยกตัวเลขรายแคมเปญ
    ไม่มีอะไรเด้งซ้อน · ‹ › และลูกศรซ้าย/ขวา = ชิ้นก่อน/ถัดไป · Esc ปิด
@@ -54,14 +54,13 @@ function Group({ title, items }) {
 /** ruleOf: (row) => ผลกฎ (หน้าคลังที่เปิดกฎอยู่) — เหตุผลเต็มอยู่ที่นี่ การ์ดเหลือบรรทัดเดียว */
 export function CreativeViewer({ rows, index, onIndex, onClose, canPreview = false, campaignStatus = new Map(), highlightCampaign = null, ruleOf = null }) {
   const row = rows[index];
-  const [preview, setPreview] = useState(false);
-  const [fullCopy, setFullCopy] = useState(false);
+  const [preview, setPreview] = useState(false);   // false | "meta" (ปุ่มตัวอย่าง) | "play" (กดเล่นวิดีโอ)
   const closeRef = useRef(null);
   const nav = useRef({ index, count: rows.length, onIndex, onClose });
   nav.current = { index, count: rows.length, onIndex, onClose };
   const previewable = Boolean(canPreview && row?.asset?.adId && row?.asset?.connectionId);
 
-  useEffect(() => { setPreview(false); setFullCopy(false); }, [index]);
+  useEffect(() => { setPreview(false); }, [index]);
   /* focus เข้าหน้าต่าง · Tab วน · Esc ปิด · ปิดแล้วคืน focus ให้ตัวที่เปิด (ชุด B ข้อ 16) */
   const dialogRef = useRef(null);
   useDialogFocus(true, dialogRef, () => nav.current.onClose(), closeRef);
@@ -83,13 +82,16 @@ export function CreativeViewer({ rows, index, onIndex, onClose, canPreview = fal
   const status = adStatusOf(row.asset?.status);
   const rule = ruleOf?.(row) ?? null;
   const statusAt = when(row.asset?.statusAt);
-  const copy = row.asset?.copy ?? {};
   const links = postLinksOf(row.asset);
   const per = row.perCampaign ?? [];
   const view = mediaView(row.asset);
   const pctAds = row.revenue > 0 ? row.spend / row.revenue : null;
   const tone = actionTone(row);
-  const longCopy = (copy.primaryText ?? "").split("\n").length > 5 || (copy.primaryText ?? "").length > 280;
+  /* วิดีโอ: กดรูปแล้วเล่นในหน้าต่างเลย (อาร์ต 10 ธ.ค. 69 "กดเล่นได้จริง แสดงความสูงมาเต็มๆ")
+     ตอนนี้เล่นผ่านตัวอย่างจาก Meta · มี Instagram = สตอรี่ (แนวตั้งเต็มจอ ไม่มีแคปชัน) · ไม่มี = ฟีดมือถือ */
+  const isVideo = view.kind === "video";
+  const hasInstagram = Boolean(row.asset?.permalinkUrl || row.asset?.instagramMediaId);
+  const playFormat = hasInstagram ? "INSTAGRAM_STORY" : "MOBILE_FEED_STANDARD";
   const meta = [row.brand, row.platform, FORMAT_LABELS[creativeFormatOf(row)] + (view.count > 1 ? ` ${view.count} ภาพ` : "")].filter(Boolean).join(" · ");
 
   return <div className="cl-preview-layer" role="presentation">
@@ -109,21 +111,16 @@ export function CreativeViewer({ rows, index, onIndex, onClose, canPreview = fal
 
       <div className="cv-body">
         <div className="cv-left">
-          <div className="cv-media">{preview && previewable ? <MetaPreviewPane row={row} /> : <CreativeMedia key={row.key} row={row} />}</div>
+          <div className="cv-media">{preview && previewable
+            ? <MetaPreviewPane key={preview} row={row} initialFormat={preview === "play" ? playFormat : undefined} />
+            : <CreativeMedia key={row.key} row={row} full onPreview={previewable && isVideo ? () => setPreview("play") : undefined} openLabel="เล่นวิดีโอ" />}</div>
           <div className="cv-actions">
             {links.map((link) => <a key={link.key} href={link.url} target="_blank" rel="noreferrer">{link.label} <ExternalLink size={12} aria-hidden="true" /></a>)}
-            {row.asset?.destinationUrl && <a href={row.asset.destinationUrl} target="_blank" rel="noreferrer">หน้าปลายทาง <ExternalLink size={12} aria-hidden="true" /></a>}
             {previewable && (preview
               ? <button type="button" onClick={() => setPreview(false)}><ImageIcon size={13} aria-hidden="true" />กลับไปดูภาพ</button>
-              : <button type="button" onClick={() => setPreview(true)}><Eye size={13} aria-hidden="true" />ตัวอย่างจาก Meta</button>)}
+              : <button type="button" onClick={() => setPreview("meta")}><Eye size={13} aria-hidden="true" />ตัวอย่างจาก Meta</button>)}
           </div>
-          {(copy.headline || copy.primaryText) && <section className="cv-copy">
-            <h3>ข้อความโฆษณา</h3>
-            {copy.headline && <strong>{copy.headline}</strong>}
-            {copy.primaryText && <p className={fullCopy ? undefined : "is-clamped"}>{copy.primaryText}</p>}
-            {longCopy && <button type="button" className="cv-more" onClick={() => setFullCopy((v) => !v)}>{fullCopy ? "ย่อ" : "อ่านทั้งหมด"}</button>}
-            {copy.callToAction && <small>ปุ่ม: {String(copy.callToAction).replaceAll("_", " ").toLowerCase()}</small>}
-          </section>}
+          {/* ข้อความโฆษณา/ปุ่ม/หน้าปลายทางเอาออก (อาร์ต 10 ธ.ค. 69 "ไม่ต้องเอาแคปชั่นหรืออะไรมาใส่ เอาลิงก์โพสต์คงไว้พอ") */}
         </div>
 
         <div className="cv-right">

@@ -583,6 +583,14 @@ describe("ครีเอทีฟ — ตัวไหนเวิร์ค / �
     expect(row.perCampaign[0].impressions).toBe(200_000);
     expect(row.perCampaign[1].cpa).toBeNull();
   });
+  /* 10 ธ.ค. 69 (อาร์ตส่งภาพการ์ด "ไม่ระบุชิ้นงาน · ยังไม่มีภาพ"): แถวค่าแอดทั้งบัญชี (ไม่มีโฆษณา ไม่มีชื่อ ไม่มีรูป) ไม่ใช่ชิ้นงาน */
+  it("แถวที่ไม่มีโฆษณาเลย (ระดับบัญชี) ไม่ขึ้นเป็นชิ้นงาน · มีแค่รหัสโฆษณายังนับ", () => {
+    const account = { ...shot("acc", null, 5), creative: null, ad_id: "", creative_data: null, brief: brief({ channels: ["Facebook"], publish_at: null }) };
+    const adOnly = { ...shot("ad", null, 6), creative: null, ad_id: "123", creative_data: null };
+    const rows = adsCreativeRows([account, adOnly, shot("n", "ชิ้นจริง", 7)], RANGE_M, brands);
+    expect(rows.map((r) => r.creative).sort()).toEqual(["ชิ้นจริง", "ไม่ระบุชิ้นงาน"]);
+    expect(rows.find((r) => r.creative === "ไม่ระบุชิ้นงาน").key).toContain(":ad:123");
+  });
   it("ชื่อเหมือนกันแต่ Meta creative id คนละตัว ต้องไม่ถูกรวมเป็นชิ้นเดียว", () => {
     const asset = (creativeId, adId) => ({ provider: "meta", connectionId: "conn-1", creativeId, adId, name: "ชื่อซ้ำ", media: [] });
     const rows = adsCreativeRows([
@@ -1079,6 +1087,20 @@ describe("ป้ายบอกฐานของค่าแอด", () => {
 
 /* ตรวจ 10 พ.ย.: ไฟล์ Google / ChatGPT มีถึงวันที่ 5 แต่การ์ดคิดจังหวะถึง 9 พ.ย. (หาร 9 วัน) → "ใช้ช้ากว่าแผน" เกินจริง
    แพลตฟอร์มที่ข้อมูลมาจากไฟล์ล้วน ต้องคิดจังหวะถึงวันสุดท้ายที่ไฟล์มี · เหลือเวลายังนับจากวันจริง */
+/* 10 ธ.ค. 69: การ์ด ChatGPT ในหน้าภาพรวมขึ้น "CPL" ทั้งที่ผลลัพธ์คือ Conversions — ชื่อผลลัพธ์ต้องมาจากแถวค่าแอด (result_label) */
+describe("adsByBrandChannel — ชื่อผลลัพธ์ของแพลตฟอร์มมาจากแถวค่าแอด", () => {
+  const at = "2026-07-21T05:00:00.000Z";
+  const gpt = (id, label) => card({ id, brief: brief({ channels: ["ChatGPT Ads"], publish_at: at }), ad_platform: "ChatGPT Ads", fact_date: "2026-07-21", result_label: label, metrics: metrics({ spend: 100, leads: 1, measured_at: at }) });
+  it("ทุกแถวป้ายเดียวกัน = ใช้ป้ายนั้น (Conversions)", () => {
+    const [brand] = adsByBrandChannel([gpt("a", "Conversions"), gpt("b", "Conversions")], RANGE, [{ id: "b_td", name: "TEAMDEE" }], [], "2026-07-24");
+    expect(brand.channels.find((c) => c.key === "ChatGPT Ads").resultLabel).toBe("Conversions");
+  });
+  it("ไม่มีป้ายในแถว = ป้ายตั้งต้นของแพลตฟอร์ม", () => {
+    const [brand] = adsByBrandChannel([gpt("a", undefined)], RANGE, [{ id: "b_td", name: "TEAMDEE" }], [], "2026-07-24");
+    expect(brand.channels.find((c) => c.key === "ChatGPT Ads").resultLabel).toBe("ผลลัพธ์ pixel");
+  });
+});
+
 describe("adsByBrandChannel — จังหวะแพลตฟอร์มที่ข้อมูลจากไฟล์ค้าง", () => {
   const NOV = { start: "2026-11-01T00:00:00.000Z", end: "2026-11-10T00:00:00.000Z" };
   const at = (day) => `2026-11-${String(day).padStart(2, "0")}T05:00:00.000Z`;

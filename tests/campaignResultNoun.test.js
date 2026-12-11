@@ -36,5 +36,6 @@ describe("ป้ายผลลัพธ์หน้าแคมเปญตา�
   it("ต้นทุนต่อผลลัพธ์ตามคำ · แชท ใช้คำเดิม", () => {
     expect(costPerNoun(METRIC_LABEL.chats)).toBe(METRIC_LABEL.costPerChat);
     expect(costPerNoun("กด LINE")).toBe("ต้นทุนต่อกด LINE");
+    expect(costPerNoun("Conversions")).toBe("ต้นทุนต่อ Conversions");   // คำอังกฤษเว้นวรรค (เดิม "ต้นทุนต่อConversions")
   });
 });

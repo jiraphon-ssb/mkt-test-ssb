@@ -12,6 +12,11 @@ describe("mediaView — ส่วนสื่อของการ์ด Creativ
   it("ภาพเดี่ยว · ใช้ thumbnail ก่อน ไม่มีค่อยใช้ imageUrl", () => {
     expect(mediaView({ format: "image", media: [img({ thumbnailUrl: null })] })).toMatchObject({ kind: "image", label: "ภาพ", items: [{ src: "https://s/i.jpg", type: "image" }] });
   });
+  /* หน้าต่างครีเอทีฟ (10 ธ.ค. 69 "แสดงความสูงมาเต็มๆ"): thumbnail ของ Meta ถูกครอปจัตุรัส 600×600 → หน้าต่างใช้ภาพเต็มก่อน */
+  it("full = ใช้ภาพเต็ม (imageUrl) ก่อน thumbnail · ไม่มีภาพเต็มค่อยใช้ thumbnail", () => {
+    expect(mediaView({ format: "video", media: [img({ type: "video" })] }, { full: true }).items).toEqual([{ src: "https://s/i.jpg", type: "video" }]);
+    expect(mediaView({ format: "image", media: [img({ imageUrl: null })] }, { full: true }).items[0].src).toBe("https://s/t.jpg");
+  });
   it("หลายภาพ: นับเฉพาะชิ้นที่มีภาพ · ป้าย 'ชุดภาพ · n' · ชิ้นวิดีโอในชุดคงชนิดวิดีโอ", () => {
     const view = mediaView({ format: "carousel", media: [img(), img({ type: "video", thumbnailUrl: "https://s/v.jpg" }), { type: "image" }, img({ thumbnailUrl: "https://s/3.jpg" })] });
     expect(view).toMatchObject({ kind: "carousel", count: 3, label: "ชุดภาพ · 3" });

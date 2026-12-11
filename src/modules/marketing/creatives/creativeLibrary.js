@@ -32,18 +32,20 @@ export function filterCreativeLibrary(rows = [], filters = {}) {
   });
 }
 
-/* ── รูปแบบชิ้นงาน (วิดีโอ/ภาพ/อัลบั้ม/Carousel) ──
-   ใช้ format ที่ดึงจาก Meta (ad_creatives) ก่อน · ไม่รู้ค่อยอ่านคำนำหน้าชื่อที่ทีมตั้งไว้ (VDO | … · PIC | … · Album_…) */
-export const FORMAT_LABELS = { video: "วิดีโอ", image: "ภาพ", album: "อัลบั้ม", carousel: "Carousel", dynamic: "ไดนามิก", unknown: "ไม่ระบุ" };
-const META_FORMATS = new Set(["video", "image", "carousel", "dynamic"]);
+/* ── รูปแบบชิ้นงาน (วิดีโอ/PHOTO-ALBUM) ──
+   ใช้ format ที่ดึงจาก Meta (ad_creatives) ก่อน · ไม่รู้ค่อยอ่านคำนำหน้าชื่อที่ทีมตั้งไว้ (VDO | … · PIC | … · Album_…)
+   อาร์ต 10 ธ.ค. 69: ภาพเดี่ยว อัลบั้ม Carousel รวมเป็น "PHOTO/ALBUM" (key เดิม image ลิงก์ ?format=image ใช้ต่อได้)
+   · เอา "ไดนามิก" ออก — Meta ส่ง dynamic มาให้อ่านจากคำนำหน้าชื่อแทน อ่านไม่ออก = ไม่ระบุ */
+export const FORMAT_LABELS = { video: "วิดีโอ", image: "PHOTO/ALBUM", unknown: "ไม่ระบุ" };
+const META_FORMATS = { video: "video", image: "image", carousel: "image" };
 
 export function creativeFormatOf(row) {
-  const fromMeta = row?.asset?.format;
-  if (META_FORMATS.has(fromMeta)) return fromMeta;
+  const fromMeta = META_FORMATS[row?.asset?.format];
+  if (fromMeta) return fromMeta;
   const name = String(row?.creative ?? "").trim();
   if (/^(vdo|video|vid|reel|clip)\b/i.test(name)) return "video";
   if (/^(pic|photo|img|image)\b/i.test(name)) return "image";
-  if (/^album/i.test(name)) return "album";
+  if (/^album/i.test(name)) return "image";
   return "unknown";
 }
 

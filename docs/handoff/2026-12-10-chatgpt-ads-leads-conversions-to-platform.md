@@ -1,7 +1,7 @@
 แจ้ง SSB PLATFORM: นิยาม `leads` ของ ChatGPT Ads (provider `openai`) เปลี่ยนเป็น Conversions (10 ธ.ค. 2569)
 
 ร่างจากแชทของ ssb-content-pipeline ให้อาร์ตส่ง · ต่อจาก `2026-12-10-chatgpt-ads-reply-from-platform.md` ข้อ 3
-สถานะ: **ร่างแล้ว รออาร์ตส่ง**
+สถานะ: **อาร์ตส่งแล้ว 10 ธ.ค. 2569** · รอฝั่ง platform ตอบ
 
 ---
 

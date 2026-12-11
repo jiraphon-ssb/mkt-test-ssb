@@ -17,7 +17,7 @@
 .cv .cv-stepper button:disabled { opacity:.35; cursor:default; }
 .cv .cv-stepper span { min-width:52px; color:var(--ink-soft); font-size:12px; text-align:center; font-variant-numeric:tabular-nums; }
 .cv .cv-close { margin-left:4px; }
-.cv .cv-stepper button:focus-visible, .cv .cv-close:focus-visible, .cv .cv-actions > *:focus-visible, .cv .cv-more:focus-visible, .cv .cv-campaigns a:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
+.cv .cv-stepper button:focus-visible, .cv .cv-close:focus-visible, .cv .cv-actions > *:focus-visible, .cv .cv-campaigns a:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
 
 /* เนื้อ: ซ้าย (รูป · ลิงก์ · ข้อความโฆษณา) ติดอยู่ | ขวา (คำตัดสิน · สถานะ · ตัวเลข) · ล่าง (แคมเปญ) เต็มแถว
    แถวสูงตามเนื้อหาเสมอ — หน้าต่างถูกจำกัดความสูง แถว auto จะหดจนวางทับกัน (เห็นจริงบนมือถือ 25 ก.ย.) */
@@ -28,20 +28,16 @@
 .cv .cv-media .cl-preview-pane { padding:10px; }
 /* ในหน้าต่าง ไม่มีภาพก็ยังกรอบจัตุรัสเท่าภาพจริง → กด ‹ › ข้ามชิ้นมี/ไม่มีภาพ แล้ววางหน้าไม่กระโดด */
 .mkt-root .cv .cv-media .cl-media--none { aspect-ratio:1/1; }
+/* เต็มความสูง (อาร์ต 10 ธ.ค. 69): กรอบตามสัดส่วนภาพจริง ไม่บังคับจัตุรัส · สูงสุดเท่าจอ — ภาพแนวตั้งสูงเกินได้ขอบเบลอสองข้าง
+   ระหว่างโหลดยังจองกรอบจัตุรัสไว้ กดข้ามชิ้นแล้วหน้าไม่ยุบ */
+.mkt-root .cv .cv-media .cl-media--full[data-state="loaded"] { aspect-ratio:auto; }
+.mkt-root .cv .cv-media .cl-media--full[data-state="loaded"] .cl-media-img { height:auto; max-height:calc(100dvh - 220px); margin:0 auto; }
 
 /* ลิงก์โพสต์/ปลายทาง/ตัวอย่าง — ปุ่มเงียบ โผล่พื้นตอนชี้ (เดิมเป็นแคปซูลกรอบทุกปุ่ม) */
 .cv .cv-actions { display:flex; flex-wrap:wrap; gap:2px; margin:0 0 0 -10px; }
 .cv .cv-actions > a, .cv .cv-actions > button { display:inline-flex; align-items:center; gap:6px; min-height:32px; padding:0 10px; border:0; border-radius:8px; background:none; color:var(--ink-soft); font:inherit; font-size:12.5px; font-weight:600; text-decoration:none; cursor:pointer; transition:background-color .12s ease-out, color .12s ease-out; }
 .cv .cv-actions > a:hover, .cv .cv-actions > button:hover { background:var(--surface-2); color:var(--ink); }
 
-/* ข้อความโฆษณา — เส้นบนเส้นเดียว ไม่มีกรอบ · บรรทัดไม่ยาวเกินอ่าน */
-.cv .cv-copy { display:grid; gap:6px; margin-top:4px; padding-top:16px; border-top:1px solid var(--line); }
-.cv .cv-copy h3 { margin:0 0 2px; color:var(--ink-soft); font-size:12px; font-weight:600; }
-.cv .cv-copy strong { color:var(--ink); font-size:14px; font-weight:650; line-height:1.45; }
-.cv .cv-copy p { max-width:62ch; margin:0; color:var(--ink-soft); font-size:13px; line-height:1.7; white-space:pre-wrap; }
-.cv .cv-copy p.is-clamped { display:-webkit-box; overflow:hidden; -webkit-line-clamp:5; -webkit-box-orient:vertical; }
-.cv .cv-copy small { color:var(--ink-soft); font-size:11.5px; }
-.cv .cv-more { justify-self:start; padding:0; border:0; background:none; color:var(--ink); font:inherit; font-size:12.5px; font-weight:650; text-decoration:underline; text-decoration-color:var(--line-strong,var(--line)); text-underline-offset:3px; cursor:pointer; }
 
 /* คำตัดสิน: จุดสี + คำ (ใหญ่สุดของฝั่งขวา) · เหตุผลบรรทัดล่าง — ไม่มีกล่องพื้นสี */
 .cv .cv-advice { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; column-gap:10px; row-gap:4px; margin:0; }

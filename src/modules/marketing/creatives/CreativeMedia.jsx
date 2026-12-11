@@ -10,13 +10,13 @@ import "./creativeMedia.css";
 
 const KIND_ICON = { video: Film, carousel: Images, image: ImageIcon, none: ImageOff };
 /* ไม่มีภาพแต่รู้รูปแบบจากชื่อ/Meta → ไอคอนของรูปแบบนั้น (9 ธ.ค. 69) */
-const FORMAT_ICON = { video: Film, image: ImageIcon, album: Images, carousel: Images, dynamic: Images };
+const FORMAT_ICON = { video: Film, image: ImageIcon };
 const MAX_DOTS = 10;
 
 /** openLabel = ข้อความของปุ่มบนรูป (หน้าคลังใช้ "เปิดดูชิ้นนี้" → หน้าต่างครีเอทีฟ · สเปก 2026-09-25) */
-export function CreativeMedia({ row, onPreview, openLabel = "ดูตัวอย่างโฆษณา" }) {
+export function CreativeMedia({ row, onPreview, openLabel = "ดูตัวอย่างโฆษณา", full = false }) {
   const asset = row.asset;
-  const view = mediaView(asset);
+  const view = mediaView(asset, { full });
   const multi = view.count > 1;
   // ตำแหน่งผูกกับชุดภาพ: ชุดเปลี่ยน (ดึงใหม่/เปลี่ยนหน้า) → กลับภาพแรก
   const [nav, setNav] = useState({ key: view.key, index: 0 });
@@ -96,7 +96,7 @@ export function CreativeMedia({ row, onPreview, openLabel = "ดูตัวอ�
   const alt = [asset?.copy?.headline || row.creative, multi ? `ภาพที่ ${index + 1} จาก ${view.count}` : null].filter(Boolean).join(" · ");
 
   return <div
-    className={`cl-media cl-media--${view.kind}`}
+    className={`cl-media cl-media--${view.kind}${full ? " cl-media--full" : ""}`}
     data-state={state}
     data-multi={multi || undefined}
     role={multi ? "group" : undefined}

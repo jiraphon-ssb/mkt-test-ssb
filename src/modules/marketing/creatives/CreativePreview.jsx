@@ -17,9 +17,9 @@ const cache = new Map();   // adId|format → src (ลิงก์ของ Meta
 
 /** ตัวอย่างโฆษณาจริงจาก Meta แบบฝังในหน้าต่างอื่น (ไม่มีฉากหลัง/ปุ่มปิดของตัวเอง) — หน้าต่างครีเอทีฟใช้เป็นแท็บ (สเปก 2026-09-25)
     src มาจาก ads-preview และตรวจซ้ำด้วย isPreviewSrc ก่อนใส่ iframe เหมือนเดิม */
-export function MetaPreviewPane({ row }) {
+export function MetaPreviewPane({ row, initialFormat = FORMATS[0][0] }) {
   const asset = row.asset;
-  const [format, setFormat] = useState(FORMATS[0][0]);
+  const [format, setFormat] = useState(FORMATS.some(([key]) => key === initialFormat) ? initialFormat : FORMATS[0][0]);
   const [state, setState] = useState({ status: "loading", src: null, error: null });
 
   useEffect(() => {

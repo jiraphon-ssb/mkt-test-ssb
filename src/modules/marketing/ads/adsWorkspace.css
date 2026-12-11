@@ -396,8 +396,9 @@
 .ads-chan-num { display:flex; align-items:center; gap:6px; }
 .ads-chan-num .aw-metric-num { white-space:normal; }
 .ads-chan-num .aw-metric-num small { display:inline-block; white-space:nowrap; }
-/* ข้อมูลไฟล์ค้าง — บอกตรงหัวการ์ด ก่อนคนอ่านจังหวะงบ */
-.ads-chan-stale { margin:6px 0 0; color:var(--warn-text); font-size:12px; line-height:1.5; }
+/* ข้อมูลไฟล์ค้าง — ป้ายในหัวการ์ด (10 ธ.ค. 69: เดิมเป็นบรรทัดใต้หัว ดันการ์ดต่ำกว่าใบข้าง ๆ) */
+.ads-chan-stale { margin-left:auto; color:var(--warn-text); font-size:12px; line-height:1.5; white-space:nowrap; }
+.ads-chan-stale + .aw-flag { margin-left:8px; }
 .aw-file-stale { margin:8px 0 0; color:var(--warn-text); font-size:12px; line-height:1.5; }
 
 /* ═══════════ รื้อ UI 9 ธ.ค. 69 — โครงหน้าภาพรวมตาม mockup ที่อาร์ตอนุมัติ ═══════════
@@ -419,13 +420,8 @@
 .aw-revenue small { font-family:var(--font-sans); font-size:clamp(14px,1.1vw,17px); }   /* ช่องว่างอยู่นอก <small> (JSX) — ตกบรรทัดแล้วช่องว่างหายเอง ไม่เยื้อง (เดิม margin-left เยื้อง 5px ที่ 320) */
 .aw-hero--split .aw-hero-sub { font-size:13px; margin:6px 0 0; }
 .aw-hero--split .aw-hero-sub b { color:var(--ink); font-family:var(--font-display); font-weight:600; }
-.aw-month { margin-top:18px; }
-.aw-month .aw-track { height:10px; margin:0 0 8px!important; background:var(--track); }
-.aw-hero--split .aw-month .aw-track em { background:var(--plan); width:3px; top:-5px; height:20px; border-radius:2px; }
-.aw-month-lbl { display:flex; justify-content:space-between; gap:12px; font-size:12px; color:var(--ink-faint); }
 .aw-plan-ink { color:var(--plan-ink); }
 .aw-hero--split .aw-facts { grid-template-columns:repeat(3,minmax(0,1fr)); gap:18px 24px; margin-top:auto; padding-top:18px; border-top:1px solid var(--hairline); }
-.aw-hero--split .aw-hero-main .aw-month { margin-bottom:24px; }
 .aw-hero--split .aw-facts dd, .aw-middle--strip .aw-facts dd { font-family:var(--font-display); font-weight:600; }
 
 .aw-hero--split > .aw-hero-side { display:flex; flex-direction:column; align-items:stretch; gap:6px; padding:22px 26px 24px; border-left:1px solid var(--hairline); }   /* พื้นเดียวกับฝั่งซ้าย (อาร์ต 9 ธ.ค. 69 "ทำไมพื้นคนละสี") — แยกด้วยเส้นบางเท่านั้น */
@@ -567,12 +563,10 @@
 .ch-gauge { display:flex; justify-content:center; padding-left:24px; border-left:1px solid var(--hairline); }
 .ch-hero { display:flex; flex-direction:column; gap:6px; }
 .ch-hero-label { font-size:12px; color:var(--ink-soft); }
-.ch-month { margin-top:16px; }
-.ch-track { position:relative; height:10px; margin-bottom:8px; border-radius:9px; background:var(--track); }
-.ch-track-fill { position:absolute; inset:0 auto 0 0; border-radius:9px; background:var(--ink-soft); }
-.ch-track-fill.emerald { background:var(--ok); } .ch-track-fill.amber { background:var(--warn); } .ch-track-fill.rose { background:var(--bad); }
-.ch-track-plan { position:absolute; top:-5px; width:3px; height:20px; margin-left:-1.5px; border-radius:2px; background:var(--plan); box-shadow:0 0 0 2px var(--surface); }
-.ch-track-lbl { display:flex; justify-content:space-between; gap:12px; font-size:12px; color:var(--ink-faint); }
+/* หน้าปัดในการ์ดย่อเหลือ 178/240 — ตัวหนังสือใน SVG ย่อตาม (ป้าย 11 → ~8px อ่านไม่ออก) จึงขยายในหน่วย SVG ให้ออกมา ~11px */
+.ch-gauge .pg-caption { font-size:14px; transform:translateY(5px); }   /* ป้ายใหญ่ขึ้น → เลื่อนลงไม่ให้สระบนชนเลข % */
+.ch-gauge .pg-end { font-size:13px; }
+.ch-gauge .pg-pin-label { font-size:13.5px; }
 .aw .ch-card .ch-decide { margin-top:14px; padding:0; border:0; font-size:12.5px; line-height:1.6; }
 .aw .ch-card .ch-decide b { font-size:14px; }
 .aw .ch-card .ch-facts { grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px 20px; margin:18px 0 0; padding-top:16px; border-top:1px solid var(--hairline); }
@@ -636,16 +630,13 @@
 /* การ์ดแพลตฟอร์ม (ดูแบรนด์เดียว) */
 /* ประโยคเงิน: การ์ดแคบให้ "ใช้เร็วกว่าจังหวะ …" กับ "คาดเกินงบ …" อยู่คนละบรรทัด ไม่หักกลางจำนวนเงิน */
 .ch-decide-note { display:inline-block; }
+.aw .ch-card .ch-decide .ch-decide-detail { color:var(--ink-soft); }
 @container (max-width:560px) {
   .aw .ch-card .ch-decide b { display:block; }
   .ch-decide-sep { display:none; }
 }
-/* ป้ายใต้แถบงบ: 3 ป้ายแถวเดียวไม่พอในการ์ดแคบ ("งบเดือน" หักเป็น 2 บรรทัด) → ป้ายขีดน้ำเงินลงบรรทัดใหม่
-   ตัวชี้วัด 6 ตัว: 3 คอลัมน์ในการ์ดแคบชื่อถูกตัด ("ROAS (M…") → 2 คอลัมน์ */
-.ch-track-lbl > span { white-space:nowrap; }
+/* ตัวชี้วัด 6 ตัว: 3 คอลัมน์ในการ์ดแคบชื่อถูกตัด ("ROAS (M…") → 2 คอลัมน์ */
 @container (max-width:300px) {
-  .ch-track-lbl { flex-wrap:wrap; row-gap:2px; }
-  .ch-track-lbl > .aw-plan-ink { order:3; flex-basis:100%; }
   .ch-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
 

@@ -36,6 +36,14 @@ const show = (v, adsProp = ads()) => render(<MemoryRouter><AdsWorkspace v={v} ad
   ChannelCard={() => null} SalePipeline={() => null} settings={{}} updateAdsControl={() => {}} toast={() => {}} /></MemoryRouter>);
 
 describe("การ์ดยอดขาย", () => {
+  /* อาร์ต 10 ธ.ค. 69 "ลบ pace แบบแท่งออก" — แถบยอด + ป้ายขีดน้ำเงินซ้ำกับหน้าปัดขวา · หน้าปัดอยู่ต่อ */
+  it("ฝั่งยอดไม่มีแถบจังหวะ · หน้าปัดขวายังอยู่", () => {
+    const { container } = show(model());
+    expect(container.querySelector(".aw-hero-main .aw-track")).toBeNull();
+    expect(container.querySelector(".aw-hero-main .aw-month")).toBeNull();
+    expect(container.querySelector(".aw-hero-main").textContent).not.toContain("ขีดน้ำเงิน");
+    expect(container.querySelector(".aw-hero-side .pg")).toBeTruthy();
+  });
   it("โชว์ยอด เป้า หน้าปัดจังหวะ และประโยคตัดสินใจที่บอกว่าต้องเร่งวันละเท่าไร", () => {
     const { container } = show(model());
     const hero = within(container.querySelector(".aw-hero"));

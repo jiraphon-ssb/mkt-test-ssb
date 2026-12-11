@@ -275,10 +275,7 @@ export function AdsWorkspace({ v, ads, controls, ChannelCard, SalePipeline, sett
           <p className="aw-hero-sub">{noSales(head) ? <b>{noSales(head)}</b>
             : head.revTarget == null ? 'ยังไม่ตั้งเป้าเดือนนี้'
             : <>ทำได้ <b>{pace(share(head.revenue, head.revTarget))}</b> ของ{TARGET_LABEL[v.revenueBasis] ?? 'เป้าทั้งเดือน'}</>}</p>
-          <div className="aw-month">
-            <Track value={share(head.revenue, head.revTarget)} expected={v.clock?.elapsed} asOfText={asOfText} tone={paceTone(rev?.state)} label="ยอดขายเทียบเป้า"/>
-            <div className="aw-month-lbl"><span>0</span><span className="aw-plan-ink">ขีดน้ำเงิน = ควรถึง{asOfGap}{asOfText} {pct(v.clock?.elapsed)}</span><span>เป้าเดือน</span></div>
-          </div>
+          {/* แถบยอดเทียบเป้า + ป้ายขีดน้ำเงินเอาออก (อาร์ต 10 ธ.ค. 69 "ลบ pace แบบแท่งออก") — ซ้ำกับหน้าปัดขวา */}
           {/* 3×2: แถวบน = วันนี้ควรได้ · คาดปิด · คาดเหนือ/ต่ำกว่าเป้า · แถวล่าง = ที่เหลือ · เทียบเดือนก่อน · เวลา
               (สองตัวแรกย้ายมาจากใต้หน้าปัด — อาร์ต 9 ธ.ค. 69 ส่วนนี้โล่ง/ซ้ำ) */}
           <dl className="aw-facts">

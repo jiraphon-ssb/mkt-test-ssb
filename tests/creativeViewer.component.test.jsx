@@ -4,8 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 
-vi.mock("../src/modules/marketing/creatives/CreativeMedia.jsx", () => ({ CreativeMedia: ({ onPreview }) => <div data-testid="media" data-open={onPreview ? "yes" : "no"} /> }));
-vi.mock("../src/modules/marketing/creatives/CreativePreview.jsx", () => ({ MetaPreviewPane: () => <div data-testid="meta-pane">iframe</div> }));
+vi.mock("../src/modules/marketing/creatives/CreativeMedia.jsx", () => ({ CreativeMedia: ({ onPreview, full }) => <div data-testid="media" data-open={onPreview ? "yes" : "no"} data-full={full ? "yes" : "no"} onClick={() => onPreview?.()} /> }));
+vi.mock("../src/modules/marketing/creatives/CreativePreview.jsx", () => ({ MetaPreviewPane: ({ initialFormat }) => <div data-testid="meta-pane" data-format={initialFormat ?? ""}>iframe</div> }));
 const { CreativeViewer } = await import("../src/modules/marketing/creatives/CreativeViewer.jsx");
 afterEach(cleanup);
 
@@ -92,18 +92,31 @@ describe("CreativeViewer", () => {
     expect(document.querySelector(".cv-state")).toBeNull();
     expect(document.body.textContent).not.toMatch(/ตี 5|ยังไม่มีสถานะจาก Meta/);
   });
-  it("ข้อความโฆษณายาวถูกย่อ มีปุ่มอ่านทั้งหมด (ส่วนแคมเปญต้องไม่จมใต้ข้อความ)", () => {
-    const long = Array.from({ length: 12 }, (_, i) => `บรรทัด ${i + 1}`).join("\n");
-    render(<MemoryRouter><CreativeViewer rows={[row("x", { asset: { ...asset(), copy: { primaryText: long } } })]} index={0} onIndex={() => {}} onClose={() => {}} /></MemoryRouter>);
-    const text = screen.getByText(/บรรทัด 1/);
-    expect(text.className).toBe("is-clamped");
-    fireEvent.click(screen.getByRole("button", { name: "อ่านทั้งหมด" }));
-    expect(text.className).toBe("");
+  /* อาร์ต 10 ธ.ค. 69: "ไม่ต้องเอาแคปชั่นหรืออะไรมาใส่ เอาลิงก์โพสต์คงไว้พอ" */
+  it("ไม่มีข้อความโฆษณา/ปุ่ม/หน้าปลายทาง · ลิงก์โพสต์ยังอยู่", () => {
+    show({ rows: [row("x", { asset: { ...asset(), destinationUrl: "https://example.com/lp" } })] });
+    expect(screen.queryByText("ข้อความโฆษณา")).toBeNull();
+    expect(screen.queryByText("ข้อความโฆษณาเต็มๆ ยาวมาก")).toBeNull();
+    expect(screen.queryByText(/ปุ่ม:/)).toBeNull();
+    expect(screen.queryByRole("link", { name: /หน้าปลายทาง/ })).toBeNull();
+    expect(screen.getByRole("link", { name: /โพสต์ Facebook/ })).toBeTruthy();
   });
-  it("Esc ปิด · ข้อความโฆษณาเต็ม · คำแนะนำภาษาไทย", () => {
+  /* อาร์ต 10 ธ.ค. 69: "กดเล่นได้จริง แสดงความสูงมาเต็มๆ" — วิดีโอกดแล้วเล่นในหน้าต่างเลย (แนวตั้งเต็มความสูง) */
+  it("วิดีโอ + ดูตัวอย่างได้ = กดรูปแล้วเล่นในหน้าต่าง แบบแนวตั้ง · ภาพนิ่ง = กดไม่ได้", () => {
+    const video = { ...asset(), format: "video", permalinkUrl: "https://www.instagram.com/p/x/", media: [{ type: "video", thumbnailUrl: "https://x/t.jpg", imageUrl: "https://x/full.jpg" }] };
+    const { unmount } = show({ canPreview: true, rows: [row("v", { asset: video })] });
+    const media = screen.getByTestId("media");
+    expect(media.dataset.open).toBe("yes");
+    expect(media.dataset.full).toBe("yes");
+    fireEvent.click(media);
+    expect(screen.getByTestId("meta-pane").dataset.format).toBe("INSTAGRAM_STORY");
+    unmount();
+    show({ canPreview: true });
+    expect(screen.getByTestId("media").dataset.open).toBe("no");
+  });
+  it("Esc ปิด · คำแนะนำภาษาไทย", () => {
     const onClose = vi.fn();
     show({ onClose });
-    expect(screen.getByText("ข้อความโฆษณาเต็มๆ ยาวมาก")).toBeTruthy();
     expect(screen.getByText("ควรหยุด")).toBeTruthy();
     fireEvent.keyDown(document, { key: "Escape" });
     expect(onClose).toHaveBeenCalled();

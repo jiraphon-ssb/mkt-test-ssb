@@ -216,7 +216,7 @@ function adsChannelBreakdown(cards, range) {
     if (!ch) continue;
     let row = acc.get(ch);
     if (!row) {
-      row = { key: ch, spend: 0, leads: 0, revenue: 0, impressions: 0, clicks: 0, reach: 0, camp: new Map(), fileThrough: null, hasLiveRows: false };
+      row = { key: ch, spend: 0, leads: 0, revenue: 0, impressions: 0, clicks: 0, reach: 0, camp: new Map(), labels: new Set(), fileThrough: null, hasLiveRows: false };
       acc.set(ch, row);
     }
     /* วันสุดท้ายที่ไฟล์มี — นับเฉพาะช่องทางที่ข้อมูลมาจากไฟล์ล้วน (ช่องทางที่ดึงทุกเช้า วันที่ไม่มีแถว = ไม่ได้ใช้เงินจริง) */
@@ -225,6 +225,8 @@ function adsChannelBreakdown(cards, range) {
       if (day && (row.fileThrough == null || day > row.fileThrough)) row.fileThrough = day;
     } else row.hasLiveRows = true;
     const m = r.card.metrics ?? {};
+    const label = r.card.result_label ?? m.result_label;
+    if (label) row.labels.add(label);
     row.spend += r.spend;
     row.leads += r.leads;
     row.revenue = row.revenue == null || m.revenue == null ? null : row.revenue + m.revenue;   // ไม่รู้แม้ใบเดียว = รวมไม่ได้ (null ≠ ฿0)
@@ -239,10 +241,11 @@ function adsChannelBreakdown(cards, range) {
     cur.revenue = cur.revenue == null || m.revenue == null ? null : cur.revenue + m.revenue;
     row.camp.set(name, cur);
   }
-  return [...acc.values()].map(({ camp, fileThrough, hasLiveRows, ...row }) => ({
+  return [...acc.values()].map(({ camp, labels, fileThrough, hasLiveRows, ...row }) => ({
     ...row,
     fileThrough: hasLiveRows ? null : fileThrough,
-    resultLabel: resultLabelOf(row.key),
+    /* ชื่อผลลัพธ์จากแถวค่าแอด (ChatGPT = "Conversions" ตาม leadEvent ที่ตั้ง) · ไม่มี/ปนกัน = คำตั้งต้นของแพลตฟอร์ม */
+    resultLabel: labels.size === 1 ? [...labels][0] : resultLabelOf(row.key),
     campaigns: [...camp.values()]
       .map((c) => ({ ...c, cpl: c.leads > 0 ? c.spend / c.leads : null, roas: roasOf(c.revenue, c.spend) }))
       .sort((a, b) => b.spend - a.spend),
@@ -772,6 +775,9 @@ export function adsCreativeRows(cards, range, brands = [], rules = ACTION_RULES,
   const acc = new Map();
   for (const c of adFactRows(cards, range)) {
     const asset = creativeAssetOf(c.creative_data ?? c.ad_creative);
+    /* แถวค่าแอดทั้งบัญชี (ไฟล์/ระดับ account) ไม่มีโฆษณา ไม่มีชื่อ ไม่มีรูป — ไม่ใช่ชิ้นงาน
+       เดิมรวมกันเป็นการ์ด "ไม่ระบุชิ้นงาน · ยังไม่มีภาพ" ที่รอรูปไม่มีวันมา (อาร์ตเจอ 10 ธ.ค. 69) · ยอดยังนับในภาพรวม/ช่องทางตามเดิม */
+    if (!asset && !c.creative && !c.ad_id && !c.brief?.creative) continue;
     const creative = c.creative ?? asset?.name ?? c.brief?.creative ?? "ไม่ระบุชิ้นงาน";
     const platform = adPlatformOf(c);
     /* ชื่อโฆษณาซ้ำกันได้ จึงยึดโพสต์จริงก่อน แล้วค่อย Meta creative/ad id

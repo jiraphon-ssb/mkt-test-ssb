@@ -16,7 +16,7 @@ import { useReportFilters } from "../ui/useReportFilters.js";
 import { buildOverviewModel } from "./overviewModel.js";
 import { useAdsData } from "./useAdsData.js";
 import { GoalLine } from "../ui/GoalLine.jsx";
-import { METRIC_LABEL, trendOf } from "./glossary.js";
+import { METRIC_LABEL, costPerNoun, trendOf } from "./glossary.js";
 
 const fmtRoas = (value) => value == null ? "—" : `${fmtNum(value, 2)}×`;
 
@@ -130,6 +130,15 @@ function forecastNote(pace, budget) {
   return `${fits ? "คาดพอดีงบ" : "คาดใช้ไม่ถึงงบ"} · เหลือ ${fmtMoney(-pace.forecastOver)}`;
 }
 
+/* ประโยคจังหวะต้องพูดสถานะเดียวกับหน้าปัด (ตรวจ 10 ธ.ค. 69: หน้าปัด 103% "ตามแผน" แต่ประโยค "ใช้เร็วกว่าจังหวะ" สีเตือน)
+   ในเขตตามแผน (85–110%) = "ตามจังหวะ" + ต่างเท่าไรในวงเล็บ · นอกเขตจึงพูดเร็ว/ช้ากว่าจังหวะ · สีตามโทนหน้าปัด */
+function paceSentence(state, vsPace) {
+  const amount = fmtMoney(Math.abs(vsPace));
+  if (state === "ontrack") return { head: "ตามจังหวะ", detail: vsPace === 0 ? null : `(${vsPace > 0 ? "เร็วกว่า" : "ช้ากว่า"} ${amount})`, cls: "ads-good" };
+  const fast = vsPace > 0;
+  return { head: `${fast ? "ใช้เร็วกว่าจังหวะ" : "ใช้ช้ากว่าจังหวะ"} ${amount}`, detail: null, cls: fast && (state === "warn" || state === "bad") ? "ads-over" : "" };
+}
+
 const thDay = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString("th-TH", { day: "numeric", month: "short" });
 
 
@@ -139,16 +148,26 @@ const thDay = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString("th-TH", {
    → facts หลายคอลัมน์ → ตัวชี้วัด 6 ตัวเป็นแถบเดียว · ทุกอย่างเห็นเลย ไม่มีปุ่มกาง
    รอบ 2 (อาร์ต): ลบรายการแคมเปญ (ดูที่หน้าแคมเปญ) · เอาหน้าปัดครึ่งวงกลมกลับ อยู่ขวาของตัวเลข+แถบ ไม่ลอยกลางที่ว่างแบบเดิม */
 
-/** ตัวชี้วัดชุดเดียวกันทั้งสองโหมด — ป้ายบนเลขล่าง แบ่งด้วยเส้นบาง */
-function ChannelMetrics({ items }) {
+/** ตัวชี้วัดชุดเดียวกันทั้งสองโหมด — ป้ายบนเลขล่าง แบ่งด้วยเส้นบาง
+    ว่างทุกช่อง (ไฟล์ Google มีแค่ค่าแอด) → บรรทัดเดียวแทนขีด "—" 6 ช่อง (ตรวจ 10 ธ.ค. 69) */
+function ChannelMetrics({ items, channel }) {
+  if (items.every(([, value]) => value === "—")) return <p className="ch-note">{channel} มีแค่ค่าแอด — ยังไม่มีตัวชี้วัดอื่นจากแพลตฟอร์มนี้</p>;
   return <dl className="ch-metrics">{items.map(([label, value]) => <div key={label}><dt>{label}</dt><dd className="mono">{value}</dd></div>)}</dl>;
 }
 
+/* ชื่อผลลัพธ์ของแพลตฟอร์ม — ChatGPT ใช้ชื่อเหตุการณ์ที่ตั้งไว้ (Conversions) ไม่ใช่ "ลีด" */
+const resultNameOf = (c) => (c.key === "ChatGPT Ads" && c.resultLabel ? c.resultLabel : null);
+
 const deliveryMetrics = (c) => {
   const d = c.delivery ?? {};
+  /* ROAS (Meta) = รายได้ที่ Meta เห็น — ใช้กับการ์ด Meta เท่านั้น · แพลตฟอร์มอื่นขึ้นเมื่อแพลตฟอร์มส่งรายได้มา
+     (ตรวจ 10 ธ.ค. 69: การ์ด Google / ChatGPT ขึ้น "ROAS (Meta) —") */
+  const roas = c.key === "Meta Ads" ? [[METRIC_LABEL.roasMeta, fmtRoas(c.roas)]]
+    : c.roas != null ? [[`ROAS (${c.key.replace(/ Ads$/, "")})`, fmtRoas(c.roas)]] : [];
+  const result = resultNameOf(c);
   return [
-    [METRIC_LABEL.roasMeta, fmtRoas(c.roas)],
-    ["CPL", c.cpl != null ? fmtMoney(c.cpl) : "—"],
+    ...roas,
+    [result ? costPerNoun(result) : "CPL", c.cpl != null ? fmtMoney(c.cpl) : "—"],
     [METRIC_LABEL.ctrAll, d.ctr != null ? fmtPct(d.ctr, 2) : "—"],
     ["CPC", d.cpc != null ? fmtMoney(d.cpc) : "—"],
     ["CPM", d.cpm != null ? fmtMoney(d.cpm) : "—"],
@@ -167,7 +186,7 @@ function ChannelHead({ c, flag }) {
 
 /* การ์ดแพลตฟอร์มโหมด "ช่วงที่เลือก": ยอดของช่วงล้วน ไม่มีงบ/จังหวะรายเดือน (ไม่มีความหมายกับช่วงสั้น) — โครงเดียวกับโหมดเดือน */
 function ChannelCardRange({ c, real = false }) {
-  const metrics = [["ยอดขาย", fmtMoney(c.revenue)], [METRIC_LABEL.result, fmtInt(c.leads)], ...deliveryMetrics(c)];
+  const metrics = [["ยอดขาย", fmtMoney(c.revenue)], [resultNameOf(c) ?? METRIC_LABEL.result, fmtInt(c.leads)], ...deliveryMetrics(c)];
   if (!real) metrics.push(["%Ads (Meta)", c.pctAds != null ? fmtPct(c.pctAds, 2) : "—"]);
   return (
     <div className="ads-chan-card ch-card">
@@ -176,7 +195,7 @@ function ChannelCardRange({ c, real = false }) {
         <span className="ch-hero-label">ค่าแอดในช่วงนี้</span>
         <b className="aw-metric-num mono">{fmtMoney(c.spend)}</b>
       </div>
-      <ChannelMetrics items={metrics} />
+      <ChannelMetrics items={metrics} channel={c.key} />
       <p className="ch-note">งบ/จังหวะรายเดือนดูได้เมื่อเลือกช่วง "เดือนนี้"</p>
     </div>
   );
@@ -193,11 +212,13 @@ export function ChannelCard({ c, monthView = true, real = false, asOfText: pageA
   const asOfText = c.dataThrough ? thDay(c.dataThrough) : pageAsOf;
   const shouldLabel = asOfText === "วันนี้" ? "ควรใช้วันนี้" : `ควรใช้ถึง ${asOfText}`;
   const hasBudget = c.budget != null && c.pace.used != null;
-  const pct100 = (x) => `${Math.max(0, Math.min(100, (x ?? 0) * 100))}%`;
   return (
     <div className="ads-chan-card ch-card">
-      <ChannelHead c={c} flag={flag && <span className={`aw-flag aw-flag--${flag.tone}`}>{flag.text}</span>} />
-      {c.dataThrough && <p className="ads-chan-stale">ข้อมูลถึง {thDay(c.dataThrough)} · ยังไม่ได้อัปโหลดไฟล์วันหลังจากนั้น</p>}
+      {/* ป้ายข้อมูลค้างอยู่ในหัวการ์ด — เดิมเป็นบรรทัดใต้หัว ดันการ์ด Google ต่ำกว่าใบข้าง ๆ (ตรวจ 10 ธ.ค. 69) · เหตุผลเต็มอยู่ใน title + ปุ่ม i ของงบ */}
+      <ChannelHead c={c} flag={<>
+        {c.dataThrough && <span className="ads-chan-stale" title={`ยังไม่ได้อัปโหลดไฟล์วันหลัง ${thDay(c.dataThrough)}`}>ข้อมูลถึง {thDay(c.dataThrough)}</span>}
+        {flag && <span className={`aw-flag aw-flag--${flag.tone}`}>{flag.text}</span>}
+      </>} />
 
       <div className="ch-top">
       <div className="ch-top-main">
@@ -215,25 +236,17 @@ export function ChannelCard({ c, monthView = true, real = false, asOfText: pageA
         </span>
       </div>
 
-      {hasBudget ? (
-        <div className="ch-month">
-          {/* แถบงบแบบเดียวกับการ์ดยอดหัวหน้า: เติม = ใช้ไป (สีตามจังหวะ) · ขีดน้ำเงิน = ควรใช้ถึงวันนี้ · ใช้เกินงบ = เต็มแถบ */}
-          <div className="ch-track" role="img" aria-label={`ใช้ไป ${fmtMoney(c.spend)} จากงบ ${fmtMoney(c.budget)} · ควรใช้ ${fmtMoney(c.pace.expectedSpend)} ณ ${asOfText}`}>
-            <i className={`ch-track-fill ${tone}`} style={{ width: pct100(c.pace.used) }} />
-            <em className="ch-track-plan" style={{ left: pct100(c.pace.expected) }} />
-          </div>
-          <div className="ch-track-lbl"><span>0</span><span className="aw-plan-ink">ขีดน้ำเงิน = {shouldLabel}</span><span>งบเดือน</span></div>
-        </div>
-      ) : (
-        <p className="ch-note">ยังไม่ตั้งงบช่องทางนี้ — เทียบจังหวะไม่ได้</p>
-      )}
+      {/* แถบงบเอาออก 10 ธ.ค. 69 — พูดเรื่องเดียวกับหน้าปัด (อาร์ต "แก้ตามที่เสนอทั้งหมด") · หน้าปัดอยู่ต่อตามที่อาร์ตขอคืน 9 ธ.ค. */}
+      {!hasBudget && <p className="ch-note">ยังไม่ตั้งงบช่องทางนี้ — เทียบจังหวะไม่ได้</p>}
 
-      {/* ประโยคเงินประโยคเดียว: เร็ว/ช้ากว่าจังหวะเท่าไหร่ · คาดสิ้นเดือน — สีตามเนื้อความ ไม่ใช่สถานะรวม */}
-      {hasBudget && c.pace.vsPace != null && <p className="aw-decide aw-decide--left ch-decide">
-        <b className={c.pace.vsPace > 0 ? "ads-over" : "ads-good"}>
-          {c.pace.vsPace > 0 ? `ใช้เร็วกว่าจังหวะ ${fmtMoney(c.pace.vsPace)}` : `ใช้ช้ากว่าจังหวะ ${fmtMoney(-c.pace.vsPace)}`}</b>
-        <span className="ch-decide-sep"> · </span><span className="ch-decide-note">{forecastNote(c.pace, c.budget)}</span>
-      </p>}
+      {/* ประโยคเงินประโยคเดียว: สถานะเดียวกับหน้าปัด · คาดสิ้นเดือน */}
+      {hasBudget && c.pace.vsPace != null && (() => {
+        const say = paceSentence(state, c.pace.vsPace);
+        return <p className={`aw-decide aw-decide--left ch-decide ${tone}`}>
+          <b className={say.cls}>{say.head}</b>{say.detail && <span className="ch-decide-detail"> {say.detail}</span>}
+          <span className="ch-decide-sep"> · </span><span className="ch-decide-note">{forecastNote(c.pace, c.budget)}</span>
+        </p>;
+      })()}
       </div>
       {/* หน้าปัดครึ่งวงกลมแบบเดิม (อาร์ตขอคืน) — % ของงบที่ควรใช้ พูดที่นี่ที่เดียว */}
       {hasBudget && ratio != null && state !== "unknown" && (
@@ -256,7 +269,7 @@ export function ChannelCard({ c, monthView = true, real = false, asOfText: pageA
         </dl>
       )}
 
-      <ChannelMetrics items={deliveryMetrics(c)} />
+      <ChannelMetrics items={deliveryMetrics(c)} channel={c.key} />
     </div>
   );
 }

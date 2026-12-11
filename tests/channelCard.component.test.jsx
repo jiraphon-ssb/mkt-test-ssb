@@ -30,28 +30,47 @@ const camps = [
    · ตัวชี้วัด 6 ตัวกับแคมเปญเห็นเลยไม่ต้องกด */
 describe("การ์ดแพลตฟอร์มโหมดเดือน", () => {
   /* อาร์ต 9 ธ.ค. 69 "อยากได้ pace ครึ่งวงกลมแบบเดิม" — หน้าปัดกลับมา อยู่ขวาของตัวเลข+แถบ (ไม่ลอยกลางที่ว่างแบบเดิม) */
-  it("ตัวเลขใหญ่ = ใช้ไป / งบ · แถบงบมีขีดควรใช้ · หน้าปัดครึ่งวงกลมข้างตัวเลข · ตามแผน = ไม่มีป้าย", () => {
+  /* 10 ธ.ค. 69 (อาร์ต "แก้ตามที่เสนอทั้งหมด"): แถบงบ + ป้ายขีดน้ำเงินพูดเรื่องเดียวกับหน้าปัด → เอาแถบออก เหลือหน้าปัด (อาร์ตขอคืนเมื่อ 9 ธ.ค.) */
+  it("ตัวเลขใหญ่ = ใช้ไป / งบ · หน้าปัดครึ่งวงกลมที่เดียว ไม่มีแถบงบซ้ำ · ตามแผน = ไม่มีป้าย", () => {
     const { container } = render(<ChannelCard c={c} />);
     expect(container.querySelector(".aw-metric-num").textContent).toBe("฿150,807.37 / ฿210,000.00");
     const gauge = container.querySelector(".ch-top .ch-gauge .pg");
     expect(gauge).toBeTruthy();
     expect(gauge.className).not.toContain("pg--mini");
     expect(gauge.querySelector(".pg-value").textContent).toBe("102.59%");
-    const track = container.querySelector(".ch-track");
-    expect(track.getAttribute("aria-label")).toContain("ควรใช้ ฿147,000.00");
-    expect(track.querySelector(".ch-track-plan")).toBeTruthy();
-    expect(container.querySelector(".ch-track-lbl").textContent).toContain("ขีดน้ำเงิน = ควรใช้วันนี้");
+    expect(container.querySelector(".ch-track")).toBeNull();
+    expect(container.textContent).not.toContain("ขีดน้ำเงิน");
     expect(container.querySelector(".aw-flag")).toBeNull();
   });
 
-  it("ประโยคเงินบอกเร็ว/ช้ากว่าจังหวะ + คาดสิ้นเดือน · % อยู่ในหน้าปัดที่เดียว · เร็ว = สีเตือน", () => {
+  /* 10 ธ.ค. 69: ประโยคขึ้น "ใช้เร็วกว่าจังหวะ" สีเตือน ขณะหน้าปัดบอก 103% "ตามแผน" — ประโยคต้องใช้สถานะเดียวกับหน้าปัด */
+  it("ตามแผน (≤110%) = ประโยคบอก 'ตามจังหวะ' ไม่ใช้สีเตือน · % อยู่ในหน้าปัดที่เดียว", () => {
     const { container } = render(<ChannelCard c={c} />);
     const decide = container.querySelector(".aw-decide");
-    expect(decide.textContent).toContain("ใช้เร็วกว่าจังหวะ ฿3,807.37");
+    expect(decide.textContent).toContain("ตามจังหวะ");
+    expect(decide.textContent).toContain("เร็วกว่า ฿3,807.37");
+    expect(decide.textContent).not.toContain("ใช้เร็วกว่าจังหวะ");
     expect(decide.textContent).not.toContain("102.59%");     // % พูดในหน้าปัดที่เดียว
     expect(decide.textContent).toContain("คาดเกินงบ ฿5,439.10");
-    expect(decide.querySelector("b").className).toContain("ads-over");
+    expect(decide.querySelector("b").className).not.toContain("ads-over");
     expect(container.textContent.match(/102\.59%/g)).toHaveLength(1);
+  });
+
+  it("เร็วเกินเขต (>110%) = 'ใช้เร็วกว่าจังหวะ' สีเตือน ตรงกับหน้าปัดเฝ้าระวัง", () => {
+    const fast = { ...c, pace: { ...pace, used: 0.8, expected: 0.7, vsPace: 21000 } };
+    const { container } = render(<ChannelCard c={fast} />);
+    const b = container.querySelector(".aw-decide b");
+    expect(b.textContent).toBe("ใช้เร็วกว่าจังหวะ ฿21,000.00");
+    expect(b.className).toContain("ads-over");
+  });
+
+  it("ช้ากว่าเขต (<85%) = 'ใช้ช้ากว่าจังหวะ' ไม่ใช้สีเขียว (ช้าไม่ใช่ข่าวดี)", () => {
+    const slow = { ...c, pace: { ...pace, used: 0.4, expected: 0.7, vsPace: -63000 } };
+    const { container } = render(<ChannelCard c={slow} />);
+    const b = container.querySelector(".aw-decide b");
+    expect(b.textContent).toBe("ใช้ช้ากว่าจังหวะ ฿63,000.00");
+    expect(b.className).not.toContain("ads-good");
+    expect(b.className).not.toContain("ads-over");
   });
 
   it("facts ครบ: ควรใช้วันนี้ · งบคงเหลือ · คาดใช้สิ้นเดือน · เฉลี่ย/วัน · เหลือเวลา · %Ads (Meta)", () => {
@@ -80,6 +99,28 @@ describe("การ์ดแพลตฟอร์มโหมดเดือน"
     const over = { ...c, spend: 220000, pace: { ...pace, used: 220000 / 210000, vsPace: 73000, remaining: -10000 } };
     const { container } = render(<ChannelCard c={over} />);
     expect(container.querySelector(".aw-flag").textContent).toBe("ต้องคุมงบ");
+  });
+
+  /* 10 ธ.ค. 69: การ์ด Google/ChatGPT ขึ้น "ROAS (Meta)" · ChatGPT ขึ้น "CPL" ทั้งที่หารด้วย Conversions · Google ขึ้น "—" 6 ช่อง */
+  it("ROAS (Meta) ขึ้นเฉพาะการ์ด Meta · แพลตฟอร์มอื่นไม่มีรายได้ = ไม่ขึ้นช่อง ROAS", () => {
+    const gpt = { ...c, key: "ChatGPT Ads", roas: null, resultLabel: "Conversions" };
+    const { container } = render(<ChannelCard c={gpt} real />);
+    expect(container.textContent).not.toContain("ROAS");
+  });
+
+  it("ChatGPT: ต้นทุนใช้ชื่อผลลัพธ์จริง 'ต้นทุนต่อ Conversions' ไม่ใช่ CPL", () => {
+    const gpt = { ...c, key: "ChatGPT Ads", roas: null, resultLabel: "Conversions" };
+    const { container } = render(<ChannelCard c={gpt} real />);
+    const labels = [...container.querySelectorAll(".ch-metrics dt")].map((d) => d.textContent);
+    expect(labels).toContain("ต้นทุนต่อ Conversions");
+    expect(labels).not.toContain("CPL");
+  });
+
+  it("ไม่มีตัวชี้วัดสักตัว (ไฟล์มีแค่ค่าแอด) = ไม่ขึ้นขีด 6 ช่อง แต่บอกบรรทัดเดียว", () => {
+    const google = { ...c, key: "Google Ads", roas: null, cpl: null, delivery: {} };
+    const { container } = render(<ChannelCard c={google} real />);
+    expect(container.querySelector(".ch-metrics")).toBeNull();
+    expect(container.textContent).toContain("Google Ads มีแค่ค่าแอด");
   });
 
   it("ยังไม่ตั้งงบ = บอกว่าเทียบจังหวะไม่ได้ ไม่มีแถบ ตัวชี้วัดยังขึ้น", () => {
@@ -139,6 +180,12 @@ describe("การ์ดแพลตฟอร์ม — ตรวจ 10 พ.ย
     expect(facts).toContain("ควรใช้ถึง 5 พ.ย.");
     expect(facts).not.toContain("9 พ.ย.");
     expect(container.querySelector(".ads-chan-stale").textContent).toContain("ข้อมูลถึง 5 พ.ย.");
+  });
+  /* 10 ธ.ค. 69: บรรทัดข้อมูลค้างใต้หัวดันการ์ด Google ต่ำกว่าใบข้าง ๆ — ย้ายเข้าไปอยู่ในหัวการ์ด */
+  it("ป้ายข้อมูลค้างอยู่ในหัวการ์ด ไม่ดันเนื้อหาลง", () => {
+    const stale = { ...g, dataThrough: "2026-11-05", pace: { ...under, expectedSpend: 4550 } };
+    const { container } = render(<ChannelCard c={stale} real asOfText="9 พ.ย." />);
+    expect(container.querySelector(".ads-chan-head .ads-chan-stale")).toBeTruthy();
   });
   it("ไม่ค้าง = ไม่มีป้ายข้อมูลถึง", () => {
     const { container } = render(<ChannelCard c={g} real asOfText="9 พ.ย." />);

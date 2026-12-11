@@ -32,10 +32,25 @@ describe("รูปแบบชิ้นงาน — จาก format ของ
     expect(creativeFormatOf({ creative: "PIC | ภาพ", asset: { format: "video" } })).toBe("video");
     expect(creativeFormatOf({ creative: "VDO | ถามไว-ตอบไว", asset: { format: "unknown" } })).toBe("video");
     expect(creativeFormatOf({ creative: "PIC | ขอบคุณรีวิว", asset: null })).toBe("image");
-    expect(creativeFormatOf({ creative: "Album_TD_สร้างภาพลักษณ์" })).toBe("album");
-    expect(creativeFormatOf({ creative: "x", asset: { format: "carousel" } })).toBe("carousel");
+    expect(creativeFormatOf({ creative: "Album_TD_สร้างภาพลักษณ์" })).toBe("image");   // อัลบั้มรวมกับภาพ (10 ธ.ค. 69)
+    expect(creativeFormatOf({ creative: "x", asset: { format: "carousel" } })).toBe("image");   // Carousel รวมเข้า PHOTO/ALBUM (10 ธ.ค. 69)
     expect(creativeFormatOf({ creative: "Sale_Contents_T-D_Messages_CORE" })).toBe("unknown");
     expect(FORMAT_LABELS.video).toBe("วิดีโอ");
+  });
+
+  /* อาร์ต 10 ธ.ค. 69: "ภาพ" "อัลบั้ม" "Carousel" รวมเป็น PHOTO/ALBUM · เอา "ไดนามิก" ออก */
+  it("ตัวเลือกรูปแบบ: วิดีโอ · PHOTO/ALBUM · ไม่ระบุ — ไม่มีอัลบั้ม/Carousel แยก ไม่มีไดนามิก", () => {
+    expect(Object.values(FORMAT_LABELS)).toEqual(["วิดีโอ", "PHOTO/ALBUM", "ไม่ระบุ"]);
+    expect(FORMAT_LABELS.image).toBe("PHOTO/ALBUM");
+  });
+  it("Meta ส่ง dynamic มา = ไม่นับเป็นรูปแบบ อ่านจากคำนำหน้าชื่อแทน · อ่านไม่ออก = ไม่ระบุ", () => {
+    expect(creativeFormatOf({ creative: "PIC | ภาพ", asset: { format: "dynamic" } })).toBe("image");
+    expect(creativeFormatOf({ creative: "Sale_CORE", asset: { format: "dynamic" } })).toBe("unknown");
+  });
+  it("ภาพเดี่ยว อัลบั้ม Carousel สรุปเป็นกลุ่มเดียว", () => {
+    const groups = formatBreakdown([{ creative: "PIC | a", spend: 100 }, { creative: "Album_b", spend: 200 }, { creative: "c", spend: 50, asset: { format: "carousel" } }]);
+    expect(groups).toHaveLength(1);
+    expect(groups[0]).toMatchObject({ format: "image", label: "PHOTO/ALBUM", count: 3, spend: 350 });
   });
 
   it("สรุปตามรูปแบบ: จำนวน ค่าแอด สัดส่วน CPL การซื้อ ต้นทุนต่อการซื้อ CTR · เรียงค่าแอดมากก่อน · การซื้อไม่รู้ทั้งกลุ่ม = null", () => {
@@ -46,7 +61,7 @@ describe("รูปแบบชิ้นงาน — จาก format ของ
     ];
     expect(formatBreakdown(rows)).toEqual([
       { format: "video", label: "วิดีโอ", count: 2, spend: 4000, spendShare: 4000 / 6000, leads: 40, cpl: 100, resultComparable: true, purchases: 4, cpa: 1000, ctr: 150 / 15000, fatigue: 1 },
-      { format: "image", label: "ภาพ", count: 1, spend: 2000, spendShare: 2000 / 6000, leads: 40, cpl: 50, resultComparable: true, purchases: null, cpa: null, ctr: 0.02, fatigue: 0 },
+      { format: "image", label: "PHOTO/ALBUM", count: 1, spend: 2000, spendShare: 2000 / 6000, leads: 40, cpl: 50, resultComparable: true, purchases: null, cpa: null, ctr: 0.02, fatigue: 0 },
     ]);
   });
   it("ผลลัพธ์คนละ Meta event ห้ามรวมเป็นต้นทุนต่อผลลัพธ์ก้อนเดียว", () => {

@@ -38,7 +38,8 @@ export function resultNounOfRows(rows = []) {
   const nouns = new Set(rows.map(resultNounOf));
   return nouns.size === 1 ? [...nouns][0] : METRIC_LABEL.chats;
 }
-export const costPerNoun = (noun) => noun === METRIC_LABEL.chats ? METRIC_LABEL.costPerChat : `ต้นทุนต่อ${noun}`;
+/* คำอังกฤษเว้นวรรค ("ต้นทุนต่อ Conversions") · คำไทยติดกัน ("ต้นทุนต่อกด LINE") — เดิมขึ้น "ต้นทุนต่อConversions" (ตรวจ 10 ธ.ค.) */
+export const costPerNoun = (noun) => noun === METRIC_LABEL.chats ? METRIC_LABEL.costPerChat : `ต้นทุนต่อ${/^[A-Za-z]/.test(noun ?? "") ? " " : ""}${noun}`;
 
 /** ดีขึ้น/แย่ลงจาก % เปลี่ยน — ตัวเดียวใช้ทุกหน้า · เปลี่ยนน้อยกว่า 5% = "ทรงตัว" (สีจาง)
     ตรวจรอบ 28 ก.ย.: "ความถี่ ▲1.72% แย่ลง" เปลี่ยนนิดเดียวก็ขึ้นแย่ลง ทำให้หน้ารกและคนตกใจเกินเหตุ
