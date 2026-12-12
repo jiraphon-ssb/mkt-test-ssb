@@ -1,10 +1,11 @@
 import { useMemo, useState } from "react";
-import { ArrowLeft, Eye, History, Layers, LayoutGrid, ListChecks, ListTree, Wallet } from "lucide-react";
+import { ArrowLeft, Eye, History, LayoutGrid, ListChecks, ListTree, Search, Wallet, X } from "lucide-react";
 import { Dropdown } from "../ui/Dropdown.jsx";
 import { PlatformIcon } from "../ads/PlatformIcon.jsx";
 import { AdsSourceNotice } from "../ads/AdsSourceControl.jsx";
 import { adsErrorText } from "../ads/adsSyncMessages.js";
 import { CampaignSettingsDialog } from "./CampaignSettingsDialog.jsx";
+import { drillFilters, nodeWord } from "./campaignExplorer.js";
 import { CampaignLedger } from "./CampaignLedger.jsx";
 import { CampaignViews } from "./CampaignViews.jsx";
 import { CampaignReview } from "./CampaignReview.jsx";
@@ -42,10 +43,12 @@ export function CampaignDesk(props) {
   } = props;
   const { book, patch, failed } = useBook(storeKey);
   const [tableState, changeTable] = useState(DEFAULT_TABLE);
-  const [expanded, showFilters] = useState(false);
   const [active, setActive] = useState("");
   const [editor, edit] = useState(null);
   const [stack, navigate] = useState([HOME]);
+  /* ช่องให้หน้าควรตรวจวางปุ่มบนหัว (เกณฑ์ · จำนวนวัน) และตัวกรองข้างช่องทาง ตามแบบ campaigns-review */
+  const [headSlot, setHeadSlot] = useState(null);
+  const [filterSlot, setFilterSlot] = useState(null);
   const route = stack.at(-1);
   const screen = route.page, table = screen === "table";
   const update = (fields) => navigate((old) => [...old.slice(0, -1), { ...old.at(-1), ...fields }]);
@@ -57,10 +60,9 @@ export function CampaignDesk(props) {
   const back = () => navigate((old) => old.length > 1 ? old.slice(0, -1) : [HOME]);
   const kind = kindOfTab(filters.tab);
   const slot = slotFor(filters.channel, kind);
-  const desk = { ...tableState, deltas: book.deltas[slot] ?? true };
+  const desk = { ...tableState, deltas: book.deltas[slot] ?? false };
   const quickBudget = table && route.budget && filters.period === "today" && kind === "campaign";
   const keys = quickBudget ? PRESETS.budget : viewColumns(book, filters.channel, kind, filters.columns);
-  const activeFilters = Number(v.selectedBrand !== "all") + Number(table && filters.status !== "all");
   const changeScope = (fields) => {
     setFilters({ ...fields, fc: "", fs: "", ...closedDetail });
     changeTable({ ...desk, picks: [] });
@@ -73,7 +75,7 @@ export function CampaignDesk(props) {
     () => new Map([...inventory.index.values()].filter((n) => !isAsset(n)).map((n) => [n.id, periodPair(n, periods)])),
     [inventory, periods],
   );
-  const events = useMemo(() => screen === "history" ? settingChanges(inventory, ads.metaBudgets) : [], [
+  const events = useMemo(() => ["history", "review"].includes(screen) ? settingChanges(inventory, ads.metaBudgets) : [], [
     screen,
     inventory,
     ads.metaBudgets,
@@ -117,6 +119,12 @@ export function CampaignDesk(props) {
     go(page, { ...options, analysis: ["review", "breakdown"].includes(screen) || !!route.analysis });
   const shared = { inventory, route, update, go: changePage, periods, onOpen: onSelect, pairs };
   const scopedPeriod = ["review", "breakdown"].includes(screen) || (screen === "compare" && route.analysis);
+  /* แยกผลต่างตามแบบ: ชื่อแคมเปญเป็นหัวหน้าเอง · ไม่มีชิปช่องทาง/แบรนด์ (เลือกแคมเปญจากหัวแทน) */
+  const ownHead = screen === "breakdown";
+  /* แยกผลต่างกับเปรียบเทียบตามแบบ: ไม่มีชิปช่องทาง/แบรนด์/ประวัติบนหัว (เลือกรายการจากในหน้าเอง) */
+  const bare = ownHead || screen === "compare";
+  const firstPick = screen === "compare" && inventory.index.get(route.ids?.[0]);
+  const reviewing = screen === "review";
   const other = v.channelList.filter((c) => !channels.includes(c));
   const current = { route, filters, keys, table: desk, rules: book.rules };
   const loading = v.loading || v.loadError;
@@ -142,6 +150,27 @@ export function CampaignDesk(props) {
   return (
     <main className="aw cx">
       <div inert={detailOpen || editor ? true : undefined} aria-hidden={detailOpen || editor ? true : undefined}>
+        <CampaignViews
+          {...{ book, patch, current, active, setActive, onLoad: load }}
+          note={
+            <span className="cw-note">
+              <Eye size={14} aria-hidden="true" />อ่านอย่างเดียว{ads.source === "mock" && " · ข้อมูลตัวอย่าง"}
+            </span>
+          }
+        >
+          <button aria-pressed={screen === "review"} onClick={() => screen !== "review" && go("review")}>
+            <ListChecks size={15} aria-hidden="true" />ควรตรวจ <b>{reviewCount}</b>
+          </button>
+          <button
+            aria-pressed={screen === "breakdown"}
+            onClick={() => screen !== "breakdown" && go("breakdown", { item: inventory.roots.find((n) => n.c === filters.fc)?.id })}
+          >
+            <ListTree size={15} aria-hidden="true" />แยกผลต่าง
+          </button>
+          <button className="cw-budget" aria-pressed={!!quickBudget} onClick={todayBudget}>
+            <Wallet size={15} aria-hidden="true" />งบวันนี้
+          </button>
+        </CampaignViews>
         <header className="cx-topbar">
           <div>
             {!table && (
@@ -149,12 +178,26 @@ export function CampaignDesk(props) {
                 <ArrowLeft size={15} />กลับ{stack.length < 2 || stack.at(-2)?.page === "table" ? "ตาราง" : PAGES[stack.at(-2).page]}
               </button>
             )}
-            <h1>{PAGES[screen]}</h1>
-            {table && <span>SSB Marketing</span>}
+            {!ownHead && <h1>{PAGES[screen]}{firstPick ? nodeWord(firstPick) : ""}</h1>}
+            {reviewing && <p className="cx-sub">{periods.label} เทียบกับ {periods.previous} · ไม่รวมวันนี้</p>}
+            {!bare && !reviewing && v.brands.length > 1 && (
+              <Dropdown
+                ariaLabel="กรองแบรนด์"
+                value={v.selectedBrand}
+                options={[["all", "ทุกแบรนด์"], ...v.brands.map((b) => [b.id, b.name])]}
+                onChange={(brand) => changeScope({ brand })}
+              />
+            )}
           </div>
-          <p>
-            <Eye size={14} aria-hidden="true" />อ่านอย่างเดียว{ads.source === "mock" && " · ข้อมูลตัวอย่าง"}
-          </p>
+          <div className="cx-period">
+            {reviewing && <div className="cg-slot" ref={setHeadSlot} />}
+            {!bare && !reviewing && screen !== "history" && (
+              <button className="cw-btn" aria-pressed={screen === "history"} onClick={() => screen !== "history" && go("history")}>
+                <History size={15} aria-hidden="true" />ประวัติ
+              </button>
+            )}
+            {(table || screen === "compare" && !scopedPeriod) && reportControls}
+          </div>
         </header>
         <AdsSourceNotice ads={ads} todayOnly={filters.period === "today" && !scopedPeriod} />
         {snapshot.failed && (
@@ -163,37 +206,21 @@ export function CampaignDesk(props) {
           </p>
         )}
         {snapshot.pending && <p className="cw-caption" role="status">กำลังโหลดการตั้งค่าทั้งสามระดับ…</p>}
-        <CampaignViews {...{ book, patch, current, active, setActive, onLoad: load, todayBudget }}>
-          <button aria-pressed={table && !quickBudget} onClick={home}>
-            <Layers size={15} />ตาราง
-          </button>
-          <button aria-pressed={screen === "review"} onClick={() => screen !== "review" && go("review")}>
-            <ListChecks size={15} />ควรตรวจ <b>{reviewCount}</b>
-          </button>
-          <button
-            aria-pressed={screen === "breakdown"}
-            onClick={() => screen !== "breakdown" && go("breakdown", { item: inventory.roots.find((n) => n.c === filters.fc)?.id })}
-          >
-            <ListTree size={15} />แยกผลต่าง
-          </button>
-          <button aria-pressed={screen === "history"} onClick={() => screen !== "history" && go("history")}>
-            <History size={15} />ประวัติ
-          </button>
-          <button className="cw-budget" aria-pressed={!!quickBudget} onClick={todayBudget}>
-            <Wallet size={15} />งบวันนี้
-          </button>
-        </CampaignViews>
         {failed && <p role="alert">เบราว์เซอร์ไม่อนุญาตให้บันทึก ใช้งานต่อได้จนกว่าจะปิดหน้า</p>}
+        {!bare && (
         <div className="cg-page-controls">
           <div className="cw-platforms" role="group" aria-label="ช่องทางโฆษณา">
             {["all", ...channels].map((ch) => (
               <button
                 key={ch}
+                aria-label={ch === "all" ? "ทุกช่องทาง" : ch}
                 aria-pressed={filters.channel === ch}
                 onClick={() => changeScope({ channel: ch })}
               >
                 {ch === "all" ? <LayoutGrid size={15} /> : <PlatformIcon channel={ch} size={16} />}
-                <span>{ch === "all" ? "ทุกช่องทาง" : ch.replace(" Ads", "")}</span>
+                {/* มือถือใช้ชื่อสั้นตามแบบ: ทั้งหมด · Meta · Google · ChatGPT */}
+                <span className="cw-ch-long">{ch === "all" ? "ทุกช่องทาง" : ch}</span>
+                <span className="cw-ch-short">{ch === "all" ? "ทั้งหมด" : ch.replace(/ Ads$/, "")}</span>
               </button>
             ))}
             {!!other.length && (
@@ -206,13 +233,8 @@ export function CampaignDesk(props) {
               />
             )}
           </div>
-          <div className="cg-controls">
-            {table && (
-              <button className="cw-btn cw-filter-toggle" aria-expanded={expanded} onClick={() => showFilters(!expanded)}>
-                ตัวกรอง{activeFilters > 0 && " · " + activeFilters}
-              </button>
-            )}
-            <div className={"cw-selectors" + (table && !expanded ? " is-folded" : "")}>
+          {reviewing && (
+            <div className="cg-page-filters">
               {v.brands.length > 1 && (
                 <Dropdown
                   ariaLabel="กรองแบรนด์"
@@ -221,18 +243,28 @@ export function CampaignDesk(props) {
                   onChange={(brand) => changeScope({ brand })}
                 />
               )}
-              {table && (
-                <Dropdown
-                  ariaLabel="สถานะ"
-                  options={[["all", "ทุกสถานะ"], ["active", "เปิดอยู่"], ["paused", "ปิดอยู่"]]}
-                  value={filters.status}
-                  onChange={(status) => setFilters({ status })}
-                />
-              )}
+              <div className="cg-slot" ref={setFilterSlot} />
             </div>
-            {(table || screen === "compare" && !scopedPeriod) && reportControls}
-          </div>
+          )}
+          {table && (
+            <label className="cx-search cg-search">
+              <Search size={15} aria-hidden="true" />
+              <input
+                type="search"
+                aria-label="ค้นหาในตาราง"
+                placeholder="ค้นหาชื่อหรือ ID"
+                value={filters.q}
+                onChange={(e) => setFilters({ q: e.target.value })}
+              />
+              {filters.q && (
+                <button type="button" aria-label="ล้างคำค้นในตาราง" onClick={() => setFilters({ q: "" })}>
+                  <X size={14} />
+                </button>
+              )}
+            </label>
+          )}
         </div>
+        )}
         {table && pendingReport}
         {v.loadError
           ? (
@@ -259,6 +291,14 @@ export function CampaignDesk(props) {
                   {...{ inventory, v, filters, setFilters, onOpen: onSelect, budgetFor, campaignMetaFor, desk, keys, go: changePage }}
                   update={(fields) => changeTable({ ...desk, ...fields })}
                   onColumns={edit}
+                  statusControl={
+                    <Dropdown
+                      ariaLabel="สถานะ"
+                      options={[["all", "ทุกสถานะ"], ["active", "ใช้งาน"], ["paused", "ไม่ได้ใช้งาน"]]}
+                      value={filters.status}
+                      onChange={(status) => setFilters({ status })}
+                    />
+                  }
                 />
               </div>
               {screen === "review" && (
@@ -267,6 +307,8 @@ export function CampaignDesk(props) {
                   {...{
                     seen,
                     setSeen,
+                    events,
+                    slots: { head: headSlot, filters: filterSlot },
                     rules: book.rules,
                     saveRules: (rules) => patch({ rules }),
                   }}
@@ -306,6 +348,10 @@ export function CampaignDesk(props) {
           mediaFailed={ads.pilot?.mediaFailed}
           onView={(view) => setFilters({ view })}
           go={changePage}
+          onDrill={(node) => {
+            update({ picks: [] });
+            setFilters({ ...closedDetail, ...drillFilters(node) }, { push: true });
+          }}
         />
       )}
     </main>

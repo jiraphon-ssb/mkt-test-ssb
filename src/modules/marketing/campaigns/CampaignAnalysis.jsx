@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ArrowLeft, Columns2, Flag, History, ListTree, SlidersHorizontal } from "lucide-react";
 import { Dropdown } from "../ui/Dropdown.jsx";
 import { PlatformIcon } from "../ads/PlatformIcon.jsx";
-import { nodeWord } from "./campaignExplorer.js";
+import { nodeWord, statusText } from "./campaignExplorer.js";
 import {
   dailyMetrics,
   DAYS,
@@ -33,19 +33,32 @@ export function PeriodControl({ periods, update }) {
     </div>
   );
 }
-export function PairTable({ pair, periods, highlight = [], titles = null }) {
+/* ทิศที่ดีของแต่ละตัวชี้วัด: 1 = มากดี · -1 = น้อยดี · ไม่มี = ไม่ใส่สี (ใช้ไป การแสดงผล ความถี่) */
+const BETTER = { leads: 1, clicks: 1, linkClicks: 1, ctr: 1, linkCtr: 1, roas: 1, cpl: -1, cpc: -1, linkCpc: -1 };
+export function PairTable({
+  pair,
+  periods,
+  highlight = [],
+  titles = null,
+  mark = "ตัวชี้วัดที่เลือก",
+  tone = false,
+  subtitles = null,
+  diffTitle = "ต่าง (%)",
+}) {
   if (!pair) return null;
   const { node, before, now, pct } = pair;
   const labels = metricLabels(resultName(node));
+  const flag = mark === "เข้าเกณฑ์";
+  const toneOf = (key) => !tone || !BETTER[key] || !pct[key] ? "" : pct[key] * BETTER[key] > 0 ? "is-better" : "is-worse";
   return (
     <div className="cw-scroll">
       <table className="cw-table cw-pair" aria-label={`ผลงานของ ${node.name}`}>
         <thead>
           <tr>
             <th>ตัวชี้วัด</th>
-            <th>{titles?.[0] ?? periods.previous}</th>
-            <th>{titles?.[1] ?? periods.label}</th>
-            <th>ต่าง (%)</th>
+            <th>{titles?.[0] ?? periods.previous}{subtitles && <small>{subtitles[0]}</small>}</th>
+            <th>{titles?.[1] ?? periods.label}{subtitles && <small>{subtitles[1]}</small>}</th>
+            <th>{diffTitle}</th>
           </tr>
         </thead>
         <tbody>
@@ -53,10 +66,14 @@ export function PairTable({ pair, periods, highlight = [], titles = null }) {
             !["clicks", "ctr", "cpc", "linkClicks", "linkCtr", "linkCpc"].includes(k) || before[k] != null || now[k] != null
           ).map((key) => (
             <tr key={key} className={highlight.includes(key) ? "cw-hit" : ""}>
-              <th scope="row">{labels[key]}{highlight.includes(key) && <Flag size={13} aria-label="ตัวชี้วัดที่เลือก" />}</th>
+              <th scope="row">
+                {labels[key]}
+                {flag && highlight.includes(key) && <Flag className="cw-flag" size={13} aria-hidden="true" />}
+                {highlight.includes(key) && <span className="cg-sr"> ({mark})</span>}
+              </th>
               <td>{metricText(key, before[key], before.currency)}</td>
               <td>{metricText(key, now[key], now.currency)}</td>
-              <td>{signedPct(pct[key])}</td>
+              <td className={toneOf(key)}>{signedPct(pct[key])}</td>
             </tr>
           ))}
         </tbody>
@@ -77,7 +94,7 @@ export function DayTable({ node, periods }) {
             <thead>
               <tr>
                 <th>วันที่</th>
-                <th>ค่าแอด</th>
+                <th>ใช้ไป</th>
                 <th>{resultName(node)}</th>
                 <th>ต่อผลลัพธ์</th>
                 <th>{useAll ? "คลิกทั้งหมด" : "คลิกลิงก์"}</th>
@@ -111,7 +128,11 @@ export function NodeHead({ node, onOpen, back }) {
       <div className="cw-between">
         <span>
           <PlatformIcon channel={node.platform} size={16} />
-          {node.platform} · {nodeWord(node)} · {node.status.label}
+          {nodeWord(node)} ·{" "}
+          <span className={`cx-status${node.status.on ? " is-on" : ""}`}>
+            <i />
+            {statusText(node)}
+          </span>
         </span>
         <button className="cw-link" onClick={() => onOpen(node)}>
           <SlidersHorizontal size={14} />ดูการตั้งค่า

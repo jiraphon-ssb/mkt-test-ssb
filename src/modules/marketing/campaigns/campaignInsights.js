@@ -35,12 +35,12 @@ export const resultName = (node) =>
   ({ "Meta Ads": "แชท", "Google Ads": "คอนเวอร์ชัน", "ChatGPT Ads": "ผลลัพธ์ pixel", "Shopee Ads": "ออเดอร์" }[node?.platform] ?? "ผลลัพธ์");
 export const metricLabels = (noun) => ({
   name: "ชื่อ",
-  status: "สถานะล่าสุด",
+  status: "สถานะ",
   platform: "ช่องทาง",
   brand: "แบรนด์",
   id: "รหัส",
   parent: "ต้นทาง",
-  spend: "ค่าแอด",
+  spend: "ใช้ไป",
   leads: noun,
   cpl: costPerNoun(noun),
   linkClicks: "คลิกลิงก์",
@@ -56,7 +56,7 @@ export const metricLabels = (noun) => ({
   roas: "ROAS (แพลตฟอร์ม)",
   cpm: "CPM",
   budget: "งบเดือน",
-  daily: "งบรายวัน",
+  daily: "งบต่อวัน",
   usage: "ใช้งบรายวัน",
   event: "ประเภทผลลัพธ์",
   objective: "วัตถุประสงค์",

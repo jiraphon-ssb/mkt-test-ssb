@@ -10,6 +10,9 @@ import { adStatusOf } from "../creatives/creativeStatus.js";
 import { adKeyOf, adNameOf, adsetKeyOf, adsetNameOf, nodeRows } from "./campaignTree.js";
 
 export const explorerId = ({ c, s = "", a = "" }) => JSON.stringify([c, s, a]);
+const LEVEL_TAB = { campaign: "", adset: "adset", ad: "ad" };
+/** ตัวกรองตารางชั้นถัดไปของรายการ · ใช้ทั้งปุ่มในตารางและปุ่มในป๊อปอัปตั้งค่า */
+export const drillFilters = (node) => ({ tab: LEVEL_TAB[node.children[0].kind], fc: node.c, fs: node.kind === "adset" ? node.s : "", q: "" });
 export const nodeWord = (node) =>
   node.kind === "campaign"
     ? "แคมเปญ"
@@ -17,15 +20,18 @@ export const nodeWord = (node) =>
     ? (node.kind === "adset" ? "กลุ่มชิ้นงาน" : "ชิ้นงาน")
     : node.kind === "adset"
     ? (node.platform && node.platform !== "Meta Ads" ? "กลุ่มโฆษณา" : "ชุดโฆษณา")
-    : "แอด";
+    : "โฆษณา";
+// คำสถานะในหน้าแคมเปญตามแบบ (ใช้งาน / หยุดชั่วคราว) · หน้าครีเอทีฟยังใช้คำเดิมของ adStatusOf
+const STATUS_WORDS = { "เปิด": "ใช้งาน", "เปิดอยู่": "ใช้งาน", "ปิด": "หยุดชั่วคราว" };
+export const statusText = (node) => STATUS_WORDS[node.status?.label] ?? node.status?.label ?? "ยังไม่ทราบสถานะ";
 const observed = (card) =>
   card.creative_data?.statusAt ?? card.ad_creative?.statusAt ?? card.fact_date ?? card.metrics?.measured_at ?? "";
 
 export function inventoryStatus(node) {
   if (node.kind === "ad") return adStatusOf(node.asset?.status);
   const statuses = node.children.map(inventoryStatus);
-  if (statuses.some((s) => s.on === true)) return { on: true, label: "มีแอดเปิดอยู่" };
-  if (statuses.length && statuses.every((s) => s.on === false)) return { on: false, label: "ไม่มีแอดเปิดอยู่" };
+  if (statuses.some((s) => s.on === true)) return { on: true, label: "ใช้งาน" };
+  if (statuses.length && statuses.every((s) => s.on === false)) return { on: false, label: "ไม่มีโฆษณาใช้งาน" };
   return { on: null, label: "ยังไม่ทราบสถานะ" };
 }
 
@@ -168,7 +174,7 @@ export function buildCampaignInventory(
     const status = adStatusOf(state === "ENABLED" ? "ACTIVE" : state);
     if (status.on != null && (!demoDay || node.status.on == null)) node.status = status;
     else if (node.kind !== "ad" && node.status.on == null && node.children.some((c) => c.status.on === true)) {
-      node.status = { on: true, label: "มีแอดเปิดอยู่" };
+      node.status = { on: true, label: "ใช้งาน" };
     }
   }
   for (const node of index.values()) {

@@ -5,7 +5,7 @@ import { isAsset, metricLabels, pctChange, resultName, summarize } from "./campa
 
 export const columnLabels = (noun) => ({ ...PROFILE_FIELDS, ...metricLabels(noun) });
 export const PRESETS = {
-  results: ["status", "spend", "leads", "cpl", "roas", "linkCtr", "frequency"],
+  results: ["status", "daily", "spend", "leads", "cpl", "linkCtr"],
   delivery: ["status", "spend", "impressions", "linkClicks", "linkCtr", "linkCpc", "frequency"],
   budget: ["status", "daily", "spend", "usage", "leads", "cpl"],
 };
@@ -150,6 +150,15 @@ export function usageByCurrency(rows) {
     totals.set(v.currency, t);
   }
   return [...totals.values()];
+}
+// ยอดใช้ไปรวมแยกสกุลเงิน · แถวที่ไม่รู้ยอดไม่นับเป็นศูนย์
+export function spendByCurrency(rows) {
+  const totals = new Map();
+  for (const { values: v } of rows) {
+    if (!v.currency || v.spend == null) continue;
+    totals.set(v.currency, (totals.get(v.currency) ?? 0) + v.spend);
+  }
+  return [...totals].map(([currency, spend]) => ({ currency, spend }));
 }
 export function sortRows(rows, key, dir) {
   const sign = dir === "asc" ? 1 : -1;

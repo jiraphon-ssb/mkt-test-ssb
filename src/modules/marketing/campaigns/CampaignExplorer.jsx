@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowUpRight, ChevronDown, ChevronRight, ExternalLink, Film, Image, Images, Layers, Megaphone, Search, X } from "lucide-react";
+import { ArrowLeft, ChartNoAxesColumn, ChevronDown, ChevronRight, ExternalLink, Eye, Film, Image, Images, Layers, Megaphone, Search, SlidersHorizontal, X } from "lucide-react";
 import { CreativeMedia } from "../creatives/CreativeMedia.jsx";
 import { creativeFormatOf } from "../creatives/creativeLibrary.js";
-import { explorerId, filterInventory, nodeWord } from "./campaignExplorer.js";
+import { explorerId, filterInventory, nodeWord, statusText } from "./campaignExplorer.js";
 import { explorerSettings } from "./campaignSettingsModel.js";
 import { isAsset } from "./campaignInsights.js";
 import { NodeLinks, AssetHint } from "./CampaignAnalysis.jsx";
@@ -14,7 +14,7 @@ function NodeIcon({ node }) {
   return <Icon size={15} aria-hidden="true" />;
 }
 function Status({ status }) {
-  return <span className={`cx-status${status.on === true ? " is-on" : ""}`}><i aria-hidden="true" />{status.label}</span>;
+  return <span className={`cx-status${status.on === true ? " is-on" : ""}`}><i aria-hidden="true" />{statusText({ status })}</span>;
 }
 function Branch({ node, selectedId, expanded, filtering, toggle, onSelect }) {
   const open = filtering || expanded.has(node.id);
@@ -32,21 +32,27 @@ function Branch({ node, selectedId, expanded, filtering, toggle, onSelect }) {
   </li>;
 }
 
-function SettingValue({ value, missing, onSelect }) {
-  if (value == null || value === "") return <span className="cx-missing-value">{missing}</span>;
+function SettingValue({ value, onSelect }) {
   if (typeof value === "object") {
     if (value.node) return <button type="button" className="cx-link" onClick={() => onSelect(value.node)}>{value.text}</button>;
     if (value.href) return <a href={value.href} target="_blank" rel="noreferrer">{value.text}<ExternalLink size={12} aria-hidden="true" /></a>;
   }
   return value;
 }
+/* ช่องที่ยังไม่มีค่ารวมเป็นบรรทัดเดียวท้ายหมวด — ไม่ขึ้น "ยังไม่ได้ดึง" ซ้ำทุกแถวจนเป็นกำแพง */
 function Fields({ items, missing, onSelect }) {
-  return <dl>{items.map(([name, value, note]) => <div className="cx-field" key={name}><dt>{name}</dt><dd><SettingValue {...{ value, missing, onSelect }} />{note && <small>{note}</small>}</dd></div>)}</dl>;
+  const empty = ([, value]) => value == null || value === "";
+  const known = items.filter((item) => !empty(item));
+  const absent = items.filter(empty).map(([name]) => name);
+  return <>
+    {known.length > 0 && <dl>{known.map(([name, value, note]) => <div className="cx-field" key={name}><dt>{name}</dt><dd><SettingValue {...{ value, onSelect }} />{note && <small>{note}</small>}</dd></div>)}</dl>}
+    {absent.length > 0 && <p className="cx-missing-line">{missing}: {absent.join(" · ")}</p>}
+  </>;
 }
 function Settings({ node, budget, campaignMeta, onSelect, mediaFailed }) {
   const settings = explorerSettings(node, budget, campaignMeta);
   return <>
-    <div className="cx-stamp"><span>ข้อมูลที่มีล่าสุด · อ่านอย่างเดียว</span>{settings.stamp && <span>{settings.stamp}</span>}</div>
+    <div className="cx-stamp"><span><Eye size={14} aria-hidden="true" />ข้อมูลที่มีล่าสุด · อ่านอย่างเดียว</span>{settings.stamp && <span>{settings.stamp}</span>}</div>
     {settings.note && <p className="cx-settings-note">{settings.note}</p>}
     {settings.groups.map((g) => <section className="cx-read-group" key={g.title} aria-label={g.title}>
       <h3>{g.title}</h3><div>
@@ -54,15 +60,17 @@ function Settings({ node, budget, campaignMeta, onSelect, mediaFailed }) {
         <Fields items={g.items} missing={settings.missing} onSelect={onSelect} />
       </div>
     </section>)}
-    {node.children.length > 0 && <section className="cx-children" aria-label="รายการข้างใน"><h3>{nodeWord(node.children[0])}ใน{nodeWord(node)} <small>{node.children.length}</small></h3>
-      {node.children.map((child) => <div className="cx-child" key={child.id}><div><button type="button" className="cx-link" onClick={() => onSelect(child)}>{child.name}</button><small><Status status={child.status} />{child.children.length > 0 && ` · ${child.children.length} ${nodeWord(child.children[0])}`}</small></div>
-        <button type="button" className="cx-child-open" aria-label={`เปิดการตั้งค่า ${child.name}`} onClick={() => onSelect(child)}>การตั้งค่า<ArrowUpRight size={14} aria-hidden="true" /></button></div>)}
+    {node.children.length > 0 && <section className="cx-children" aria-label="รายการข้างใน"><h3>{nodeWord(node.children[0])}ใน{nodeWord(node)}นี้ · {node.children.length}</h3>
+      {node.children.map((child) => <button type="button" className="cx-child" key={child.id} aria-label={`เปิดการตั้งค่า ${child.name}`} onClick={() => onSelect(child)}>
+        <span className="cx-child-name"><NodeIcon node={child} /><b>{child.name}</b></span>
+        <span className="cx-child-meta">{child.children.length > 0 && <small>{child.children.length} {nodeWord(child.children[0])}</small>}<Status status={child.status} /><ChevronRight size={14} aria-hidden="true" /></span>
+      </button>)}
     </section>}
     <details className="cx-reference"><summary>ข้อมูลอ้างอิง · ID และแหล่งข้อมูล</summary><Fields items={settings.reference} missing={settings.missing} onSelect={onSelect} /></details>
   </>;
 }
 
-export function CampaignExplorer({ inventory, selected, filters, onSelect, onList, onView, onSearch, scopeControls, v, budgetFor, campaignMetaFor, reportControls, pendingReport, mediaFailed, go, showList = false }) {
+export function CampaignExplorer({ inventory, selected, filters, onSelect, onList, onView, onSearch, onDrill, scopeControls, v, budgetFor, campaignMetaFor, reportControls, pendingReport, mediaFailed, go, showList = false }) {
   const [expanded, setExpanded] = useState(new Set());
   const headRef = useRef(null);
   const didMount = useRef(false);
@@ -107,11 +115,13 @@ export function CampaignExplorer({ inventory, selected, filters, onSelect, onLis
       <button type="button" className="cx-mobile-back" onClick={onList}><ArrowLeft size={15} aria-hidden="true" />เลือกรายการอื่น</button>
       {selected ? <>
         <nav className="cx-crumbs" aria-label="ต้นทาง"><span>{selected.brand}</span>{ancestors.map((n) => <span key={n.id}><ChevronRight size={12} aria-hidden="true" /><button type="button" onClick={() => select(n)}>{n.name}</button></span>)}</nav>
-        <div className="cx-kind"><span>{nodeWord(selected)}{selected.kind === "adset" ? " · Ad group" : ""}</span><span>·</span><Status status={selected.status} /></div>
-        <h2 ref={headRef} tabIndex={-1}>{selected.name}</h2>
-        <p className="cx-heading-meta">{selected.children.length > 0 && `${selected.children.length} ${nodeWord(selected.children[0])} · `}{selected.platform}</p>
-        <div className="cx-view-tabs" role="tablist" aria-label="มุมมองรายการ">{[["settings", "การตั้งค่า"], ["results", "ผลลัพธ์"]].map(([key, label]) => <button key={key} type="button" id={`cx-${key}-tab`} role="tab" aria-selected={filters.view === key} aria-controls="cx-panel" onClick={() => onView(key)}>{label}</button>)}</div>
-        {go && <NodeLinks node={selected} go={go} page="settings"/>}
+        <div className="cx-kind"><span>{nodeWord(selected)}</span><span aria-hidden="true">·</span><Status status={selected.status} /></div>
+        <h2 id="cx-entity" ref={headRef} tabIndex={-1}>{selected.name}</h2>
+        <div className="cx-view-bar">
+          <div className="cx-view-tabs" role="tablist" aria-label="มุมมองรายการ">{[["settings", "การตั้งค่า", SlidersHorizontal], ["results", "ผลลัพธ์", ChartNoAxesColumn]].map(([key, label, Icon]) => <button key={key} type="button" id={`cx-${key}-tab`} role="tab" aria-selected={filters.view === key} aria-controls="cx-panel" onClick={() => onView(key)}><Icon size={15} aria-hidden="true" />{label}</button>)}</div>
+          {go && <NodeLinks node={selected} go={go} page="settings"/>}
+          {onDrill && selected.children.length > 0 && <button type="button" className="cx-drill" title="เปิดในตาราง" onClick={() => onDrill(selected)}>{selected.children.length} {nodeWord(selected.children[0])}<ChevronRight size={14} aria-hidden="true" /></button>}
+        </div>
         <AssetHint node={selected}/>
         <div id="cx-panel" role="tabpanel" aria-labelledby={`cx-${filters.view}-tab`}>
           {filters.view === "results" && isAsset(selected) ? <button className="cw-link" onClick={()=>select(selected.parent)}>ดูกลุ่มชิ้นงาน {selected.parent.name}</button> : filters.view === "results" ? <CampaignReport node={selected} v={v} controls={reportControls} pending={pendingReport} onSelect={select} />

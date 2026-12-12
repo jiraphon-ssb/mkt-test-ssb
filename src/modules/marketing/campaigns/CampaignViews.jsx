@@ -1,16 +1,41 @@
 import { useState } from "react";
-import { Bookmark, BookmarkPlus, Check, ChevronDown, Copy, Pencil, Pin, Trash2 } from "lucide-react";
+import {
+  Bookmark,
+  BookmarkPlus,
+  Check,
+  ChevronDown,
+  Columns2,
+  Copy,
+  History,
+  LayoutList,
+  ListChecks,
+  ListTree,
+  MoreHorizontal,
+  Pencil,
+  Pin,
+  Plus,
+  Trash2,
+} from "lucide-react";
 import { WorkDialog } from "./CampaignControls.jsx";
 import { cleanView, PAGES } from "./campaignPreferences.js";
+import { PERIOD_PRESETS } from "../adsScope.js";
+
+const PINS = 3;
+const PAGE_ICON = { table: LayoutList, review: ListChecks, breakdown: ListTree, compare: Columns2, history: History };
+const periodWord = (f) =>
+  f.period === "custom" ? `${f.from} – ${f.to}` : PERIOD_PRESETS.find(([k]) => k === f.period)?.[1] ?? "ช่วงที่เลือกไว้";
+/* บรรทัดรองตามแบบ: หน้า · ช่องทาง · ช่วงวัน */
+const viewLine = (v) =>
+  [PAGES[v.route.page], v.filters.channel === "all" || !v.filters.channel ? "ทุกช่องทาง" : v.filters.channel, periodWord(v.filters)].join(" · ");
 
 const sameName = (a, b) => a.normalize().trim().toLowerCase() === b.normalize().trim().toLowerCase();
-export function CampaignViews({ book, patch, current, onLoad, active, setActive, children, todayBudget }) {
+export function CampaignViews({ book, patch, current, onLoad, active, setActive, note, children }) {
   const [draft, set] = useState(null);
   const [undo, backup] = useState(null);
   const saved = book.saved;
   const selected = saved.find((r) => r.id === active);
   const dirty = selected && JSON.stringify(selected.view) !== JSON.stringify(cleanView(current));
-  const pins = saved.filter((r) => r.pinned).slice(0, 3);
+  const pins = saved.filter((r) => r.pinned).slice(0, PINS);
   const close = () => set(null);
   const load = (row) => {
     close();
@@ -36,25 +61,29 @@ export function CampaignViews({ book, patch, current, onLoad, active, setActive,
   };
   return (
     <>
-      <nav className="cw-views" aria-label="มุมมองแคมเปญ">
-        <button className="cw-view-list" onClick={() => set({ mode: "list" })} aria-label="มุมมองของฉัน">
-          <Bookmark size={15} />
+      <nav className="cw-strip" aria-label="เครื่องมือแคมเปญ">
+        <button className="cw-view-list" onClick={() => set({ mode: "list" })} aria-haspopup="dialog">
+          <Bookmark size={15} aria-hidden="true" />
           <span>มุมมอง</span>
-          {saved.length || ""}
-          <ChevronDown size={13} />
+          {saved.length > 0 && <b>{saved.length}</b>}
+          <ChevronDown size={13} aria-hidden="true" />
         </button>
+        <i className="cw-strip-sep" aria-hidden="true" />
         {children}
         {pins.map((row) => (
           <button className="cw-pin" key={row.id} aria-pressed={active === row.id} onClick={() => load(row)}>
-            <Pin size={13} />
+            <Pin size={13} aria-hidden="true" />
             <span>{row.name}</span>
             {active === row.id && dirty && " •"}
           </button>
         ))}
-        <button className="cw-save" onClick={() => edit(null, "new")} aria-label="บันทึกมุมมอง">
-          <BookmarkPlus size={16} />
-          <span>บันทึกมุมมอง</span>
-        </button>
+        <span className="cw-strip-end">
+          {note}
+          <button className="cw-save" onClick={() => edit(null, "new")} title="บันทึกมุมมองปัจจุบัน">
+            <BookmarkPlus size={15} aria-hidden="true" />
+            <span>บันทึกมุมมอง</span>
+          </button>
+        </span>
       </nav>
       {undo && (
         <div className="cw-feedback" role="status">
@@ -78,58 +107,44 @@ export function CampaignViews({ book, patch, current, onLoad, active, setActive,
             onClose={close}
             footer={
               <>
-                <button className="cw-btn" onClick={close}>ปิด</button>
-                <button className="cw-btn primary" onClick={() => edit(null, "new")}>บันทึกมุมมองปัจจุบัน</button>
+                <small className="cw-views-note">แถบด้านบนแสดงได้ครั้งละ {PINS} มุมมอง</small>
+                <span className="cw-fill" />
+                <button className="cw-btn primary" onClick={() => edit(null, "new")}>
+                  <Plus size={15} aria-hidden="true" />บันทึกมุมมองปัจจุบัน
+                </button>
               </>
             }
           >
-            <button
-              className="cw-btn"
-              onClick={() => {
-                close();
-                todayBudget();
-              }}
-            >
-              ดูงบวันนี้
-            </button>
             {!saved.length && <p>ยังไม่มีมุมมองที่บันทึกไว้ เลือกคอลัมน์และตัวกรองที่ใช้บ่อยแล้วกดบันทึก</p>}
-            {[...saved].sort((a, b) => Number(b.pinned) - Number(a.pinned)).map((row) => (
-              <div className="cw-saved" key={row.id}>
-                <button className="cw-load" onClick={() => load(row)}>
-                  {row.name}
-                  {active === row.id && <Check size={14} />}
-                  <small>
-                    {PAGES[row.view.route.page]} · {row.view.filters.channel === "all" ? "ทุกช่องทาง" : row.view.filters.channel}
-                  </small>
-                </button>
-                <button
-                  className="cw-icon"
-                  aria-pressed={row.pinned}
-                  aria-label={`ปักหมุด ${row.name}`}
-                  onClick={() => patch({ saved: [{ ...row, pinned: !row.pinned }, ...saved.filter((x) => x.id !== row.id)] })}
-                >
-                  <Pin size={15} />
-                </button>
-                <button className="cw-icon" aria-label={`แก้ชื่อ ${row.name}`} onClick={() => edit(row, "rename")}>
-                  <Pencil size={15} />
-                </button>
-                <button className="cw-icon" aria-label={`ทำสำเนา ${row.name}`} onClick={() => edit(row, "copy")}>
-                  <Copy size={15} />
-                </button>
-                <button
-                  className="cw-icon"
-                  aria-label={`ลบ ${row.name}`}
-                  onClick={() => {
-                    backup(row);
-                    patch({ saved: saved.filter((x) => x.id !== row.id) });
-                    if (row.id === active) setActive("");
-                    close();
-                  }}
-                >
-                  <Trash2 size={15} />
-                </button>
-              </div>
-            ))}
+            {[["ปักหมุด", saved.filter((r) => r.pinned)], ["มุมมองอื่น", saved.filter((r) => !r.pinned)]].map(([title, rows]) =>
+              rows.length > 0 && (
+                <section className="cw-vgroup" key={title}>
+                  <h3 aria-hidden="true">
+                    {title}
+                    <b>{rows.length}</b>
+                  </h3>
+                  <ul aria-label={`${title} ${rows.length}`}>
+                    {rows.map((row) => (
+                      <SavedRow
+                        key={row.id}
+                        row={row}
+                        on={active === row.id}
+                        load={() => load(row)}
+                        pin={() => patch({ saved: [{ ...row, pinned: !row.pinned }, ...saved.filter((x) => x.id !== row.id)] })}
+                        rename={() => edit(row, "rename")}
+                        copy={() => edit(row, "copy")}
+                        remove={() => {
+                          backup(row);
+                          patch({ saved: saved.filter((x) => x.id !== row.id) });
+                          if (row.id === active) setActive("");
+                          close();
+                        }}
+                      />
+                    ))}
+                  </ul>
+                </section>
+              )
+            )}
           </WorkDialog>
         )
         : draft && (
@@ -164,7 +179,7 @@ export function CampaignViews({ book, patch, current, onLoad, active, setActive,
             </label>
             {duplicate && <p role="alert">มีชื่อมุมมองนี้แล้ว</p>}
             <div className="cw-callout">
-              {PAGES[draft.view.route.page]} · {draft.view.filters.channel === "all" ? "ทุกช่องทาง" : draft.view.filters.channel}
+              {PAGES[draft.view.route.page]} · {draft.view.filters.channel === "all" || !draft.view.filters.channel ? "ทุกช่องทาง" : draft.view.filters.channel}
               <small>
                 {["review", "breakdown"].includes(draft.view.route.page)
                   ? (draft.view.route.days || 3) + " วันเต็มล่าสุด"
@@ -179,5 +194,42 @@ export function CampaignViews({ book, patch, current, onLoad, active, setActive,
           </WorkDialog>
         )}
     </>
+  );
+}
+function SavedRow({ row, on, load, pin, rename, copy, remove }) {
+  const [open, toggle] = useState(false);
+  const Icon = PAGE_ICON[row.view.route.page] ?? LayoutList;
+  return (
+    <li className={`cw-saved${on ? " is-on" : ""}`}>
+      <span className="cw-saved-icon" aria-hidden="true">
+        <Icon size={15} />
+      </span>
+      <button className="cw-load" onClick={load} aria-current={on || undefined}>
+        <span>
+          {row.name}
+          {on && <Check size={14} aria-label="ใช้อยู่" />}
+        </span>
+        <small>{viewLine(row.view)}</small>
+      </button>
+      <button className="cw-icon cw-pin-toggle" aria-pressed={row.pinned} aria-label={`ปักหมุด ${row.name}`} onClick={pin}>
+        <Pin size={15} />
+      </button>
+      <button className="cw-icon" aria-label={`จัดการ ${row.name}`} aria-expanded={open} onClick={() => toggle(!open)}>
+        <MoreHorizontal size={16} />
+      </button>
+      {open && (
+        <div className="cw-saved-menu" role="group" aria-label={`คำสั่งของ ${row.name}`}>
+          <button className="cw-link" aria-label={`แก้ชื่อ ${row.name}`} onClick={rename}>
+            <Pencil size={14} aria-hidden="true" />แก้ชื่อ
+          </button>
+          <button className="cw-link" aria-label={`ทำสำเนา ${row.name}`} onClick={copy}>
+            <Copy size={14} aria-hidden="true" />ทำสำเนา
+          </button>
+          <button className="cw-link cw-danger" aria-label={`ลบ ${row.name}`} onClick={remove}>
+            <Trash2 size={14} aria-hidden="true" />ลบ
+          </button>
+        </div>
+      )}
+    </li>
   );
 }

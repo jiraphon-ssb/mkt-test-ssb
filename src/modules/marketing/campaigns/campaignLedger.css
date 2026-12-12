@@ -30,7 +30,7 @@
 .cx .cg-name > div { min-width: 0; }
 .cx .cg-name button { display: block; max-width: 260px; overflow: hidden; text-overflow: ellipsis; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; font: 500 13px/1.7 var(--font-sans); cursor: pointer; }
 .cx .cg-name button:hover { text-decoration: underline; text-underline-offset: 3px; }
-.cx .cg-name small { display: block; max-width: 250px; margin-top: 3px; overflow: hidden; text-overflow: ellipsis; color: var(--ink-soft); font: 400 11px/1.5 var(--font-sans); }
+.cx .cg-name small { display: block; max-width: 250px; margin-top: 3px; overflow: hidden; text-overflow: ellipsis; color: var(--ink-soft); font: 400 12px/1.5 var(--font-sans); }
 .cx .cg-table td > small { white-space: nowrap; display: block; margin-top: 4px; color: var(--ink-soft); font-size: 10px; }
 .cx .cg-table .cg-status { text-align: left; font-size: 11px; }
 .cx .cg-mobile-status, .cx .cg-name .cg-mobile-drill { display: none; }

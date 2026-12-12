@@ -54,7 +54,7 @@ describe("campaign settings inventory", () => {
     const ad = v.roots[0].children[0].children[0];
     expect(ad.asset.copy.primaryText).toBeNull();
     expect(ad.status.on).toBe(false);
-    expect(v.roots[0].status.label).toBe("ไม่มีแอดเปิดอยู่");
+    expect(v.roots[0].status.label).toBe("ไม่มีโฆษณาใช้งาน");
   });
   it("ไม่มีสถานะบางตัว = ไม่สรุปว่าปิดทั้งชุด", () => {
     const v = inventory([card("a1", { creative_data: { provider: "meta", media: [], adId: "a1", status: "PAUSED" } }), card("a2")]);
@@ -112,5 +112,15 @@ describe("รายงานไม่แทนข้อมูลขาดด้�
     const root = inventory([card("a1", { ad_platform: "ChatGPT Ads", result_label: "กด LINE" })]).roots[0];
     expect(reportForNode(root.children[0], range, null).resultLabel).toBe("กด LINE");
     expect(reportForNode(root.children[0].children[0], range, null).resultLabel).toBe("กด LINE");
+  });
+});
+
+describe("คำสถานะในป๊อปอัปตั้งค่าตรงกับตาราง (12 ธ.ค.)", () => {
+  it("สถานะจาก Meta แปลเป็นคำเดียวกับตาราง", async () => {
+    const { printable } = await import("../src/modules/marketing/campaigns/campaignProfiles.js");
+    expect(printable("status", "ACTIVE")).toBe("ใช้งาน");
+    expect(printable("effective_status", "PAUSED")).toBe("หยุดชั่วคราว");
+    expect(printable("effective_status", "CAMPAIGN_PAUSED")).toBe("หยุดที่แคมเปญ");
+    expect(printable("objective", "ACTIVE")).toBe("ACTIVE");
   });
 });

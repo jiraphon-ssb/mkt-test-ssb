@@ -3,9 +3,9 @@ import { Check, ChevronDown } from "lucide-react";
 import "./dropdown.css";
 
 /* Dropdown — เมนูเลือกค่าแบบของเราเอง (แทน <select> ที่แต่ง popup ไม่ได้)
-   props: options [[key,label]] · value · onChange(key) · placeholder · align "start"|"end" · className · active (ปุ่มโชว์สถานะเลือกอยู่)
+   props: options [[key,label]] · display (ข้อความบนปุ่มแทนชื่อตัวเลือก) · value · onChange(key) · placeholder · align "start"|"end" · className · active (ปุ่มโชว์สถานะเลือกอยู่)
    คีย์บอร์ด: Enter/Space/↓ เปิด · ↑↓ เลื่อน · Home/End · Enter เลือก · Esc ปิด · คลิกนอกปิด */
-export function Dropdown({ options, value, onChange, placeholder = "เลือก", label = null, align = "start", className = "", active = false, ariaLabel }) {
+export function Dropdown({ options, value, onChange, placeholder = "เลือก", label = null, align = "start", className = "", active = false, ariaLabel, display }) {
   const [open, setOpen] = useState(false);
   const [cursor, setCursor] = useState(-1);
   const root = useRef(null);
@@ -45,7 +45,7 @@ export function Dropdown({ options, value, onChange, placeholder = "เลือ
 
   return <div ref={root} className={`dd ${open ? "dd--open" : ""} ${active || selected ? "dd--active" : ""} ${className}`} onKeyDown={onKey}>
     <button type="button" className="dd-trigger" aria-haspopup="listbox" aria-expanded={open} aria-controls={listId} aria-label={ariaLabel ?? label ?? undefined} onClick={() => setOpen((o) => !o)}>
-      <span>{label && <em className="dd-label">{label} · </em>}<b>{selected ? selected[1] : placeholder}</b></span><ChevronDown size={14} aria-hidden="true" />
+      <span>{label && <em className="dd-label">{label} · </em>}<b>{display ?? (selected ? selected[1] : placeholder)}</b></span><ChevronDown size={14} aria-hidden="true" />
     </button>
     {open && <ul id={listId} role="listbox" className={`dd-menu dd-menu--${align}`} aria-label={ariaLabel ?? placeholder} aria-activedescendant={cursor >= 0 ? `${listId}-${cursor}` : undefined}>
       {options.map(([k, l], i) => <li key={k} id={`${listId}-${i}`} role="option" aria-selected={k === value} data-idx={i} tabIndex={-1} className={`dd-item ${k === value ? "is-selected" : ""}`} onMouseEnter={() => setCursor(i)} onClick={() => pick(k)}>

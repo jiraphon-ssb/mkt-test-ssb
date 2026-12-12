@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { ArrowLeftRight, Check, Plus, X } from "lucide-react";
+import { Check, ChevronRight, ListFilter, Pin, SlidersHorizontal, X } from "lucide-react";
 import { Dropdown } from "../ui/Dropdown.jsx";
 import { explorerSettings } from "./campaignSettingsModel.js";
-import { nodeWord } from "./campaignExplorer.js";
-import { isAsset, LEVELS, metricLabels, METRICS, metricText, pctChange, resultName, signedPct } from "./campaignInsights.js";
+import { nodeWord, statusText } from "./campaignExplorer.js";
+import { changeText, isAsset, LEVELS, metricLabels, METRICS, metricText, pctChange, resultName, signedPct } from "./campaignInsights.js";
 import { Empty } from "./CampaignAnalysis.jsx";
 import { WorkDialog } from "./CampaignControls.jsx";
 import { PlatformIcon } from "../ads/PlatformIcon.jsx";
@@ -110,20 +110,21 @@ export function CampaignCompare({ inventory, route, update, onOpen, reports, bud
   const mode = route.mode ?? "summary";
   const settings = nodes.map((n) => explorerSettings(n, budgetFor(n.campaign), campaignMetaFor(n.campaign)));
   const groups = [];
-  const add = (title, list) => {
-    if (list.length) groups.push({ title, list });
+  const add = (title, list, extra = {}) => {
+    if (list.length) groups.push({ title, list, ...extra });
   };
   const different = (cells) => new Set(cells.map((c) => c ?? "—")).size > 1;
-  const basic = [["สถานะ", nodes.map((n) => n.status.label)], ["ต้นทาง", nodes.map((n) => n.parent?.name ?? n.brand)], [
+  const basic = [["สถานะ", nodes.map((n) => statusText(n))], ["ต้นทาง", nodes.map((n) => n.parent?.name ?? n.brand)], [
     "ผลลัพธ์",
     nodes.map(resultName),
   ], ["สกุลเงิน", nodes.map((n) => n.currency)]];
-  if (mode !== "results") add("ข้อมูลทั่วไป", basic.filter(([, cells]) => !route.only || different(cells)));
+  if (mode === "settings") add("ข้อมูลทั่วไป", basic.filter(([, cells]) => !route.only || different(cells)));
   const noun = new Set(nodes.map(resultName)).size === 1 ? resultName(nodes[0]) : "ผลลัพธ์";
   if (mode !== "settings") {
     const useAll = nodes.some((n) => ["Google Ads", "ChatGPT Ads"].includes(n.platform));
     const common = useAll ? ["ctr", "cpc"] : ["linkCtr", "linkCpc"];
-    const rows = (mode === "summary" ? ["spend", "leads", "cpl", ...common] : METRICS).map((k) => {
+    /* ภาพรวมตามแบบ: ต้นทุนต่อผลลัพธ์เป็นตัวเลขหลัก แล้วตามด้วยผลลัพธ์ ใช้ไป CTR */
+    const rows = (mode === "summary" ? ["cpl", "leads", "spend", common[0]] : METRICS).map((k) => {
       const values = nodes.map((n) => isAsset(n) ? null : reports.get(n.id)?.[k]);
       const cells = values.map((v, i) => metricText(k, v, nodes[i].currency));
       const differences = values.map((v, i) => {
@@ -135,27 +136,51 @@ export function CampaignCompare({ inventory, route, update, onOpen, reports, bud
         if (["spend", "cpl", "linkCpc", "cpc"].includes(k) && nodes[0].currency !== nodes[i].currency) return null;
         return pctChange(v, values[0]);
       });
-      return [metricLabels(noun)[k], cells, differences];
+      const sameUnit = differences.map((p, i) => i > 0 && p != null);
+      const gaps = values.map((v, i) => sameUnit[i] ? changeText(k, v - values[0], nodes[i].currency) : null);
+      return [metricLabels(noun)[k], cells, differences, {
+        hero: mode === "summary" && k === "cpl",
+        sub: mode === "summary" && k === "cpl" ? "ใช้ไป ÷ " + noun : "",
+        gaps,
+        lower: ["cpl", "cpc", "linkCpc"].includes(k),
+      }];
     });
-    add("ผลงาน", rows.filter(([, cells]) => !route.only || different(cells)));
+    add("ผลงาน", rows.filter(([, cells]) => !route.only || different(cells)), { bare: mode === "summary" });
   }
   if (mode !== "results") {
     const text = (v) => typeof v === "object" && v ? v.text : v;
     const names = [...new Set(settings.flatMap((s) => s.groups.map((g) => g.title)))];
+    const marks = (cells) => ({ marks: cells.map((c, i) => i > 0 && (c ?? "—") !== (cells[0] ?? "—")) });
+    const every = [];
     for (const name of names) {
       const maps = settings.map((s) => new Map(s.groups.find((g) => g.title === name)?.items ?? []));
-      const rows = [...new Set(maps.flatMap((m) => [...m.keys()]))].map((key) => [key, maps.map((map) => text(map.get(key)))]);
-      add(name, rows.filter(([, cells]) => mode === "summary" ? different(cells) : !route.only || different(cells)));
+      const rows = [...new Set(maps.flatMap((m) => [...m.keys()]))].map((key) => {
+        const cells = maps.map((map) => text(map.get(key)));
+        return [key, cells, null, marks(cells)];
+      });
+      every.push(...rows);
+      if (mode === "settings") add(name, rows.filter(([, cells]) => !route.only || different(cells)));
+    }
+    if (mode === "summary" && every.length) {
+      const diff = every.filter(([, cells]) => different(cells));
+      groups.push({
+        title: "การตั้งค่า",
+        meta: diff.length ? `ต่างกัน ${diff.length} จาก ${every.length} ค่า` : `เหมือนกันทั้ง ${every.length} ค่า`,
+        more: () => update({ mode: "settings" }),
+        list: diff,
+      });
     }
   }
+  const parents = new Set(nodes.map((n) => n.parent));
+  const shared = parents.size === 1 ? nodes[0]?.parent ?? null : null;
   function base(n) {
     update({ ids: [n.id, ...nodes.filter((v) => v !== n).map((v) => v.id)] });
   }
   return (
     <>
-      <div className="cw-between cw-toolbar">
-        <div className="cw-segment">
-          {Object.entries({ summary: "ภาพรวม", results: "ผลงาน", settings: "การตั้งค่า" }).map(([k, label]) => (
+      <div className="cw-between cw-toolbar cw-compare-bar">
+        <div className="cw-tabs">
+          {Object.entries({ summary: "ภาพรวม", results: "ผลลัพธ์", settings: "การตั้งค่า" }).map(([k, label]) => (
             <button
               key={k}
               aria-pressed={mode === k}
@@ -166,11 +191,13 @@ export function CampaignCompare({ inventory, route, update, onOpen, reports, bud
           ))}
         </div>
         <div className="cw-row">
-          <label className="cw-check">
-            <input type="checkbox" checked={!!route.only} onChange={(e) => update({ only: e.target.checked })} />เฉพาะค่าที่ต่าง
-          </label>
-          <button className="cw-btn" onClick={() => pick(true)}>
-            <Plus size={15} />เลือกรายการ
+          {mode !== "summary" && (
+            <label className="cw-check cw-switch">
+              <input type="checkbox" checked={!!route.only} onChange={(e) => update({ only: e.target.checked })} />เฉพาะค่าที่ต่าง
+            </label>
+          )}
+          <button className="cw-btn primary" onClick={() => pick(true)}>
+            <ListFilter size={15} />เลือกรายการ{nodes.length ? ` (${nodes.length})` : ""}
           </button>
         </div>
       </div>
@@ -186,28 +213,55 @@ export function CampaignCompare({ inventory, route, update, onOpen, reports, bud
               <table className="cw-table cw-matrix" aria-label="เปรียบเทียบรายการ">
                 <thead>
                   <tr>
-                    <th>{nodeWord(nodes[0])} · {nodes.length}</th>
+                    <th>
+                      {shared
+                        ? (
+                          <>
+                            <small>{nodeWord(shared)}</small>
+                            <button className="cw-link" onClick={() => onOpen(shared)}>
+                              {shared.name}
+                              <ChevronRight size={14} />
+                            </button>
+                          </>
+                        )
+                        : <>{nodeWord(nodes[0])} · {nodes.length}</>}
+                    </th>
                     {nodes.map((n, i) => (
-                      <th key={n.id}>
+                      <th key={n.id} className={i === 0 ? "is-base" : ""}>
                         <div className="cw-between">
                           <span>
-                            <PlatformIcon channel={n.platform} size={16} /> {n.platform}
+                            <PlatformIcon channel={n.platform} size={15} /> {n.platform}
                           </span>
-                          {nodes.length > 2 && (
-                            <button
-                              className="cw-icon"
-                              aria-label={`นำ ${n.name} ออก`}
-                              onClick={() => update({ ids: nodes.filter((x) => x !== n).map((x) => x.id) })}
-                            >
-                              <X size={14} />
-                            </button>
-                          )}
+                          {i === 0
+                            ? (
+                              <b className="cw-base">
+                                <Pin size={13} aria-hidden="true" />อ้างอิง
+                              </b>
+                            )
+                            : (
+                              <button className="cw-link" onClick={() => base(n)}>
+                                <Pin size={13} aria-hidden="true" />ใช้เป็นฐาน
+                              </button>
+                            )}
                         </div>
-                        <button className="cw-link" onClick={() => onOpen(n)}>{n.name}</button>
-                        <small>{n.brand} · {resultName(n)}</small>
-                        {i === 0 ? <b>รายการอ้างอิง</b> : (
-                          <button className="cw-link" onClick={() => base(n)}>
-                            <ArrowLeftRight size={13} />ใช้เป็นฐาน
+                        <button className="cw-node-name" onClick={() => onOpen(n)} aria-label={`ดูการตั้งค่า ${n.name}`}>
+                          {n.name}
+                          <SlidersHorizontal size={13} aria-hidden="true" />
+                        </button>
+                        <small>
+                          <span className={`cx-status${n.status.on ? " is-on" : ""}`}>
+                            <i />
+                            {statusText(n)}
+                          </span>
+                          <span>{n.brand}</span>
+                        </small>
+                        {nodes.length > 2 && (
+                          <button
+                            className="cw-link cw-remove"
+                            aria-label={`นำ ${n.name} ออก`}
+                            onClick={() => update({ ids: nodes.filter((x) => x !== n).map((x) => x.id) })}
+                          >
+                            <X size={13} />นำออก
                           </button>
                         )}
                       </th>
@@ -218,8 +272,10 @@ export function CampaignCompare({ inventory, route, update, onOpen, reports, bud
               </table>
             </div>
             {!groups.length && <Empty title="ไม่มีค่าที่ต่างกันในข้อมูลที่มี" />}
-            <div className="cw-between cw-toolbar">
-              <small>เปอร์เซ็นต์เทียบกับรายการแรกเฉพาะหน่วยเดียวกัน · — หมายถึงไม่มีข้อมูล</small>
+            <div className="cw-between cw-toolbar cw-compare-foot">
+              <small>
+                <i className="cw-diff-dot" aria-hidden="true" />ค่าที่ต่างจากรายการอ้างอิง · เปอร์เซ็นต์เทียบเฉพาะหน่วยเดียวกัน · — หมายถึงไม่มีข้อมูล
+              </small>
               <button className="cw-link" onClick={() => go("history", { ids: nodes.map((n) => n.id) })}>ดูประวัติรายการที่เลือก</button>
             </div>
           </>
@@ -231,15 +287,39 @@ export function CampaignCompare({ inventory, route, update, onOpen, reports, bud
 function CompareRows({ group, nodes }) {
   return (
     <>
-      <tr className="cw-section">
-        <th colSpan={nodes.length + 1}>{group.title}</th>
+      <tr className="cw-section" hidden={group.bare}>
+        <th colSpan={nodes.length + 1}>
+          <span>
+            {group.title}
+            {group.meta && <small>{group.meta}</small>}
+          </span>
+          {group.more && (
+            <button className="cw-link" aria-label="ดูการตั้งค่าทั้งหมด" onClick={group.more}>
+              ดูทั้งหมด<ChevronRight size={14} />
+            </button>
+          )}
+        </th>
       </tr>
-      {group.list.map(([name, cells, diffs]) => (
-        <tr key={name}>
-          <th scope="row">{name}</th>
-          {cells.map((value, i) => (
-            <td key={nodes[i].id}>{value ?? "—"}{diffs?.[i] != null && <small>{signedPct(diffs[i])}</small>}</td>
-          ))}
+      {group.list.map(([name, cells, diffs, extra]) => (
+        <tr key={name} className={extra?.hero ? "cw-hero" : ""}>
+          <th scope="row">
+            {name}
+            {extra?.sub && <small>{extra.sub}</small>}
+          </th>
+          {cells.map((value, i) => {
+            const tone = extra?.hero && diffs?.[i] != null && diffs[i] !== 0
+              ? (diffs[i] < 0) === !!extra.lower ? " is-better" : " is-worse"
+              : "";
+            return (
+              <td key={nodes[i].id} className={extra?.marks?.[i] ? "cw-diff" : ""}>
+                {extra?.marks?.[i] && <i className="cw-diff-dot" aria-label="ต่างจากรายการอ้างอิง" />}
+                {value ?? "—"}
+                {diffs?.[i] != null && (extra?.hero && extra.gaps?.[i]
+                  ? <em className={"cw-gap" + tone}>{extra.gaps[i]} ({signedPct(diffs[i])})</em>
+                  : <small>{signedPct(diffs[i])}</small>)}
+              </td>
+            );
+          })}
         </tr>
       ))}
     </>

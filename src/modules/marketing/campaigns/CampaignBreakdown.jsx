@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { ArrowDownWideNarrow, ChevronDown, ChevronRight, Equal, ListTree, Minus, Plus } from "lucide-react";
+import { ArrowDownWideNarrow, ChevronDown, ChevronRight, Equal, ListTree, Minus, Plus, TrendingDown, TrendingUp } from "lucide-react";
+import { PlatformIcon } from "../ads/PlatformIcon.jsx";
 import { Dropdown } from "../ui/Dropdown.jsx";
 import {
   ADDITIVE,
@@ -11,7 +12,7 @@ import {
   resultName,
   signedPct,
 } from "./campaignInsights.js";
-import { nodeWord } from "./campaignExplorer.js";
+import { nodeWord, statusText } from "./campaignExplorer.js";
 import { DayTable, Empty, NodeHead, NodeLinks, PairTable, PeriodControl } from "./CampaignAnalysis.jsx";
 
 export function CampaignBreakdown({ inventory, pairs, route, update, go, periods, onOpen }) {
@@ -48,6 +49,27 @@ export function CampaignBreakdown({ inventory, pairs, route, update, go, periods
   const parent = row?.node.parent;
   const others = parent && data.rows.filter((x) => x.node.parent === parent && x !== row);
   const otherDelta = others?.length && others.every((x) => x.delta != null) ? others.reduce((a, x) => a + x.delta, 0) : null;
+  /* ประโยคสรุปแบบ Mockup: "แชทลดลง 6 ครั้ง" + บรรทัดรองบอกว่าอะไรเปลี่ยนมากสุด / เทียบกับรายการข้างเคียง */
+  const unit = root.pmax ? "กลุ่ม" : "โฆษณา";
+  const moved = (n) =>
+    n == null ? " ยังเทียบไม่ได้" : n === 0 ? "คงเดิม" : (n < 0 ? "ลดลง " : "เพิ่มขึ้น ") + amount(Math.abs(n)) + (key === "spend" ? "" : " ครั้ง");
+  const context = () => {
+    if (!row) return "";
+    const kids = row.node === root ? data.ranked : data.ranked.filter((x) => x.node.parent === row.node);
+    if (row.node === root || data.rows.some((x) => x.node.parent === row.node)) {
+      const top = kids[0];
+      if (!top) return "";
+      const ties = kids.filter((x) => Math.abs(x.delta ?? 0) === Math.abs(top.delta ?? 0));
+      if (!top.delta) return "ทุก" + unit + "ให้ยอดเท่าเดิม";
+      if (ties.length > 1) return "มี " + ties.length + " " + unit + "ที่เปลี่ยนมากที่สุดเท่ากัน";
+      return top.node.name + " " + moved(top.delta) + " มากที่สุดใน" + nodeWord(row.node) + "นี้";
+    }
+    if (!parent) return "";
+    if (!others?.length) return "เป็น" + nodeWord(row.node) + "เดียวใน" + nodeWord(parent) + "นี้";
+    const whole = parent === root ? "ทั้งแคมเปญ" : "รวมทั้ง" + nodeWord(parent);
+    return (others.length === 1 ? others[0].node.name : unit + "ที่เหลือรวมกัน") + " " + moved(otherDelta) + " · " + whole + " " +
+      moved(pairs.get(parent.id)?.diff[key]);
+  };
   const toggle = (id) => {
     const expand = folded.includes(id);
     if (!expand && node.parent?.id === id) update({ item: id });
@@ -64,7 +86,7 @@ export function CampaignBreakdown({ inventory, pairs, route, update, go, periods
       aria-pressed={mode === id}
       onClick={() => selectMode(id)}
     >
-      <span>{title} · {count} {root.pmax ? "กลุ่ม" : "โฆษณา"}</span>
+      <span>{title} <small className="cw-count">{count} {root.pmax ? "กลุ่ม" : "โฆษณา"}</small></span>
       <strong className={key === "spend" ? "" : id === "down" ? "cw-neg" : "cw-pos"}>
         {amount(Math.abs(value))}
         {count > 0 && <ChevronRight size={14} />}
@@ -73,20 +95,33 @@ export function CampaignBreakdown({ inventory, pairs, route, update, go, periods
   );
   return (
     <>
-      <div className="cw-between cw-toolbar">
-        <Dropdown
-          className="cw-campaign-pick"
-          ariaLabel="แคมเปญที่วิเคราะห์"
-          options={inventory.roots.map((n) => [n.id, n.name + " · " + n.brand + " · " + n.platform])}
-          value={root.id}
-          onChange={(id) => {
-            fold([]);
-            update({ item: id, mode: "tree", detail: false });
-          }}
-        />
+      <header className="cw-dx-head">
+        <div>
+          <p className="cw-dx-source">
+            <PlatformIcon channel={root.platform} size={15} />
+            {root.platform} · {root.brand}
+            {root.pmax && " · Performance Max"}
+            {!root.status.on && " · " + statusText(root)}
+          </p>
+          <h1>
+            <Dropdown
+              className="cw-dx-pick"
+              ariaLabel={root.name + " · เลือกแคมเปญอื่น"}
+              display={root.name}
+              options={inventory.roots.map((n) => [n.id, n.name + " · " + n.brand + " · " + n.platform])}
+              value={root.id}
+              onChange={(id) => {
+                fold([]);
+                update({ item: id, mode: "tree", detail: false });
+              }}
+            />
+          </h1>
+        </div>
         <PeriodControl {...{ periods, update }} />
-      </div>
-      <div className="cw-segment cw-measures">
+      </header>
+      <div className="cw-dx-metrics">
+        <h2>ที่มาของผลต่าง</h2>
+        <div className="cw-segment cw-measures" role="group" aria-label="ตัวชี้วัดที่ต้องการแยกผลต่าง">
         {ADDITIVE.map((k) => (
           <button
             key={k}
@@ -96,6 +131,7 @@ export function CampaignBreakdown({ inventory, pairs, route, update, go, periods
             {labels[k]}
           </button>
         ))}
+        </div>
       </div>
       <div className="cw-equation" aria-label="ผลต่างทั้งแคมเปญ">
         <div className="cw-term">
@@ -203,13 +239,13 @@ export function CampaignBreakdown({ inventory, pairs, route, update, go, periods
           <article>
             <NodeHead node={row.node} onOpen={onOpen} back={() => update({ detail: false })} />
             <div className="cw-callout">
-              <strong>{labels[key]} {row.delta == null ? "ยังเทียบไม่ได้" : signed(row.delta)}</strong>
-              {otherDelta != null && (
-                <small>
-                  {others.length === 1 ? others[0].node.name : "รายการอื่นรวมกัน"} {signed(otherDelta)} · รวมทั้ง{nodeWord(parent)}{" "}
-                  {signed(pairs.get(parent.id)?.diff[key])}
-                </small>
-              )}
+              <strong>
+                {row.delta > 0 ? <TrendingUp size={16} aria-hidden="true" /> : row.delta < 0
+                  ? <TrendingDown size={16} aria-hidden="true" />
+                  : <Minus size={16} aria-hidden="true" />}
+                {labels[key]}{moved(row.delta)}
+              </strong>
+              {context() && <small>{context()}</small>}
             </div>
             <PairTable pair={row} periods={periods} highlight={[key]} />
             <DayTable key={row.node.id} node={row.node} periods={periods} />

@@ -1,13 +1,24 @@
 import { useMemo } from "react";
-import { ArrowRight, History } from "lucide-react";
+import { ArrowRight, Clock, History } from "lucide-react";
+import { PlatformIcon } from "../ads/PlatformIcon.jsx";
 import { Dropdown } from "../ui/Dropdown.jsx";
 import { periodRange, shiftDay } from "../adsScope.js";
-import { DAYS, dayText, periodPair, reportingNode, spanText } from "./campaignInsights.js";
+import { DAYS, dayText, pctChange, periodPair, reportingNode, signedPct, spanText } from "./campaignInsights.js";
 import { CampaignTrend } from "./CampaignTrend.jsx";
 import { settingTime } from "./campaignSettingsModel.js";
 import { nodeWord } from "./campaignExplorer.js";
 import { DayTable, Empty, NodeHead, NodeLinks, PairTable } from "./CampaignAnalysis.jsx";
 
+/* % เปลี่ยน เฉพาะค่าที่เป็นตัวเลขล้วน (เงิน/จำนวน) · ค่าอย่าง "25–54 ปี" ไม่คำนวณ */
+const plain = (v) => {
+  const s = String(v ?? "").trim();
+  return /^[฿$€£]?\s?-?[\d,]+(\.\d+)?\s?%?$/.test(s) ? Number(s.replace(/[^\d.-]/g, "")) : null;
+};
+const changePct = (c) => {
+  const a = plain(c.a), b = plain(c.b);
+  const p = a != null && b != null ? pctChange(b, a) : null;
+  return p == null ? "" : signedPct(p);
+};
 const related = (a, b) => a && b && (a === b || a.parent === b || b.parent === a || a.campaign === b || b.campaign === a);
 export function CampaignHistory({ events, inventory, route, update, go, onOpen, through }) {
   const scope = (route.ids?.length ? route.ids : (route.item ? [route.item] : [])).map((id) => inventory.index.get(id)).filter(
@@ -93,9 +104,16 @@ export function CampaignHistory({ events, inventory, route, update, go, onOpen, 
                     onClick={() => update({ event: e.id, detail: true })}
                   >
                     <span>
-                      <small>{dayText(e.day)} · {nodeWord(e.node)} · {e.node.platform}</small>
-                      {e.node.name}
-                      <small>{e.note ?? e.changes.map((c) => c.label).join(" · ")}</small>
+                      <span className="cw-entry-top">
+                        <b className="cw-entry-what">{e.note ?? e.changes.map((c) => c.label).join(" · ")}</b>
+                        <time>{dayText(e.day)}</time>
+                      </span>
+                      <span className="cw-entry-name">
+                        <PlatformIcon channel={e.node.platform} size={14} />
+                        {e.node.name}
+                      </span>
+                      {e.changes.length === 1 && <small>{e.changes[0].a} → {e.changes[0].b}</small>}
+                      <small>{nodeWord(e.node)} · {e.node.platform}</small>
                     </span>
                   </button>
                 ))}
@@ -103,18 +121,23 @@ export function CampaignHistory({ events, inventory, route, update, go, onOpen, 
             </aside>
             <article>
               <NodeHead node={event.node} onOpen={onOpen} back={() => update({ detail: false })} />
-              <div className="cw-callout">
-                <strong>ตรวจพบเมื่อ {settingTime(event.at)}</strong>
-                {event.note && <small>{event.note}</small>}
+              <p className="cw-detected">
+                <Clock size={14} aria-hidden="true" />ตรวจพบเมื่อ {settingTime(event.at)}
+                {event.note && <> · {event.note}</>}
+              </p>
+              <dl className="cw-change">
                 {event.changes.map((c) => (
-                  <div key={c.key} className="cw-history-line">
-                    <small>{c.label}</small>
-                    <span>{c.a}</span>
-                    <ArrowRight size={15} />
-                    <b>{c.b}</b>
+                  <div key={c.key}>
+                    <dt>{c.label}</dt>
+                    <dd>
+                      <span>{c.a}</span>
+                      <ArrowRight size={16} aria-label="เป็น" />
+                      <b>{c.b}</b>
+                      {changePct(c) && <em>{changePct(c)}</em>}
+                    </dd>
                   </div>
                 ))}
-              </div>
+              </dl>
               <h3>ผลงานก่อนและหลัง</h3>
               <p className="cw-caption">เว้นวันที่ตรวจพบ · ผลที่เปลี่ยนไปอาจมาจากหลายปัจจัย</p>
               {ready

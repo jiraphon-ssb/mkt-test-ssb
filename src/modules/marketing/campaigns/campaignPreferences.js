@@ -9,7 +9,7 @@ export const PAGES = {
   compare: "เปรียบเทียบ",
   history: "ประวัติการเปลี่ยนแปลง",
 };
-export const DEFAULT_TABLE = { sort: "spend", dir: "desc", picks: [], deltas: true };
+export const DEFAULT_TABLE = { sort: "spend", dir: "desc", picks: [], deltas: false };
 const object = (value) => !!value && typeof value === "object" && !Array.isArray(value);
 const text = (value) => typeof value === "string" ? value : "";
 const ids = (value) => Array.isArray(value) ? [...new Set(value.filter((x) => typeof x === "string"))].slice(0, 4) : [];

@@ -32,7 +32,7 @@ export function CampaignReport({ node, v, controls, pending, onSelect }) {
         : (
           <>
             <dl className="cx-metrics">
-              {[["ค่าแอด", money(report.spend), report.delta.spend], [noun, int(report.leads), report.delta.leads], [
+              {[["ใช้ไป", money(report.spend), report.delta.spend], [noun, int(report.leads), report.delta.leads], [
                 cplLabel,
                 money(report.cpl),
                 report.delta.cpl,
@@ -55,7 +55,7 @@ export function CampaignReport({ node, v, controls, pending, onSelect }) {
                     <thead>
                       <tr>
                         <th>ชื่อ</th>
-                        <th>ค่าแอด</th>
+                        <th>ใช้ไป</th>
                         <th>{noun}</th>
                         <th>{cplLabel}</th>
                       </tr>
@@ -107,13 +107,13 @@ export function CampaignReport({ node, v, controls, pending, onSelect }) {
               </dl>
             </section>
             <details className="cx-reference">
-              <summary>ตัวเลขรายวัน · ค่าแอด {noun} ความถี่ และ CTR</summary>
+              <summary>ตัวเลขรายวัน · ใช้ไป {noun} ความถี่ และ CTR</summary>
               <div className="cx-table-scroll">
                 <table>
                   <thead>
                     <tr>
                       <th>วันที่</th>
-                      <th>ค่าแอด</th>
+                      <th>ใช้ไป</th>
                       <th>{noun}</th>
                       <th>{cplLabel}</th>
                       <th>ความถี่</th>

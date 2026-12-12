@@ -32,7 +32,7 @@ describe("กดดูการตั้งค่าทุกชั้น", () =
     expect(title()).toBe("หว่าน 30-55");
     expect(param("s")).toBe("หว่าน 30-55");
     expect(screen.getByRole("region", { name: "กลุ่มเป้าหมาย" }).textContent).toContain("ยังไม่ได้ดึงจาก Meta");
-    pick("แอด", "ภาพนิ่ง");
+    pick("โฆษณา", "ภาพนิ่ง");
     expect(title()).toBe("ภาพนิ่ง");
     expect(param("a")).toBe("222");
     expect(screen.getByText("ข้อความจริงของแอด")).toBeTruthy();
@@ -53,8 +53,8 @@ describe("กดดูการตั้งค่าทุกชั้น", () =
     view(`?period=7d&tab=ad&fc=${encodeURIComponent(`b_td|Meta Ads|${NAME}`)}&fs=RETARGET`);
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(param("tab")).toBe("ad");
-    expect(screen.getByRole("button", { name: "ดูการตั้งค่าแอด คารูเซล" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "ดูการตั้งค่าแอด ภาพนิ่ง" })).toBeNull();
+    expect(screen.getByRole("button", { name: "ดูการตั้งค่าโฆษณา คารูเซล" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "ดูการตั้งค่าโฆษณา ภาพนิ่ง" })).toBeNull();
   });
   it("ปุ่ม Back ย้อนทีละรายการ · กลับรายการบนมือถือคงข้อมูล", () => {
     view(); pick("แคมเปญ", NAME); pick("ชุดโฆษณา", "RETARGET");
@@ -65,16 +65,16 @@ describe("กดดูการตั้งค่าทุกชั้น", () =
     expect(screen.getByRole("navigation", { name: "แคมเปญ ชุดโฆษณา และแอด" })).toBeTruthy();
   });
   it("ไม่มีชุดก็เปิดแอดใต้แคมเปญได้", () => {
-    view(); pick("แคมเปญ", "แคมเปญไม่มีชุด"); pick("แอด", "ไม่ระบุ");
+    view(); pick("แคมเปญ", "แคมเปญไม่มีชุด"); pick("โฆษณา", "ไม่ระบุ");
     expect(title()).toBe("ไม่ระบุ");
     expect(param("s")).toBeNull();
   });
   it("ค้นรหัสแอดได้พร้อมต้นทาง และล้างคำค้นได้", () => {
     view(); pick("แคมเปญ", NAME);
     fireEvent.change(screen.getByRole("searchbox", { name: "ค้นหาแคมเปญ ชุด หรือแอด" }), { target: { value: "333" } });
-    expect(screen.getByRole("button", { name: "ดูการตั้งค่าแอด คารูเซล" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "ดูการตั้งค่าแอด ภาพนิ่ง" })).toBeNull();
-    pick("แอด", "คารูเซล"); expect(title()).toBe("คารูเซล");
+    expect(screen.getByRole("button", { name: "ดูการตั้งค่าโฆษณา คารูเซล" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "ดูการตั้งค่าโฆษณา ภาพนิ่ง" })).toBeNull();
+    pick("โฆษณา", "คารูเซล"); expect(title()).toBe("คารูเซล");
     fireEvent.click(screen.getByRole("button", { name: "ล้างคำค้น" }));
     expect(param("q")).toBeNull();
   });
@@ -128,9 +128,9 @@ describe("ตารางและป๊อปอัปทำงานแยก�
     const table = screen.getByRole("table");
     expect(table.textContent).toContain("฿6,000.00");
     expect(table.textContent).toContain("฿1,500.00");
-    fireEvent.click(screen.getByRole("button", { name: "ดูแอดใน RETARGET" }));
+    fireEvent.click(screen.getByRole("button", { name: "ดูโฆษณาใน RETARGET" }));
     expect(param("tab")).toBe("ad"); expect(param("fs")).toBe("RETARGET");
-    const opener = screen.getByRole("button", { name: "ดูการตั้งค่าแอด คารูเซล" });
+    const opener = screen.getByRole("button", { name: "ดูการตั้งค่าโฆษณา คารูเซล" });
     opener.focus(); fireEvent.click(opener);
     expect(screen.getByRole("dialog")).toBeTruthy();
     fireEvent.keyDown(document.activeElement, { key: "Escape" });
@@ -138,30 +138,30 @@ describe("ตารางและป๊อปอัปทำงานแยก�
     expect(param("fs")).toBe("RETARGET");
     expect(document.activeElement).toBe(opener);
     fireEvent.click(screen.getByRole("button", { name: "ล้างตัวกรองแคมเปญ" }));
-    expect(screen.getByRole("button", { name: "ดูการตั้งค่าแอด ภาพนิ่ง" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "ดูการตั้งค่าโฆษณา ภาพนิ่ง" })).toBeTruthy();
   });
   it("ค้นตารางรายแอดด้วย ID แล้วค้นในป๊อปอัปไม่เปลี่ยนคำค้นตาราง", () => {
     view("?period=7d&tab=ad&q=222&columns=delivery");
     expect(screen.getByRole("columnheader", { name: "คลิกลิงก์" })).toBeTruthy();
-    pick("แอด", "ภาพนิ่ง");
+    pick("โฆษณา", "ภาพนิ่ง");
     fireEvent.change(screen.getByRole("searchbox", { name: "ค้นหาแคมเปญ ชุด หรือแอด" }), { target: { value: "333" } });
-    pick("แอด", "คารูเซล");
+    pick("โฆษณา", "คารูเซล");
     fireEvent.click(screen.getByRole("button", { name: "ปิดรายละเอียด กลับตาราง" }));
     expect(param("q")).toBe("222"); expect(param("columns")).toBe("delivery");
-    expect(screen.getByRole("button", { name: "ดูการตั้งค่าแอด ภาพนิ่ง" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "ดูการตั้งค่าแอด คารูเซล" })).toBeNull();
+    expect(screen.getByRole("button", { name: "ดูการตั้งค่าโฆษณา ภาพนิ่ง" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "ดูการตั้งค่าโฆษณา คารูเซล" })).toBeNull();
   });
   it("เปิดและปิดรายละเอียดไม่รีเซ็ตหน้าตารางหรือการเรียง", () => {
     cards = Array.from({ length: 25 }, (_, i) => card(`ad-${i}`, "กลุ่ม", `id-${i}`, `ชื่อ ${i}`, 100 + i, 2));
     view("?period=7d&tab=ad");
-    fireEvent.click(screen.getByRole("button", { name: "แอด", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: "โฆษณา", exact: true }));
     fireEvent.click(screen.getByRole("button", { name: "หน้าถัดไป" }));
     const before = screen.getByRole("table").textContent;
-    fireEvent.click(screen.getAllByRole("button", { name: /^ดูการตั้งค่าแอด/ })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: /^ดูการตั้งค่าโฆษณา/ })[0]);
     fireEvent.click(screen.getByRole("button", { name: "ปิดรายละเอียด กลับตาราง" }));
     expect(screen.getByRole("table").textContent).toBe(before);
     expect(screen.getByRole("button", { name: "หน้า 2" }).getAttribute("aria-current")).toBe("page");
-    expect(screen.getByRole("columnheader", { name: "แอด" }).getAttribute("aria-sort")).toBe("ascending");
+    expect(screen.getByRole("columnheader", { name: "โฆษณา" }).getAttribute("aria-sort")).toBe("ascending");
   });
 });
 
@@ -174,9 +174,9 @@ describe("ข้อบกพร่องจากการตรวจหน้�
     fireEvent.click(editor.getByRole("button", { name: "การส่งโฆษณา" }));
     fireEvent.click(editor.getByRole("button", { name: "ใช้คอลัมน์" }));
     expect(screen.queryByRole("columnheader", { name: "ต้นทุนต่อแชท" })).toBeNull();
-    expect(screen.getByRole("columnheader", { name: "ค่าแอด" }).getAttribute("aria-sort")).toBe("descending");
-    fireEvent.click(screen.getByRole("button", { name: "ค่าแอด", exact: true }));
-    expect(screen.getByRole("columnheader", { name: "ค่าแอด" }).getAttribute("aria-sort")).toBe("ascending");
+    expect(screen.getByRole("columnheader", { name: "ใช้ไป" }).getAttribute("aria-sort")).toBe("descending");
+    fireEvent.click(screen.getByRole("button", { name: "ใช้ไป", exact: true }));
+    expect(screen.getByRole("columnheader", { name: "ใช้ไป" }).getAttribute("aria-sort")).toBe("ascending");
   });
   it("ตารางบอกข้อมูลไม่ครบและไม่แสดงผลลัพธ์ที่ไม่รู้เป็น 0", () => {
     cards[1].metrics.leads = null;
@@ -187,5 +187,66 @@ describe("ข้อบกพร่องจากการตรวจหน้�
     expect(cells[1].textContent).toContain("฿2,000.00");
     expect(cells[2].textContent).toBe("—");
     expect(cells[3].textContent).toBe("—");
+  });
+});
+
+describe("ป๊อปอัปตั้งค่าตามแบบหลายช่องทาง (อาร์ตเลือก 11 ธ.ค. · ลงโค้ด 12 ธ.ค.)", () => {
+  const head = () => screen.getByRole("dialog").querySelector(".cg-dialog-head");
+  const dlg = () => within(screen.getByRole("dialog"));
+  it("หัวป๊อปอัปบอกช่องทางกับชั้น และเลื่อนไปรายการข้างเคียงได้", () => {
+    view(); pick("แคมเปญ", NAME);
+    expect(head().textContent).toContain("Meta Ads");
+    expect(head().textContent).not.toContain("รายละเอียดและการตั้งค่า");
+    // ลำดับเดียวกับรายการด้านซ้ายของป๊อปอัป (แบรนด์ → ชื่อ)
+    expect(head().textContent).toMatch(/2 \/ 2/);
+    expect(dlg().getByRole("button", { name: "แคมเปญถัดไป" }).disabled).toBe(true);
+    fireEvent.click(dlg().getByRole("button", { name: "แคมเปญก่อนหน้า" }));
+    expect(title()).toBe("แคมเปญไม่มีชุด");
+    expect(head().textContent).toMatch(/1 \/ 2/);
+    fireEvent.click(dlg().getByRole("button", { name: "แคมเปญถัดไป" }));
+    pick("ชุดโฆษณา", "RETARGET");
+    expect(head().textContent).toMatch(/ชุดโฆษณา/);
+    expect(dlg().getByRole("button", { name: "ชุดโฆษณาถัดไป" })).toBeTruthy();
+  });
+  it("ปุ่มจำนวนรายการข้างในพาไปตารางชั้นถัดไปที่กรองแล้ว และปิดป๊อปอัป", () => {
+    view(); pick("แคมเปญ", NAME);
+    fireEvent.click(dlg().getByRole("button", { name: /^2 ชุดโฆษณา/ }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(param("tab")).toBe("adset");
+    expect(param("fc")).toBeTruthy();
+    expect(param("c") || "").toBe("");
+  });
+  it("ช่องที่ยังไม่ได้ดึงรวมเป็นบรรทัดเดียวต่อหมวด ไม่ซ้ำทุกแถว", () => {
+    view(); pick("แคมเปญ", NAME);
+    const groups = [...screen.getByRole("dialog").querySelectorAll(".cx-read-group")];
+    expect(groups.length).toBeGreaterThan(1);
+    for (const g of groups) expect(g.textContent.split("ยังไม่ได้ดึงจาก Meta").length - 1).toBeLessThanOrEqual(1);
+    expect(screen.getByRole("region", { name: "เป้าหมาย" }).textContent).toMatch(/ยังไม่ได้ดึงจาก Meta: .*ประเภทการซื้อ/);
+  });
+  it("ประวัติอยู่แถวเดียวกับแท็บ · แท็บการตั้งค่า/ผลลัพธ์ยังเป็นแท็บ", () => {
+    view(); pick("แคมเปญ", NAME);
+    const row = screen.getByRole("dialog").querySelector(".cx-view-bar");
+    expect(within(row).getAllByRole("tab").map((t) => t.textContent)).toEqual(["การตั้งค่า", "ผลลัพธ์"]);
+    expect(within(row).getByRole("button", { name: "ประวัติการเปลี่ยนแปลง" })).toBeTruthy();
+  });
+});
+
+describe("ปรับคอลัมน์ตามแบบหลายช่องทาง (ลงโค้ด 12 ธ.ค.)", () => {
+  it("บอกขอบเขต · ชุดคอลัมน์ที่ใช้อยู่ · ลำดับมีเลขและชื่อรายการตรึงไว้", () => {
+    view("?period=7d");
+    fireEvent.click(screen.getByRole("button", { name: /^คอลัมน์ / }));
+    const dialog = screen.getByRole("dialog", { name: "ปรับคอลัมน์" });
+    const editor = within(dialog);
+    expect(dialog.querySelector("header small").textContent).toBe("ทุกช่องทาง · แคมเปญ");
+    const presets = within(editor.getByRole("group", { name: "ชุดคอลัมน์" }));
+    expect(presets.getByRole("button", { name: "ผลลัพธ์" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(presets.getByRole("button", { name: "การส่งโฆษณา" }));
+    expect(presets.getByRole("button", { name: "การส่งโฆษณา" }).getAttribute("aria-pressed")).toBe("true");
+    expect(presets.getByRole("button", { name: "ผลลัพธ์" }).getAttribute("aria-pressed")).toBe("false");
+    const order = editor.getByRole("list", { name: /^คอลัมน์ที่แสดง/ });
+    const rows = within(order).getAllByRole("listitem");
+    expect(rows[0].textContent).toMatch(/^1ชื่อแคมเปญ.*ตรึงไว้/);
+    expect(rows[1].textContent).toMatch(/^2สถานะ/);
+    expect(editor.getByRole("heading", { name: `คอลัมน์ที่แสดง · ${rows.length}` })).toBeTruthy();
   });
 });

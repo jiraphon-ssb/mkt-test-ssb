@@ -1,10 +1,10 @@
 /* รายการ + inspector · ใช้สีและฟอนต์จริงของแอป · ทุกปุ่มขึ้นต้น .cx เพื่อชนะ reset */
 .cx { padding-top: 14px; min-width: 0; }
-.cx .cx-topbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 12px 0 22px; }
-.cx .cx-topbar > div { display: flex; align-items: center; gap: 16px; }
+.cx .cx-topbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 20px; padding: 8px 0 18px; }
+.cx .cx-topbar > div { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px; }
 .cx .cx-topbar h1 { margin: 0; font: 600 24px/1.3 var(--font-display); }
-.cx .cx-topbar span, .cx .cx-topbar p { color: var(--ink-soft); font-size: var(--fs-meta); }
-.cx .cx-topbar p { display: flex; align-items: center; gap: 7px; margin: 0; }
+.cx .cx-topbar > div > p { color: var(--ink-soft); font-size: var(--fs-meta); }
+.cx .cx-topbar > div > p { display: flex; align-items: center; gap: 7px; margin: 0; }
 .cx .cx-workspace { display: grid; grid-template-columns: 286px minmax(0, 1fr); min-height: 700px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
 .cx .cx-sidebar { min-width: 0; padding: 20px 12px 28px; border-right: 1px solid var(--line); background: var(--surface); border-radius: 10px 0 0 10px; }
 .cx .cx-search { display: flex; align-items: center; gap: 8px; margin: 0 4px 12px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink-soft); }
@@ -106,7 +106,7 @@
   .cx { padding: 12px; }
   .cx .cx-topbar { padding-top: 0; }
   .cx .cx-topbar > div > span { display: none; }
-  .cx .cx-topbar p { font-size: 11px; }
+  .cx .cx-topbar > div > p { font-size: 12px; }
   .cx .cx-workspace { display: block; min-height: 400px; }
   .cx .cx-sidebar { padding: 18px 12px 24px; border-right: 0; border-radius: 10px; }
   .cx .cx-inspector { display: none; padding: 18px; }

@@ -94,8 +94,15 @@ export function profileGroups(node) {
   if (node.platform === "ChatGPT Ads" && node.kind === "adset") out.unshift(["บริบท", ["context", "hints"]]);
   return out;
 }
+/* สถานะจาก Meta ใช้คำเดียวกับตารางแคมเปญ (ใช้งาน / หยุดชั่วคราว) */
+const STATUS_WORDS = {
+  ACTIVE: "ใช้งาน", PAUSED: "หยุดชั่วคราว", CAMPAIGN_PAUSED: "หยุดที่แคมเปญ", ADSET_PAUSED: "หยุดที่ชุดโฆษณา",
+  ARCHIVED: "เก็บแล้ว", DELETED: "ลบแล้ว", IN_PROCESS: "กำลังประมวลผล", WITH_ISSUES: "มีปัญหา",
+  PENDING_REVIEW: "รอตรวจ", DISAPPROVED: "ไม่ผ่านการตรวจ", PREAPPROVED: "ผ่านการตรวจเบื้องต้น",
+};
 export function printable(key, value, currency) {
   if (value == null || value === "") return null;
+  if ((key === "status" || key === "effective_status") && STATUS_WORDS[value]) return STATUS_WORDS[value];
   if (typeof value === "boolean") return value ? "เปิด" : "ปิด";
   if (Array.isArray(value)) return value.map((x) => printable(key, x, currency)).filter(Boolean).join(" · ") || "ไม่มี";
   if (typeof value === "object") return value.name ?? value.label ?? null;

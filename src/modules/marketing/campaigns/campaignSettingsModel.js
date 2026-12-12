@@ -22,6 +22,7 @@ const CTA = {
   CALL_NOW: "โทรเลย",
 };
 const pendingFields = (names) => names.map((n) => [n, null]);
+const STATE_WORDS = { "เปิดอยู่": "ใช้งาน", "ปิดอยู่": "หยุดชั่วคราว" };
 
 function baseSettings(node, budget, campaignMeta = null) {
   const fmtMoney = (value) => metricText("spend", value, node.currency);
@@ -172,6 +173,10 @@ export function explorerSettings(node, budget, campaignMeta = null) {
       : node.platform === "ChatGPT Ads"
       ? "ข้อมูลจากรายงานที่เชื่อมไว้ รายงานนี้ไม่มีรายละเอียดการตั้งค่าการส่งโฆษณา"
       : null;
+  }
+  /* คำสถานะจากข้อมูลการตั้งค่าเดิม ("เปิดอยู่") ให้ตรงกับตาราง */
+  for (const item of data.groups.flatMap((g) => g.items)) {
+    if (item[0] === "สถานะแคมเปญ" && STATE_WORDS[item[1]]) item[1] = STATE_WORDS[item[1]];
   }
   data.reference.push(["สกุลเงิน", node.currency]);
   return data;

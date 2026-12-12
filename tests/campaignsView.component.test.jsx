@@ -19,11 +19,11 @@ afterEach(() => { cleanup(); sessionStorage.clear(); });
 const view = () => render(<MemoryRouter initialEntries={["/mkt/campaigns?period=7d"]}><CampaignsView /></MemoryRouter>);
 
 describe("หน้าตารางแคมเปญและทางเข้าป๊อปอัป", () => {
-  it("ชื่อหน้าและป้ายอ่านอย่างเดียว · ค้นหาอยู่ฝั่งรายการ", () => {
+  it("ชื่อหน้า · ป้ายอ่านอย่างเดียวในแถบเครื่องมือ · ค้นหาอยู่แถวช่องทาง (แบบหลายช่องทาง 12 ธ.ค.)", () => {
     const { container } = view();
     expect(container.querySelector(".cx-topbar h1").textContent).toBe("แคมเปญ");
-    expect(container.querySelector(".cx-topbar").textContent).toContain("อ่านอย่างเดียว");
-    expect(container.querySelector(".cg-toolbar input[type=search]")).toBeTruthy();
+    expect(container.querySelector(".cw-strip").textContent).toContain("อ่านอย่างเดียว");
+    expect(container.querySelector(".cg-page-controls .cg-search input[type=search]")).toBeTruthy();
     expect(container.querySelector(".cx-topbar input")).toBeNull();
   });
   it("เปิดหน้าด้วยตารางสามระดับและตัวเลือกช่วงวัน", () => {

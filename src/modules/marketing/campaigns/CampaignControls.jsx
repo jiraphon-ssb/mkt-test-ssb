@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Check, Columns3, X } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, Pin, X } from "lucide-react";
 import { useDialogFocus } from "../ui/useDialogFocus.js";
 import { columnGroups, columnKeys, columnLabels, presetNames } from "./campaignColumns.js";
 
@@ -48,10 +48,15 @@ export function ColumnEditor({ channel, kind, keys, noun, onSave, onClose, showD
     set(next);
   };
   const toggle = (k) => set(draft.includes(k) ? draft.filter((a) => a !== k) : [...draft, k]);
+  /* ตามแบบหลายช่องทาง: บอกขอบเขตที่จำ · ชุดที่ใช้อยู่ · ลำดับมีเลข ชื่อรายการตรึงเป็นช่องแรก */
+  const levelWord = kind === "ad" ? "โฆษณา" : kind === "adset"
+    ? channel === "Meta Ads" ? "ชุดโฆษณา" : channel === "all" ? "ชุด/กลุ่มโฆษณา" : "กลุ่มโฆษณา"
+    : "แคมเปญ";
+  const same = (a, b) => a.length === b.length && a.every((k, i) => k === b[i]);
   return (
     <WorkDialog
       title="ปรับคอลัมน์"
-      subtitle="จำแยกตามช่องทางและระดับรายการ"
+      subtitle={(channel === "all" ? "ทุกช่องทาง" : channel) + " · " + levelWord}
       onClose={onClose}
       footer={
         <>
@@ -73,14 +78,13 @@ export function ColumnEditor({ channel, kind, keys, noun, onSave, onClose, showD
         </>
       }
     >
-      <label className="cw-check">
-        <input type="checkbox" checked={deltas} onChange={(e) => setDeltas(e.target.checked)} />แสดง % เปลี่ยนแปลงใต้ตัวเลข
-      </label>
-      <div className="cw-presets">
+      <div className="cw-presets" role="group" aria-label="ชุดคอลัมน์">
+        <span aria-hidden="true">ชุดคอลัมน์</span>
         {Object.entries(presetNames).map(([k, label]) => (
           <button
             key={k}
             className="cw-btn"
+            aria-pressed={same(draft, columnKeys(channel, kind, null, k))}
             onClick={() => set(columnKeys(channel, kind, null, k))}
           >
             {label}
@@ -112,30 +116,41 @@ export function ColumnEditor({ channel, kind, keys, noun, onSave, onClose, showD
             );
           })}
         </div>
-        <div>
-          <h3>
-            <Columns3 size={15} />แสดง {draft.length + 1} คอลัมน์
-          </h3>
-          <small>ชื่อรายการตรึงไว้ด้านซ้าย</small>
-          {draft.map((k, i) => (
-            <div className="cw-order" key={k}>
-              <span>{labels[k]}</span>
-              <button className="cw-icon" aria-label={`เลื่อน${labels[k]}ขึ้น`} disabled={!i} onClick={() => move(i, -1)}>
-                <ArrowUp size={14} />
-              </button>
-              <button
-                className="cw-icon"
-                aria-label={`เลื่อน${labels[k]}ลง`}
-                disabled={i === draft.length - 1}
-                onClick={() => move(i, 1)}
-              >
-                <ArrowDown size={14} />
-              </button>
-              <button className="cw-icon" aria-label={`ซ่อน${labels[k]}`} onClick={() => toggle(k)}>
-                <X size={14} />
-              </button>
-            </div>
-          ))}
+        <div className="cw-shown">
+          <h3 id="cw-picked-title">คอลัมน์ที่แสดง · {draft.length + 1}</h3>
+          <ol aria-labelledby="cw-picked-title">
+            <li className="cw-order is-pinned">
+              <b>1</b>
+              <span>ชื่อ{levelWord}</span>
+              <small>
+                <Pin size={13} aria-hidden="true" />ตรึงไว้
+              </small>
+            </li>
+            {draft.map((k, i) => (
+              <li className="cw-order" key={k}>
+                <b>{i + 2}</b>
+                <span>{labels[k]}</span>
+                <button className="cw-icon" aria-label={`เลื่อน${labels[k]}ขึ้น`} disabled={!i} onClick={() => move(i, -1)}>
+                  <ChevronUp size={15} />
+                </button>
+                <button
+                  className="cw-icon"
+                  aria-label={`เลื่อน${labels[k]}ลง`}
+                  disabled={i === draft.length - 1}
+                  onClick={() => move(i, 1)}
+                >
+                  <ChevronDown size={15} />
+                </button>
+                <button className="cw-icon" aria-label={`ซ่อน${labels[k]}`} onClick={() => toggle(k)}>
+                  <X size={14} />
+                </button>
+              </li>
+            ))}
+          </ol>
+          <label className="cw-check">
+            <input type="checkbox" checked={deltas} onChange={(e) => setDeltas(e.target.checked)} />แสดง % เปลี่ยนแปลงใต้ตัวเลข
+          </label>
+          <small>จำชุดนี้แยกตาม{channel === "all" ? "ทุกช่องทาง" : channel} · ระดับ{levelWord}</small>
         </div>
       </div>
     </WorkDialog>
