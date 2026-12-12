@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { CAMPAIGNS, campaignCards, cards as jkCards, snapshot, snapshots as jkSnapshots } from "./fixtures/optimizeJk1.js";
+import { campaignCards, cards as jkCards, snapshot, snapshots as jkSnapshots } from "./fixtures/optimizeJk1.js";
 
 vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2026-12-11T12:00:00+07:00"));
 const NEWBIE = { id: "120200000000000009", name: "NEW · ทดลอง · VDO", budget: 300, spend: 120, leads: 1, frequency: 1.1 };
@@ -24,15 +24,20 @@ const { OptimizeView } = await import("../src/modules/marketing/optimize/Optimiz
 beforeEach(() => { ads = baseAds(); });
 afterEach(() => { cleanup(); sessionStorage.clear(); localStorage.clear(); });
 const view = () => render(<MemoryRouter initialEntries={["/mkt/optimize"]}><OptimizeView /></MemoryRouter>);
-const actions = (c) => [...c.querySelectorAll("[data-action]")].map((el) => el.dataset.action);
-const rowOf = (name) => screen.getByText(name, { selector: ".op-name b" }).closest("[data-action]");
+const itemOf = (name) => screen.getByText(name, { selector: ".op-item-name" }).closest("button");
+const actions = (c) => [...c.querySelectorAll(".op-item")].map((el) => el.dataset.action);
+const detail = () => document.querySelector("article.od");
+const tab = (name) => screen.getByRole("tab", { name: new RegExp(`^${name}`) });
 
 describe("หน้า Optimize แอด", () => {
-  it("เรียงกลุ่ม ปิด → ลด → เพิ่ม → คงไว้ → รอข้อมูล", () => {
+  it("แท็บต้องทำ: คิวเรียง ปิด → ลด → เพิ่ม · แท็บไม่ต้องแก้: คงไว้ → รอข้อมูล", () => {
     const { container } = view();
-    expect(actions(container)).toEqual(["pause", "decrease", "increase", "keep", "wait"]);
-    expect(within(rowOf("RE · PIC")).getByText("ปิด")).toBeTruthy();
-    expect(rowOf("NEW · หว่าน · VDO").textContent).toMatch(/500.*600/);
+    expect(tab("ต้องทำ").getAttribute("aria-selected")).toBe("true");
+    expect(actions(container)).toEqual(["pause", "decrease", "increase"]);
+    expect(within(itemOf("RE · PIC")).getByText("ปิด")).toBeTruthy();
+    expect(itemOf("NEW · หว่าน · VDO").textContent).toMatch(/500.*600/);
+    fireEvent.click(tab("ไม่ต้องแก้ตอนนี้"));
+    expect(actions(container)).toEqual(["keep", "wait"]);
   });
 
   it("ไม่มีปุ่มใดที่เปลี่ยนงบ — มีแค่ลิงก์ไป adsmanager.facebook.com", () => {
@@ -40,25 +45,34 @@ describe("หน้า Optimize แอด", () => {
     const names = screen.queryAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent.trim());
     for (const word of ["เพิ่มงบ", "ลดงบ", "ปิด", "ย้ายงบ", "ปิดแคมเปญ"]) expect(names).not.toContain(word);
     const links = screen.getAllByRole("link").filter((a) => a.getAttribute("href").includes("adsmanager.facebook.com"));
-    expect(links.length).toBe(CAMPAIGNS.length + 1);
+    expect(links.length).toBeGreaterThanOrEqual(1);
     for (const a of links) { expect(a.getAttribute("target")).toBe("_blank"); expect(a.getAttribute("rel")).toContain("noopener"); }
   });
 
-  it("หัวหน้าสรุปจำนวน + งบรวมที่เปลี่ยน + คาดผล (บอกว่าเป็นค่าประมาณ)", () => {
-    const { container } = view();
-    const head = container.querySelector(".op-today");
-    expect(head.textContent).toContain("ปิด 1");
-    expect(head.textContent).toContain("ลด 1");
-    expect(head.textContent).toContain("เพิ่ม 1");
-    expect(head.textContent).toMatch(/−฿300\/วัน/);
-    expect(head.textContent).toContain("ประมาณ");
+  it("แถบสรุป: จำนวนแยกคำตัดสิน + งบรวมที่เปลี่ยน + ต้นทุนบอกว่าเป็นค่าประมาณ + ทำแล้ว 0/3", () => {
+    view();
+    const sum = document.querySelector(".op-sum");
+    expect(sum.textContent).toContain("3 แคมเปญ");
+    expect(sum.textContent).toContain("ปิด 1");
+    expect(sum.textContent).toContain("ลดงบ 1");
+    expect(sum.textContent).toContain("เพิ่มงบ 1");
+    expect(sum.textContent).toContain("฿2,000");
+    expect(sum.textContent).toContain("฿1,700");
+    expect(sum.textContent).toMatch(/−฿300\/วัน/);
+    expect(sum.textContent).toContain("ประมาณ");
+    expect(sum.textContent).toContain("0 / 3");
+  });
+
+  it("หัวหน้ามีลิงก์ 'เกณฑ์' ไปแท็บกฎในหน้าตั้งค่า", () => {
+    view();
+    expect(screen.getByRole("link", { name: /เกณฑ์/ }).getAttribute("href")).toBe("/mkt/ads?panel=settings&tab=rules");
   });
 
   it("ไม่มีงบจาก Meta = ข้อความ 'ยังไม่มีงบจาก Meta — ดึงในรอบ sync ถัดไป' ไม่มีตัวเลขงบ", () => {
     ads = { ...baseAds(), metaBudgets: [], budgetsAt: null };
     const { container } = view();
     expect(screen.getByText("ยังไม่มีงบจาก Meta — ดึงในรอบ sync ถัดไป")).toBeTruthy();
-    expect(container.querySelector(".op-list").textContent).not.toMatch(/฿500/);
+    expect(container.querySelector(".op-panel").textContent).not.toMatch(/฿500/);
   });
 
   it("โหลดงบพัง = บอกตรงๆ ค่าแอดยังดูได้", () => {
@@ -88,156 +102,152 @@ describe("หน้า Optimize แอด", () => {
     expect(fresh.classList.contains("is-stale")).toBe(false);
   });
 
-  /* แผงรื้อใหม่ 11 ธ.ค. (อาร์ต "รื้อแล้วทำใหม่"): ใบสั่งงานของแคมเปญเดียว ไม่ใช่กองตัวเลข
-     ทำอะไร (คำสั่ง + งบ + ลิงก์ + ติ๊ก) → ทำไม (ไม้บรรทัด + สิ่งที่เกณฑ์ดู) → 7 วัน → ชิ้นงาน · ตัวเลขอื่นพับเก็บ */
-  it("กดแถว = เปิดใบสั่งงาน: คำตัดสินเดียวกับแถว · งบตอนนี้ · ลิงก์ Ads Manager · ปิดแผงได้", () => {
-    view();
-    fireEvent.click(rowOf("RE · PIC"));
-    const dlg = screen.getByRole("dialog", { name: "รายละเอียด RE · PIC" });
-    expect(within(dlg).getByRole("heading", { level: 2, name: "RE · PIC" })).toBeTruthy();
-    const order = dlg.querySelector(".od-order");
-    expect(order.dataset.action).toBe("pause");
-    expect(order.querySelector(".od-verdict").textContent).toBe("ปิด");
-    expect(order.textContent).toContain("คืนงบ ฿200/วัน");
-    const am = within(dlg).getByRole("link", { name: /เปิดใน Ads Manager/ });
-    expect(am.getAttribute("href")).toContain("adsmanager.facebook.com");
-    expect(am.getAttribute("target")).toBe("_blank");
-    fireEvent.click(within(dlg).getByRole("button", { name: "ปิดรายละเอียด" }));
-    expect(screen.queryByRole("dialog")).toBeNull();
-  });
-  it("กดชิ้นงานในแผง = เปลี่ยนเป็นหน้าชิ้นงานในแผงเดิม (ไม่เด้งหน้าต่างซ้อน) · Esc กลับหน้าแคมเปญก่อน แล้วค่อยปิดแผง", () => {
-    view();
-    fireEvent.click(rowOf("RE · PIC"));
-    const dlg = screen.getByRole("dialog", { name: "รายละเอียด RE · PIC" });
-    const rowBtn = within(dlg).getAllByRole("button", { name: /^ดูชิ้นงาน / })[0];
-    const name = rowBtn.getAttribute("aria-label").replace("ดูชิ้นงาน ", "");
-    fireEvent.click(rowBtn);
-    expect(screen.getAllByRole("dialog")).toHaveLength(1);
-    const back = within(dlg).getByRole("button", { name: "ชิ้นงานทั้งหมด" });
-    expect(document.activeElement).toBe(back);
-    expect(within(dlg).getByRole("heading", { level: 3, name })).toBeTruthy();
-    expect(within(dlg).getByRole("list", { name: "สิ่งที่กฎชิ้นงานดู" })).toBeTruthy();
-    expect(within(dlg).getByRole("img", { name: /ต้นทุนต่อแชทของชิ้นงาน|ยังไม่มีแชท/ })).toBeTruthy();
-    expect(within(dlg).queryByRole("heading", { name: "ทำไม" })).toBeNull();
-    fireEvent.keyDown(document.activeElement, { key: "Escape" });
-    expect(within(dlg).getByRole("heading", { name: "ทำไม" })).toBeTruthy();
-    expect(document.activeElement.getAttribute("aria-label")).toBe(`ดูชิ้นงาน ${name}`);
-    fireEvent.keyDown(document.activeElement, { key: "Escape" });
-    expect(screen.queryByRole("dialog")).toBeNull();
-  });
-  it("ทำไม: ไม้บรรทัดบอกว่าแพงกี่เท่า · สิ่งที่เกณฑ์ดูบอกคนเห็นซ้ำเกินเกณฑ์ล้า · 7 วันมีแท่งวันละแท่ง · ตัวเลขอื่นพับไว้", () => {
-    view();
-    fireEvent.click(rowOf("RE · PIC"));
-    const dlg = screen.getByRole("dialog", { name: "รายละเอียด RE · PIC" });
-    expect(within(dlg).getByRole("img", { name: /เท่าของเฉลี่ยแบรนด์/ })).toBeTruthy();
-    const checks = Object.fromEntries([...dlg.querySelectorAll(".od-check")].map((li) => [li.dataset.key, li.dataset.state]));
-    expect(checks).toMatchObject({ freq: "bad", data: "ok" });
-    expect(checks.cost).toBeUndefined();   // ไม้บรรทัดบอกต้นทุนแล้ว ไม่ซ้ำเป็นแถว
-    expect(dlg.querySelectorAll(".od-bar").length).toBeGreaterThanOrEqual(6);
-    const more = dlg.querySelector("details.od-more");
-    expect(more.open).toBe(false);
-    expect(more.querySelector("summary").textContent).toContain("ตัวเลขอื่นจาก Meta");
-  });
-  it("ติ๊กทำแล้วในแผง = ติ๊กในแถวด้วย (สถานะเดียวกัน) · แถวที่ไม่ต้องแก้ไม่มีช่องติ๊ก", () => {
-    view();
-    fireEvent.click(rowOf("RE · PIC"));
-    const dlg = screen.getByRole("dialog", { name: "รายละเอียด RE · PIC" });
-    fireEvent.click(within(dlg).getByRole("checkbox", { name: /ทำใน Ads Manager แล้ว/ }));
-    fireEvent.click(within(dlg).getByRole("button", { name: "ปิดรายละเอียด" }));
-    expect(within(rowOf("RE · PIC")).getByRole("checkbox").checked).toBe(true);
-    const keep = screen.getAllByText((_, el) => el?.matches?.("[data-action='keep']"))[0];
-    fireEvent.click(keep);
-    expect(within(screen.getByRole("dialog")).queryByRole("checkbox")).toBeNull();
-  });
-
   it("ชิ้นงานใหม่ที่ต้องเตรียม: RE · VDO ความถี่ 4.97 (ตัวที่ควรปิดไม่นับ)", () => {
     const { container } = view();
+    fireEvent.click(tab("ชิ้นงาน"));
     const box = container.querySelector(".op-refresh");
     expect(box.textContent).toContain("RE · VDO");
     expect(box.textContent).not.toContain("RE · PIC");
   });
 });
 
-describe("ชิ้นงานดี · ต้องจับตา · แย่ (อาร์ต 11 ธ.ค.)", () => {
-  const col = (c, k) => [...c.querySelectorAll(`.op-cr-col--${k} .op-cr-name`)].map((el) => el.textContent);
-  it("แบ่ง 3 กลุ่มตามคำตัดสินคลัง Creative · ชิ้นแพงไม่ล้า = แย่ · ล้า = จับตา · ถูกกว่าเฉลี่ย = ดี", () => {
+/* รื้อหน้าตา 12 ธ.ค. (สเปก 2026-12-12 optimize-queue): รายการซ้าย · รายละเอียดขวา ในหน้าเดียว ไม่มีแผงเลื่อน */
+describe("คิว: รายการซ้าย · รายละเอียดขวา", () => {
+  it("เปิดหน้า = เลือกแคมเปญแรกที่ยังไม่ทำ · คำตัดสินเดียวกับแถว · งบตอนนี้ · ลิงก์ Ads Manager", () => {
+    view();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(itemOf("RE · PIC").getAttribute("aria-current")).toBe("true");
+    const d = detail();
+    expect(within(d).getByRole("heading", { level: 2, name: "RE · PIC" })).toBeTruthy();
+    const order = d.querySelector(".od-order");
+    expect(order.dataset.action).toBe("pause");
+    expect(order.querySelector(".od-verdict").textContent).toBe("ปิดแคมเปญ");
+    expect(order.textContent).toContain("คืนงบ ฿200/วัน");
+    const am = within(d).getByRole("link", { name: /เปิดใน Ads Manager/ });
+    expect(am.getAttribute("href")).toContain("adsmanager.facebook.com");
+    expect(am.getAttribute("target")).toBe("_blank");
+  });
+
+  it("กดแถวอื่น = รายละเอียดเปลี่ยนตาม · ปุ่มก่อนหน้า/ถัดไปเดินในคิว", () => {
+    view();
+    fireEvent.click(itemOf("NEW · หว่าน · VDO"));
+    expect(within(detail()).getByRole("heading", { level: 2, name: "NEW · หว่าน · VDO" })).toBeTruthy();
+    expect(detail().querySelector(".od-pager").textContent).toContain("3 / 3");
+    fireEvent.click(screen.getByRole("button", { name: "แคมเปญถัดไป" }));
+    expect(itemOf("RE · PIC").getAttribute("aria-current")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "แคมเปญก่อนหน้า" }));
+    expect(itemOf("NEW · หว่าน · VDO").getAttribute("aria-current")).toBe("true");
+  });
+
+  it("'ทำใน Ads Manager แล้ว · ถัดไป' = ขีดฆ่าแถว · ไปตัวถัดไป · นับ 1/3 · จำไว้ในเครื่องนี้ · ย้ายกลับได้", () => {
+    view();
+    fireEvent.click(screen.getByRole("button", { name: /ทำใน Ads Manager แล้ว · ถัดไป/ }));
+    expect(itemOf("RE · PIC").dataset.done).toBe("true");
+    expect(itemOf("RE · PIC").getAttribute("aria-current")).toBeNull();
+    expect(document.querySelector(".op-sum").textContent).toContain("1 / 3");
+    cleanup(); view();
+    expect(itemOf("RE · PIC").dataset.done).toBe("true");
+    expect(itemOf("RE · PIC").getAttribute("aria-current")).toBeNull();   // เปิดใหม่ = ไปตัวแรกที่ยังไม่ทำ
+    fireEvent.click(itemOf("RE · PIC"));
+    fireEvent.click(screen.getByRole("button", { name: "ย้ายกลับไปต้องทำ" }));
+    expect(itemOf("RE · PIC").dataset.done).toBeUndefined();
+  });
+
+  it("แท็บไม่ต้องแก้: ไม่มีปุ่มทำแล้ว (ไม่มีอะไรให้ทำ) · ยังมีลิงก์ Ads Manager", () => {
+    view();
+    fireEvent.click(tab("ไม่ต้องแก้ตอนนี้"));
+    expect(screen.queryByRole("button", { name: /ทำใน Ads Manager แล้ว/ })).toBeNull();
+    expect(within(detail()).getByRole("link", { name: /เปิดใน Ads Manager/ })).toBeTruthy();
+  });
+
+  it("แท็บใช้ลูกศรซ้าย/ขวาได้ (role=tab)", () => {
+    view();
+    const first = tab("ต้องทำ");
+    first.focus();
+    fireEvent.keyDown(first, { key: "ArrowRight" });
+    expect(tab("ไม่ต้องแก้ตอนนี้").getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(tab("ไม่ต้องแก้ตอนนี้"));
+  });
+
+  it("กดชิ้นงานในรายละเอียด = หน้าชิ้นงานในที่เดิม · ปุ่ม 'ชิ้นงานทั้งหมด' กลับมา โฟกัสคืนแถวเดิม", () => {
+    view();
+    const rowBtn = within(detail()).getAllByRole("button", { name: /^ดูชิ้นงาน / })[0];
+    const name = rowBtn.getAttribute("aria-label").replace("ดูชิ้นงาน ", "");
+    fireEvent.click(rowBtn);
+    const back = within(detail()).getByRole("button", { name: "ชิ้นงานทั้งหมด" });
+    expect(document.activeElement).toBe(back);
+    expect(within(detail()).getByRole("heading", { level: 3, name })).toBeTruthy();
+    expect(within(detail()).getByRole("list", { name: "สิ่งที่กฎชิ้นงานดู" })).toBeTruthy();
+    expect(within(detail()).queryByRole("heading", { name: "ทำไม" })).toBeNull();
+    fireEvent.click(back);
+    expect(within(detail()).getByRole("heading", { name: "ทำไม" })).toBeTruthy();
+    expect(document.activeElement.getAttribute("aria-label")).toBe(`ดูชิ้นงาน ${name}`);
+  });
+
+  it("ทำไม: ไม้บรรทัดบอกว่าแพงกี่เท่า · สิ่งที่เกณฑ์ดูบอกคนเห็นซ้ำเกินเกณฑ์ล้า · 7 วันมีแท่งวันละแท่ง · ตัวเลขอื่นพับไว้", () => {
+    view();
+    const d = detail();
+    expect(within(d).getByRole("img", { name: /เท่าของเฉลี่ยแบรนด์/ })).toBeTruthy();
+    const checks = Object.fromEntries([...d.querySelectorAll(".od-check")].map((li) => [li.dataset.key, li.dataset.state]));
+    expect(checks).toMatchObject({ freq: "bad", data: "ok" });
+    expect(checks.cost).toBeUndefined();   // ไม้บรรทัดบอกต้นทุนแล้ว ไม่ซ้ำเป็นแถว
+    expect(d.querySelectorAll(".od-bar").length).toBeGreaterThanOrEqual(6);
+    const more = d.querySelector("details.od-more");
+    expect(more.open).toBe(false);
+    expect(more.querySelector("summary").textContent).toContain("ตัวเลขอื่นจาก Meta");
+  });
+
+  it("หัวกลุ่มปิด/ลด บอกเงินที่คืน · เพิ่ม บอกเงินที่เติม", () => {
     const { container } = view();
-    expect([...container.querySelectorAll(".op-cr-col h3")].map((h) => h.firstChild.textContent)).toEqual(["ดี", "ต้องจับตา", "แย่"]);
+    expect(container.querySelector(".op-qgroup--pause h3").textContent).toContain("คืน ฿200/วัน");
+    expect(container.querySelector(".op-qgroup--increase h3").textContent).toContain("เติม ฿100/วัน");
+  });
+});
+
+describe("ชิ้นงาน: ได้ผลดี · ต้องจับตา · ได้ผลน้อย", () => {
+  const col = (c, k) => [...c.querySelectorAll(`.op-cr-col--${k} .op-cr-name`)].map((el) => el.textContent);
+  it("แบ่ง 3 กลุ่มตามคำตัดสินคลัง Creative · ชิ้นแพงไม่ล้า = ได้ผลน้อย · ล้า = จับตา · ถูกกว่าเฉลี่ย = ได้ผลดี", () => {
+    const { container } = view();
+    fireEvent.click(tab("ชิ้นงาน"));
+    expect([...container.querySelectorAll(".op-cr-col h3")].map((h) => h.firstChild.textContent)).toEqual(["ได้ผลดี", "ต้องจับตา", "ได้ผลน้อย"]);
     expect(col(container, "good")).toContain("NEW · หว่าน · VDO ชิ้น 1");
     expect(col(container, "bad")).toContain("NEW · หว่าน · PIC ชิ้น 1");
     expect(col(container, "watch")).toContain("RE · VDO ชิ้น 1");
-  });
-  it("หัวส่วนไม่มีคำอธิบายยาว (อาร์ต 11 ธ.ค. \"คำใช้เยอะเกินไป\") และไม่อ้างว่าคำตัดสินเดียวกับหน้า Creative", () => {
-    const { container } = view();
-    expect(container.querySelector(".op-creatives .op-sec-head p")).toBeNull();
     expect(container.querySelector(".op-creatives").textContent).not.toContain("คำตัดสินเดียวกับ");
   });
-  it("กดชิ้นงาน = เปิดแผงแคมเปญของชิ้นนั้น", () => {
+  it("กดชิ้นงาน = กลับแท็บคิว เลือกแคมเปญของชิ้นนั้น", () => {
     view();
-    fireEvent.click(screen.getByRole("button", { name: /NEW · หว่าน · VDO ชิ้น 1/ }));
-    expect(screen.getByRole("dialog", { name: "รายละเอียด NEW · หว่าน · VDO" })).toBeTruthy();
+    fireEvent.click(tab("ชิ้นงาน"));
+    fireEvent.click(screen.getByRole("button", { name: /^NEW · หว่าน · VDO ชิ้น 1/ }));
+    expect(tab("ต้องทำ").getAttribute("aria-selected")).toBe("true");
+    expect(within(detail()).getByRole("heading", { level: 2, name: "NEW · หว่าน · VDO" })).toBeTruthy();
   });
 });
 
-/* หน้าตาใหม่ (อาร์ต 11 ธ.ค. "uiux ให้สุด") */
-describe("หัวหน้า: สะพานงบ + ติ๊กทำแล้ว", () => {
-  it("สะพานงบ: งบรวมต่อวันตอนนี้ → หลังทำตาม พร้อมส่วนต่างแยกคำตัดสิน", () => {
-    const { container } = view();
-    const bridge = container.querySelector(".op-bridge");
-    expect(bridge.textContent).toContain("฿2,000");
-    expect(bridge.textContent).toContain("฿1,700");
-    const width = (track) => [...track.querySelectorAll(".op-seg")].reduce((n, el) => n + parseFloat(el.style.width), 0);
-    const [now, after] = bridge.querySelectorAll(".op-bridge-track");
-    expect(width(after)).toBeCloseTo(100, 5);                      // ฿1,600 คงไว้ + ฿100 เพิ่ม + ฿400 ที่ตัด (ขีด) = เต็มราง
-    expect(width(now)).toBeCloseTo((2000 / 2100) * 100, 5);
-    expect([...bridge.querySelectorAll(".op-bridge-legend li")].map((li) => li.textContent)).toEqual(["ปิด 1−฿200/วัน", "ลด 1−฿200/วัน", "เพิ่ม 1+฿100/วัน"]);
-  });
-  it("ติ๊ก 'ทำใน Ads Manager แล้ว' เฉพาะแถวที่ต้องปรับ · นับความคืบหน้า · จำไว้ในเครื่องนี้ (วันนี้)", () => {
+describe("แผนที่แคมเปญ", () => {
+  it("หัวแผนที่ + คำอธิบายสีจุด", () => {
     view();
-    expect(screen.getByText("ทำแล้ว 0/3")).toBeTruthy();
-    expect(screen.queryByRole("checkbox", { name: /NEW · ทดลอง · VDO/ })).toBe(null);   // รอข้อมูล = ไม่มีอะไรให้ทำ
-    fireEvent.click(screen.getByRole("checkbox", { name: "ทำใน Ads Manager แล้ว: RE · PIC" }));
-    expect(screen.getByText("ทำแล้ว 1/3")).toBeTruthy();
-    expect(rowOf("RE · PIC").dataset.done).toBe("true");
-    cleanup(); view();
-    expect(screen.getByRole("checkbox", { name: "ทำใน Ads Manager แล้ว: RE · PIC" }).checked).toBe(true);
-  });
-});
-
-describe("แถวแคมเปญ: แนวโน้มต้นทุน + หัวกลุ่มบอกเงิน", () => {
-  it("แต่ละแถวมีจุด 7 วัน สีตามเขตของวันนั้น พร้อมคำอธิบายให้โปรแกรมอ่านจอ", () => {
-    view();
-    const days = rowOf("RE · PIC").querySelector(".op-days");
-    expect(days.getAttribute("aria-label")).toMatch(/^7 วันล่าสุด: /);
-    expect(days.querySelectorAll(".op-day").length).toBe(6);   // fixture: RE · PIC มีค่าแอด 6 วันในช่วงตัดสิน — จุดละวันที่มีข้อมูล
-    expect(days.querySelectorAll(".op-day--pause, .op-day--decrease").length).toBeGreaterThan(0);   // แคมเปญที่ต้องปิด มีวันที่แพง
-    expect(days.textContent).toMatch(/แพงขึ้น|ถูกลง|ทรงตัว/);
-  });
-  it("หัวกลุ่มปิด/ลด บอกเงินที่คืน · เพิ่ม บอกเงินที่เติม", () => {
-    const { container } = view();
-    expect(container.querySelector(".op-group--pause h3").textContent).toContain("คืน ฿200/วัน");
-    expect(container.querySelector(".op-group--increase h3").textContent).toContain("เติม ฿100/วัน");
-  });
-});
-
-describe("แผนที่แคมเปญ (ตัวเอก)", () => {
-  it("หัวหน้าเป็นประโยคเดียว บอกจำนวนแคมเปญที่ต้องแก้วันนี้", () => {
-    view();
-    expect(screen.getByRole("heading", { level: 2, name: "วันนี้ต้องแก้ 3 แคมเปญ" })).toBeTruthy();
+    const map = screen.getByRole("region", { name: "แผนที่แคมเปญ" });
+    expect([...within(map).getByRole("list", { name: "สีของจุด" }).querySelectorAll("li")].map((li) => li.textContent)).toEqual(["ปิด", "ลดงบ", "ย้ายงบ", "เพิ่มงบ", "ไม่ต้องแก้"]);
   });
   it("ป้ายบนจุดที่ต้องทำ บอกงบที่จะเปลี่ยนด้วย", () => {
     const { container } = view();
     expect(container.querySelector(".op-dot--pause .op-dot-label").textContent).toMatch(/^RE · PIC.*−฿\d/);
     expect(container.querySelector(".op-dot--increase .op-dot-label").textContent).toMatch(/\+฿\d/);
   });
-
-  it("จุดละแคมเปญ กดได้ด้วยคีย์บอร์ด บอกคำตัดสินและต้นทุนเทียบเฉลี่ย · กดแล้วเปิดรายละเอียด", () => {
+  it("จุดละแคมเปญ กดได้ด้วยคีย์บอร์ด บอกคำตัดสินและต้นทุนเทียบเฉลี่ย · กดแล้วเลือกแคมเปญนั้นในคิว", () => {
     view();
     const map = screen.getByRole("region", { name: "แผนที่แคมเปญ" });
-    const dot = within(map).getByRole("button", { name: /^RE · PIC .*: ปิด ต้นทุน [\d.]+ เท่าของเฉลี่ยแบรนด์/ });
-    expect(dot.className).toContain("op-dot--pause");
+    const dot = within(map).getByRole("button", { name: /^NEW · หว่าน · VDO .*: เพิ่มงบ ต้นทุน [\d.]+ เท่าของเฉลี่ยแบรนด์/ });
+    expect(dot.className).toContain("op-dot--increase");
     fireEvent.click(dot);
-    expect(screen.getByRole("dialog", { name: "รายละเอียด RE · PIC" })).toBeTruthy();
+    expect(itemOf("NEW · หว่าน · VDO").getAttribute("aria-current")).toBe("true");
+  });
+  it("กดจุดที่ไม่ต้องแก้ = ไปแท็บไม่ต้องแก้ตอนนี้", () => {
+    view();
+    const map = screen.getByRole("region", { name: "แผนที่แคมเปญ" });
+    fireEvent.click(within(map).getAllByRole("button", { name: /: คงไว้/ })[0]);
+    expect(tab("ไม่ต้องแก้ตอนนี้").getAttribute("aria-selected")).toBe("true");
   });
   it("เขตตามเกณฑ์จริง: ปิด ≥ 2.5 เท่า ลด ≥ 1.5 เท่า เพิ่ม ≤ 0.7 เท่า · จุดที่ต้องปิดอยู่สูงกว่าจุดที่ต้องเพิ่ม", () => {
     const { container } = view();
