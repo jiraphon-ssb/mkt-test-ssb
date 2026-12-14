@@ -9,7 +9,7 @@ export const TEAMDEE = {
 export const REPORT_SCOPES = [GOOGLE_ADS_SCOPE, "https://www.googleapis.com/auth/analytics.readonly", "https://www.googleapis.com/auth/webmasters.readonly"];
 export const hasReports = (scopes) => REPORT_SCOPES.every(scope => scopes?.includes(scope));
 export function reportRange(days, now = new Date()) {
-  if (![7, 28, 90].includes(days)) throw new Error("INVALID_RANGE");
+  if (![7, 14, 28, 90].includes(days)) throw new Error("INVALID_RANGE");
   const day = (offset) => new Date(+now + 7 * 3600000 - offset * 86400000).toISOString().slice(0, 10);
   return { startDate: day(days), endDate: day(1) };
 }
@@ -30,7 +30,7 @@ const adRow = (row) => {
     clicks: number(m.clicks), impressions: number(m.impressions), conversions: number(m.conversions) };
 };
 
-export async function readReports({ token, days, fetch, now = new Date() }) {
+export async function readReports({ token, days, fetch, optimize = false, now = new Date() }) {
   const range = reportRange(days, now);
   async function post(url, body) {
     const res = await fetch(url, { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
@@ -41,7 +41,7 @@ export async function readReports({ token, days, fetch, now = new Date() }) {
   async function analytics(dimension) {
     const data = await post("https://analyticsdata.googleapis.com/v1beta/properties/" + TEAMDEE.property + ":runReport", {
       dateRanges: [range], metrics: metrics.map(name => ({name})),
-      ...(dimension ? {dimensions: [{name:dimension}], orderBys:[{metric:{metricName:"sessions"},desc:true}], limit:"10"} : {}),
+      ...(dimension ? {dimensions: [{name:dimension}], orderBys:[{metric:{metricName:"sessions"},desc:true}], limit:dimension === "sessionGoogleAdsCampaignId" ? "500" : "10"} : {}),
     });
     return (data.rows ?? []).map(gaRow);
   }
@@ -59,8 +59,26 @@ export async function readReports({ token, days, fetch, now = new Date() }) {
     const data = await post(searchStreamUrl({customerId:TEAMDEE.customer}), {query});
     return [data].flat().flatMap(batch => (batch.results ?? []).map(adRow));
   }
+  // Optimize reads two equal windows. Do not apply a top-N limit to daily facts.
+  async function breakdown(keywords = false) {
+    const start = keywords ? range.startDate : new Date(Date.parse(range.startDate) - days * 86400000).toISOString().slice(0,10);
+    const query = "SELECT campaign.id, campaign.name, campaign.status, " +
+      (keywords ? "ad_group_criterion.keyword.text" : "segments.date") +
+      ", metrics.cost_micros, metrics.clicks, metrics.impressions, metrics.conversions FROM " +
+      (keywords ? "keyword_view" : "campaign") +
+      " WHERE segments.date BETWEEN '" + start + "' AND '" + range.endDate + "'" +
+      (keywords ? " ORDER BY metrics.cost_micros DESC LIMIT 100" : "");
+    const data = await post(searchStreamUrl({customerId:TEAMDEE.customer}), {query});
+    return [data].flat().flatMap(batch => (batch.results ?? []).map(row => ({
+      ...adRow(row), id:row.campaign?.id, status:row.campaign?.status,
+      ...(keywords ? {name:row.adGroupCriterion?.keyword?.text} : {day:row.segments?.date}),
+    })));
+  }
   // Totals are independent reports, never sums of the top ten rows.
-  const jobs = { ads:ads("customer"), campaigns:ads("campaign"), keywords:ads("keyword_view"),
+  const jobs = optimize ? {
+    daily:breakdown(), keywords:breakdown(true), byCampaign:analytics("sessionGoogleAdsCampaignId"),
+    sources:analytics("sessionSourceMedium"), landing:analytics("landingPage"), pages:search("page"),
+  } : { ads:ads("customer"), campaigns:ads("campaign"), keywords:ads("keyword_view"),
     ga:analytics(), sources:analytics("sessionSourceMedium"), landing:analytics("landingPage"),
     search:search(), queries:search("query"), pages:search("page") };
   const settled = await Promise.allSettled(Object.values(jobs));

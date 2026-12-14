@@ -1,0 +1,155 @@
+.aw.ox {
+  --mint:#73e0c0; --accent-fill:#193931; --amber:#fac378; --muted:#b1b1ba; --edge:#333338;
+  --tile:#19191d; --subtle:#212125; --tone:var(--muted);
+  font:400 14px/1.55 var(--font-sans); font-variant-numeric:tabular-nums; overflow-wrap:anywhere;
+}
+.ox :is(h1,h2,h3,p) { margin:0; }
+.ox h1,.ox h2,.ox h3 {font:600 20px/1.36 var(--font-display); color:var(--ink)}
+.ox h1 {font-size:29px;letter-spacing:-.02em}
+.ox h3 {font-size:16px}
+.ox :is(p,small),.ox-info { color:var(--muted);font-size:13px;line-height:1.6 }
+.ox strong { color:var(--ink);font-weight:600 }
+.ox p {margin:4px 0}
+.ox a {color:var(--mint);text-decoration:none}
+.mkt-root .ox :is(button,select,input,textarea) {
+  display:inline-flex;gap:7px;align-items:center;justify-content:center;
+  border:1px solid var(--edge);border-radius:8px;padding:7px 12px; min-width:0; max-width:100%; min-height:36px;
+  color:var(--ink);background:var(--tile);font:500 13px/1.5 var(--font-sans);cursor:pointer
+}
+.mkt-root .ox :is(input,textarea) {cursor:text;width:100%;background:var(--bg)}
+.mkt-root .ox textarea {min-height:92px;resize:vertical;margin-top:12px}
+.mkt-root .ox :is(button,select):hover:not(:disabled) {background-color:var(--surface-2);border-color:#56565d}
+.mkt-root .ox :is(button,input,textarea,select,summary):focus-visible {outline:2px solid var(--mint);outline-offset:-2px}
+.mkt-root .ox button:disabled {opacity:.55;cursor:default}
+.ox-header,.ox-controls,.ox-period,.ox-nav,.ox-flex,.ox-info,.ox-tools,.ox-steps,.ox-detail footer,.ox-return {display:flex;align-items:center;gap:8px}
+.ox-header,.ox-controls,.ox-info,.ox-detail footer,.ox-return {flex-wrap:wrap}
+.ox-header {justify-content:space-between;gap:12px;padding:0 0 12px}
+.ox-period {background:var(--tile);border:1px solid var(--edge);border-radius:9px;padding:3px;gap:2px}
+.mkt-root .ox :is(.ox-period,.ox-nav,.ox-info,.ox-steps) button {color:var(--muted);background:none;border-color:transparent}
+.mkt-root .ox .ox-period button {padding:4px 10px;min-height:29px;border-radius:6px}
+.mkt-root .ox .ox-period button[aria-pressed=true] {color:white;background:#39393f}
+.ox-nav {border-bottom:1px solid var(--edge);margin-bottom:18px;gap:18px}
+.mkt-root .ox .ox-nav button {padding:9px 1px;border:0;border-bottom:2px solid transparent;border-radius:0;font-size:14px}
+.mkt-root .ox .ox-nav button:last-child {margin-left:auto;font-size:13px}
+.mkt-root .ox .ox-nav button[aria-pressed=true] {color:var(--mint);border-color:var(--mint)}
+.ox-channels {display:grid;gap:12px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.mkt-root .ox .ox-channel {display:grid;justify-content:stretch;padding:15px 18px 14px;gap:8px;border-radius:12px;text-align:left}
+.mkt-root .ox .ox-channel[aria-pressed=true] {border-color:var(--mint);background:#162722}
+.ox-channel strong {font:600 26px/1.35 var(--font-display)}
+.ox-channel b {font-size:15px;font-weight:600}
+.ox-channel .ox-flex:last-child,.ox-item .ox-flex {color:var(--muted);font-weight:400}
+.ox-flex :is(small,em,.ox-bars,.ox-badge) {margin-left:auto}
+.ox-flex em {font-style:normal;color:var(--amber)}
+.ox-bars {display:flex;align-items:flex-end;gap:2px;width:31%;height:26px;justify-content:flex-end}
+.ox-bars i {background:var(--bars);border-radius:2px;flex:1;max-width:9px}
+.ox-meta {--bars:#689bf1}.ox-openai {--bars:#96d8c5}.ox-google {--bars:#edbb65}
+.ox-info {margin:10px 0 14px;gap:6px 14px;font-size:12px}
+.ox-info span:last-child {margin-left:auto}
+.mkt-root .ox .ox-info button {min-height:28px;padding:3px 10px;border-radius:20px;font-size:12px;border-color:var(--edge)}
+.mkt-root .ox .ox-info button[aria-pressed=true] {color:var(--mint);background:var(--accent-fill)}
+.ox-work {display:grid;grid-template-columns:minmax(335px, .83fr) minmax(0,1.5fr);gap:16px;align-items:start}
+.ox-work>:is(section,article),.ox-log article,.ox-note {min-width:0;background:var(--tile);border:1px solid var(--edge);border-radius:12px;overflow:hidden}
+.ox-tools {padding:12px}
+.ox-tools label {flex:1;position:relative;min-width:0}
+.ox-tools label svg {position:absolute;top:11px;left:10px;color:var(--muted)}
+.mkt-root .ox .ox-tools input {padding-left:32px}
+.ox-list {overflow:auto;max-height:max(610px,68vh);scrollbar-width:thin;scrollbar-color:#42424a transparent}
+.mkt-root .ox .ox-item {display:grid;justify-content:stretch;gap:5px;width:100%;padding:13px 16px;text-align:left;
+  border:0;border-top:1px solid var(--edge);border-radius:0;background:none}
+.mkt-root .ox .ox-item[aria-pressed=true] {background:#1d2b29;box-shadow:inset 3px 0 var(--mint)}
+.ox-item b {font-size:15px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ox-item .ox-flex,.ox-item small {font-size:12px}
+.ox-check {--tone:var(--amber)}.ox-test {--tone:var(--mint)}.ox-watch {--tone:#a5bdfe}.ox-limited {--tone:#c7b4f1}
+.ox-badge {color:var(--tone);font-size:12px;display:inline-flex;gap:6px;align-items:center}
+.ox-badge:before {content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.ox-identity {padding:19px 22px 12px}
+.ox-identity h2 {margin:7px 0 2px}
+.ox-identity .ox-flex {font-size:13px;color:var(--muted)}
+.ox-steps {gap:0;border-block:1px solid var(--edge)}
+.mkt-root .ox .ox-steps button {padding:10px 2px;border:0;flex:1;border-radius:0}
+.ox-steps span {display:inline-grid;place-items:center;background:var(--surface-2);width:20px;height:20px;border-radius:50%;font-size:12px}
+.mkt-root .ox .ox-steps button[aria-pressed=true] {color:var(--mint);box-shadow:inset 0 -2px var(--mint)}
+.ox-steps [aria-pressed=true] span {background:var(--mint);color:#10251d}
+.ox-body {padding:16px 22px 6px}
+.ox-body>h3:not(:first-child) {margin-top:20px;padding-top:16px;border-top:1px solid var(--edge)}
+.ox-body p {margin:7px 0}
+.ox-callout,.ox-note {padding:13px 16px;background:var(--subtle);border-radius:9px}
+.ox-callout {background:color-mix(in srgb,var(--tone) 7%,var(--tile))}
+.ox-callout h3 {color:var(--tone)}
+.ox-callout p {color:var(--ink);margin:4px 0 0;font-size:14px}
+.ox table {width:100%;border-collapse:collapse;font-size:13px;margin:12px 0}
+.ox :is(th,td) {padding:7px 6px;text-align:right;border-bottom:1px solid var(--edge);white-space:nowrap}
+.ox th {font-weight:500;font-size:12px;color:var(--muted)}
+.ox :is(th,td):first-child {text-align:left;white-space:normal}
+.ox td:first-child {color:var(--muted)}
+.ox tr.ox-focus td {background:var(--subtle);color:var(--ink);font-weight:600}
+.ox details {font-size:13px;color:var(--muted)}
+.ox summary {cursor:pointer;color:var(--ink)}
+.ox-detail footer {padding:12px 22px}
+.mkt-root .ox button.ox-primary {color:#10251d;background:var(--mint);border-color:transparent;font-weight:600}
+.mkt-root .ox button.ox-primary:hover:not(:disabled) {background:#91f3d3}
+.ox-detail>small {display:block;padding:0 22px 16px;font-size:12px}
+.ox-empty,.ox-log article {padding:24px}
+.ox-log article {margin-top:14px}
+.ox-inputs {display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:16px 0;font-size:13px}
+.ox-inputs input {margin-top:5px}
+.ox-return.aw {min-height:0;padding-bottom:0;color:var(--muted);font-size:13px}
+@media(max-width:1050px){
+  .aw.ox {padding:16px}
+  .ox-work {gap:10px;grid-template-columns:minmax(300px,.82fr) minmax(0,1.35fr)}
+  .ox-body,.ox-identity,.ox-detail footer {padding-inline:14px}
+  .ox-channel small,.ox-channel .ox-bars {display:none}
+  .ox-channels {gap:7px}
+  .mkt-root .ox .ox-channel {padding:11px}
+  .ox-item .ox-flex {flex-wrap:wrap;gap:5px}
+}
+@media(max-width:820px){
+  .ox-work {display:block}
+  .ox-list {max-height:none}
+  .ox-info span:last-child {display:none}
+  .mkt-root .ox button.ox-back {margin:12px 14px 0}
+  .ox-nav {gap:12px}
+  .ox-channel strong {font-size:20px}
+  .ox-flex {flex-wrap:wrap;gap:4px}
+}
+@media(max-width:590px){
+  .aw.ox {padding:12px 10px 36px}
+  .ox h1 {font-size:25px}
+  .ox-nav {gap:0;justify-content:space-between;margin-bottom:12px}
+  .mkt-root .ox .ox-nav button,.mkt-root .ox .ox-nav button:last-child {font-size:12px;gap:4px;margin:0}
+  .ox-nav svg,.ox-item .ox-flex:last-child svg {display:none}
+  .ox-controls {width:100%;gap:5px}
+  .ox-controls select {flex:1}
+  .mkt-root .ox .ox-period button {padding-inline:6px}
+  .ox-channels {grid-template-columns:1fr;gap:5px}
+  .mkt-root .ox .ox-channel {grid-template-columns:1fr auto;gap:2px;padding:8px 12px}
+  .ox-channel .ox-flex:last-child {grid-column:1/-1;font-size:12px}
+  .ox-channel b {font-size:14px}
+  .ox-info {font-size:11px;gap:5px}
+  .ox-body {padding-inline:10px}
+  .ox table {font-size:12px}
+  .ox th {font-size:11px;white-space:normal}
+  .ox :is(th,td) {padding:7px 3px}
+  .ox-steps span {display:none}
+  .ox-detail footer {padding:10px}
+  .mkt-root .ox .ox-detail footer button {padding:7px;gap:4px;font-size:12px}
+  .ox-detail footer svg {display:none}
+  .ox-tools {padding:9px}
+  .ox-inputs {grid-template-columns:1fr}
+}
+.mkt-root .ox select {width:auto;appearance:auto;padding-right:5px}
+.mkt-root .ox .ox-tools select {max-width:47%;padding-left:7px}
+.mkt-root .ads-suite>.aw.ox {max-width:1480px;margin-inline:auto}
+.mkt-root .ox .ox-inputs label {min-width:0}
+.ox-detail {scroll-margin-top:16px}
+.ox-log h2 {margin-top:20px}
+.ox-log small {display:block;margin-bottom:6px}
+.ox-body {overflow-x:auto}
+.ox-detail .ox-body>select {width:100%}
+@media(max-width:820px) {
+ .mkt-root .ox.ox-reading :is(.ox-header,.ox-nav,.ox-info) {display:none}
+ .mkt-root .ox .ox-tools label {min-width:0;width:auto}
+ .mkt-root .ox .ox-tools input {padding-right:4px}
+ .ox-work .ox-item {scroll-margin-top:20px}
+ .ox-detail {padding-bottom:44px}
+}

@@ -2428,9 +2428,9 @@ const adsData = {
     if (error) throw error;
     return data;
   },
-  async googleReports(days) {
+  async googleReports(days, optimize = false) {
     const db = requireSupabase();
-    const { data, error } = await db.functions.invoke("google-reports", { body: { days } });
+    const { data, error } = await db.functions.invoke("google-reports", { body: { days, optimize } });
     if (error) throw await adsFunctionError(error, "REPORT_FAILED");
     return data;
   },

@@ -51,7 +51,7 @@ export function buildOptimizeModel({ data, ads, inBrandScope = () => true, brand
   const now = new Date(ty, tm - 1, td);
   const range = periodRange("7d", null, null, now, cutoff);
   const prevRange = compareRange("7d", range, "prev");
-  const brands = (data.brands ?? []).filter((b) => b.active !== false && (brandFilter === "all" || b.id === brandFilter));
+  const brands = (data.brands ?? []).filter((b) => b.active !== false && (brandFilter === "all" || (brandFilter === "multi" ? inBrandScope({brand_id:b.id}) : b.id === brandFilter)));
   const selected = brand !== "all" && brands.some((b) => b.id === brand) ? brand : "all";
   const shownBrands = selected === "all" ? brands : brands.filter((b) => b.id === selected);
   const month = todayLocal.slice(0, 7);

@@ -23,7 +23,11 @@ const { OptimizeView } = await import("../src/modules/marketing/optimize/Optimiz
 
 beforeEach(() => { ads = baseAds(); });
 afterEach(() => { cleanup(); sessionStorage.clear(); localStorage.clear(); });
-const view = () => render(<MemoryRouter initialEntries={["/mkt/optimize"]}><OptimizeView /></MemoryRouter>);
+const view = () => {
+  const result = render(<MemoryRouter initialEntries={["/mkt/optimize"]}><OptimizeView /></MemoryRouter>);
+  fireEvent.click(screen.getByRole("button", { name: /เครื่องมืองบ Meta/ }));
+  return result;
+};
 const itemOf = (name) => screen.getByText(name, { selector: ".op-item-name" }).closest("button");
 const actions = (c) => [...c.querySelectorAll(".op-item")].map((el) => el.dataset.action);
 const detail = () => document.querySelector("article.od");
