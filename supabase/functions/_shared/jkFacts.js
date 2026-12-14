@@ -61,6 +61,7 @@ export function jkRowsToDailyFacts(rows = [], { from, to } = {}) {
   const out = [];
   for (let day = from; day <= to; day = addDays(day, 1)) {
     const row = byDay.get(day);
+    if (!row) continue;
     out.push({
       brand_id: JK_BRAND_ID, fact_date: day, source: JK_SOURCE, external_record_id: `JK|${day}`,
       inquiries: count(row?.inquiries),
@@ -96,4 +97,19 @@ export function jkCoveredDays(rows = [], { from, to } = {}) {
     if (ISO.test(day) && day >= from && day <= to) days.add(day);
   }
   return days.size;
+}
+
+// The TMK RPC returns exactly one aggregate per calendar day, including zeros.
+export function jkWindowComplete(rows, { from, to }) {
+  const expected = (Date.parse(to) - Date.parse(from)) / 86400000 + 1;
+  return Array.isArray(rows) && rows.length === expected && jkCoveredDays(rows, { from, to }) === expected &&
+    rows.every((row) => {
+      const day = row.day;
+      if (!ISO.test(day) || !Number.isFinite(Date.parse(day)) || addDays(day, 0) !== day) return false;
+      return ["inquiries", "orders", "orders_new", "sales", "sales_new", "cancelled", "cancelled_value"].every((key) => {
+        const value = row[key];
+        if (typeof value !== "number" && (typeof value !== "string" || !value.trim())) return false;
+        return Number.isFinite(+value) && +value >= 0 && (["sales", "sales_new", "cancelled_value"].includes(key) || Number.isInteger(+value));
+      });
+    });
 }

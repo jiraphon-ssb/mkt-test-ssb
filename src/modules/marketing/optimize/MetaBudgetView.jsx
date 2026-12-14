@@ -281,7 +281,7 @@ export function MetaBudgetView() {
   const rules = useMemo(() => normalizeOptimizeRules(data.settings?.ads_control?.optimizeRules), [data.settings?.ads_control?.optimizeRules]);
   const v = useMemo(() => buildOptimizeModel({ data, ads, inBrandScope, brandFilter, brand: filters.brand ?? "all", todayLocal, rules }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data, ads.cards, ads.source, ads.metaBudgets, ads.budgetsAt, ads.budgetsFailed, ads.salesGoals, ads.pilot?.status, ads.pilot?.summary?.lastSuccessAt, inBrandScope, brandFilter, filters.brand, todayLocal, rules]);
+    [data, ads.cards, ads.source, ads.metaBudgets, ads.budgetsAt, ads.budgetsFailed, ads.salesGoals, ads.pilot?.status, ads.pilot?.summary, inBrandScope, brandFilter, filters.brand, todayLocal, rules]);
   const map = useMemo(() => campaignMap(v.rows, rules), [v.rows, rules]);
   const groupsOf = (order) => order.map((a) => [a, v.rows.filter((r) => r.decision.action === a)]).filter(([, list]) => list.length);
   const todoGroups = groupsOf(ACTION_ORDER), restGroups = groupsOf(REST_ORDER);

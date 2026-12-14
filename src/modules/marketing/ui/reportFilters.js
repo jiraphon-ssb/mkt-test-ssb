@@ -11,8 +11,10 @@ const ALLOWED = { compare: ["previous", "lastMonth"], basis: ["total", "new", "o
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 export const REPORT_FILTERS_SESSION_KEY = "ssb.report.filters";
 
+const validDay = (value) => ISO.test(value ?? "") && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
+
 const shownRange = (period, from, to) => {
-  const r = periodRange(period, from, to, new Date(`${to ?? ""}T12:00:00`));
+  const r = periodRange(period, from, to, new Date(`${to}T12:00:00+07:00`));
   return { from: isoDay(new Date(r.start)), to: isoDay(new Date(new Date(r.end).getTime() - 1)) };
 };
 
@@ -32,7 +34,7 @@ export function readReportFilters(params, session, { today, page = {} } = {}) {
   };
   let period = PERIODS.has(source.period) ? source.period : SHARED_FILTER_DEFAULTS.period;
   const from = source.from, to = source.to;
-  if (period === "custom" && !(ISO.test(from ?? "") && ISO.test(to ?? "") && from <= to && to <= today)) period = SHARED_FILTER_DEFAULTS.period;
+  if (period === "custom" && !(validDay(from) && validDay(to) && from <= to && to <= today)) period = SHARED_FILTER_DEFAULTS.period;
   // ช่วงสำเร็จรูปคิดใหม่จากวันนี้เสมอ — ลิงก์ "สัปดาห์ก่อน" เปิดวันไหนก็เป็นสัปดาห์ก่อนของวันนั้น
   const range = period === "custom" ? { from, to } : shownRange(period, null, today);
   for (const [key, spec] of Object.entries(page)) {

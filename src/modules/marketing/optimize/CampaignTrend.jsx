@@ -85,7 +85,7 @@ export function CampaignTrend({ r, w }) {
                 {diff != null
                   ? percent(diff)
                   : !r.comparable
-                  ? "ข้อมูลไม่ครบ"
+                  ? "ยังเทียบไม่ได้"
                   : r.prev[k] != null
                   ? "ก่อน " + format(k, r.prev[k])
                   : "ไม่มีฐานเทียบ"}
@@ -102,7 +102,7 @@ export function CampaignTrend({ r, w }) {
               {focused ? showDay(prev[cursor]) : w.days === 1 ? dayOf(w.before) : dayOf(w.before) + " – " + dayOf(w.until)}
             </span>
           )
-          : <small>ข้อมูล {r.now.count}/{w.days} วัน · ก่อน {r.prev.count}/{w.days} วัน</small>}
+          : <small>ข้อมูล {r.now.count}/{w.days} วัน · ก่อน {r.prev.count}/{w.previousDays ?? w.days} วัน</small>}
       </div>
       {values.length
         ? (

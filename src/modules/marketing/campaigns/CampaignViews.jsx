@@ -1,7 +1,6 @@
 import { useState } from "react";
 import {
   Bookmark,
-  BookmarkPlus,
   Check,
   ChevronDown,
   Columns2,
@@ -15,21 +14,26 @@ import {
   Pin,
   Plus,
   Trash2,
+  Wallet,
 } from "lucide-react";
 import { WorkDialog } from "./CampaignControls.jsx";
 import { cleanView, PAGES } from "./campaignPreferences.js";
 import { PERIOD_PRESETS } from "../adsScope.js";
 
 const PINS = 3;
-const PAGE_ICON = { table: LayoutList, review: ListChecks, breakdown: ListTree, compare: Columns2, history: History };
+const PAGE_ICON = { table: LayoutList, optimize: ListChecks, breakdown: ListTree, compare: Columns2, history: History };
 const periodWord = (f) =>
   f.period === "custom" ? `${f.from} – ${f.to}` : PERIOD_PRESETS.find(([k]) => k === f.period)?.[1] ?? "ช่วงที่เลือกไว้";
 /* บรรทัดรองตามแบบ: หน้า · ช่องทาง · ช่วงวัน */
 const viewLine = (v) =>
-  [PAGES[v.route.page], v.filters.channel === "all" || !v.filters.channel ? "ทุกช่องทาง" : v.filters.channel, periodWord(v.filters)].join(" · ");
+  [
+    PAGES[v.route.page],
+    v.filters.channel === "all" || !v.filters.channel ? "ทุกช่องทาง" : v.filters.channel,
+    periodWord(v.filters),
+  ].join(" · ");
 
 const sameName = (a, b) => a.normalize().trim().toLowerCase() === b.normalize().trim().toLowerCase();
-export function CampaignViews({ book, patch, current, onLoad, active, setActive, note, children }) {
+export function CampaignViews({ book, patch, current, onLoad, active, setActive, todayBudget, quickBudget, history }) {
   const [draft, set] = useState(null);
   const [undo, backup] = useState(null);
   const saved = book.saved;
@@ -49,7 +53,8 @@ export function CampaignViews({ book, patch, current, onLoad, active, setActive,
       pinned: row?.pinned ?? true,
       view: mode === "rename" || mode === "copy" ? row.view : current,
     });
-  const duplicate = draft?.name && saved.some((r) => (r.id !== draft.id || draft.mode === "copy") && sameName(r.name, draft.name));
+  const duplicate = draft?.name &&
+    saved.some((r) => (r.id !== draft.id || draft.mode === "copy") && sameName(r.name, draft.name));
   const commit = () => {
     if (!draft.name.trim() || duplicate) return;
     const id = draft.id && draft.mode !== "copy" ? draft.id : crypto.randomUUID();
@@ -61,29 +66,30 @@ export function CampaignViews({ book, patch, current, onLoad, active, setActive,
   };
   return (
     <>
-      <nav className="cw-strip" aria-label="เครื่องมือแคมเปญ">
-        <button className="cw-view-list" onClick={() => set({ mode: "list" })} aria-haspopup="dialog">
+      <nav className="cd-views" aria-label="เครื่องมือแคมเปญ">
+        <button
+          className="cw-btn cw-view-list"
+          aria-label="มุมมอง"
+          onClick={() => set({ mode: "list" })}
+          aria-haspopup="dialog"
+        >
           <Bookmark size={15} aria-hidden="true" />
           <span>มุมมอง</span>
           {saved.length > 0 && <b>{saved.length}</b>}
           <ChevronDown size={13} aria-hidden="true" />
         </button>
-        <i className="cw-strip-sep" aria-hidden="true" />
-        {children}
         {pins.map((row) => (
-          <button className="cw-pin" key={row.id} aria-pressed={active === row.id} onClick={() => load(row)}>
+          <button
+            className="cw-link cw-pin"
+            key={row.id}
+            aria-pressed={active === row.id}
+            onClick={() => load(row)}
+          >
             <Pin size={13} aria-hidden="true" />
             <span>{row.name}</span>
             {active === row.id && dirty && " •"}
           </button>
         ))}
-        <span className="cw-strip-end">
-          {note}
-          <button className="cw-save" onClick={() => edit(null, "new")} title="บันทึกมุมมองปัจจุบัน">
-            <BookmarkPlus size={15} aria-hidden="true" />
-            <span>บันทึกมุมมอง</span>
-          </button>
-        </span>
       </nav>
       {undo && (
         <div className="cw-feedback" role="status">
@@ -115,6 +121,30 @@ export function CampaignViews({ book, patch, current, onLoad, active, setActive,
               </>
             }
           >
+            <div className="cw-row cd-quick">
+              <button
+                className="cw-btn"
+                aria-pressed={quickBudget}
+                onClick={() => {
+                  close();
+                  todayBudget();
+                }}
+              >
+                <Wallet size={16} />
+                {quickBudget ? "กลับมุมมองเดิม" : "ดูการใช้งบวันนี้"}
+              </button>
+              {history && (
+                <button
+                  className="cw-btn"
+                  onClick={() => {
+                    close();
+                    history();
+                  }}
+                >
+                  <History size={16} />ประวัติ
+                </button>
+              )}
+            </div>
             {!saved.length && <p>ยังไม่มีมุมมองที่บันทึกไว้ เลือกคอลัมน์และตัวกรองที่ใช้บ่อยแล้วกดบันทึก</p>}
             {[["ปักหมุด", saved.filter((r) => r.pinned)], ["มุมมองอื่น", saved.filter((r) => !r.pinned)]].map(([title, rows]) =>
               rows.length > 0 && (
@@ -130,7 +160,8 @@ export function CampaignViews({ book, patch, current, onLoad, active, setActive,
                         row={row}
                         on={active === row.id}
                         load={() => load(row)}
-                        pin={() => patch({ saved: [{ ...row, pinned: !row.pinned }, ...saved.filter((x) => x.id !== row.id)] })}
+                        pin={() =>
+                          patch({ saved: [{ ...row, pinned: !row.pinned }, ...saved.filter((x) => x.id !== row.id)] })}
                         rename={() => edit(row, "rename")}
                         copy={() => edit(row, "copy")}
                         remove={() => {
@@ -162,7 +193,9 @@ export function CampaignViews({ book, patch, current, onLoad, active, setActive,
             {selected && ["new", "update"].includes(draft.mode) && (
               <div className="cw-segment">
                 <button aria-pressed={draft.mode === "new"} onClick={() => edit(null, "new")}>สร้างใหม่</button>
-                <button aria-pressed={draft.mode === "update"} onClick={() => edit(selected, "update")}>อัปเดต {selected.name}</button>
+                <button aria-pressed={draft.mode === "update"} onClick={() => edit(selected, "update")}>
+                  อัปเดต {selected.name}
+                </button>
               </div>
             )}
             <label className="cw-field">
@@ -179,7 +212,8 @@ export function CampaignViews({ book, patch, current, onLoad, active, setActive,
             </label>
             {duplicate && <p role="alert">มีชื่อมุมมองนี้แล้ว</p>}
             <div className="cw-callout">
-              {PAGES[draft.view.route.page]} · {draft.view.filters.channel === "all" || !draft.view.filters.channel ? "ทุกช่องทาง" : draft.view.filters.channel}
+              {PAGES[draft.view.route.page]} ·{" "}
+              {draft.view.filters.channel === "all" || !draft.view.filters.channel ? "ทุกช่องทาง" : draft.view.filters.channel}
               <small>
                 {["review", "breakdown"].includes(draft.view.route.page)
                   ? (draft.view.route.days || 3) + " วันเต็มล่าสุด"
@@ -189,7 +223,11 @@ export function CampaignViews({ book, patch, current, onLoad, active, setActive,
               </small>
             </div>
             <label className="cw-check">
-              <input type="checkbox" checked={draft.pinned} onChange={(e) => set({ ...draft, pinned: e.target.checked })} />ปักหมุดทางลัด
+              <input
+                type="checkbox"
+                checked={draft.pinned}
+                onChange={(e) => set({ ...draft, pinned: e.target.checked })}
+              />ปักหมุดทางลัด
             </label>
           </WorkDialog>
         )}

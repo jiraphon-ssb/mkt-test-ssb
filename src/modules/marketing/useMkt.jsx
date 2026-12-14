@@ -9,15 +9,16 @@ import { store } from "./data/DataStore.js";
 import { useEntityContext } from "../../foundation/context/EntityContext.jsx";
 import { BRANDS, brandCodesFromContext } from "../../foundation/context/orgConfig.js";
 const Ctx = createContext(null);
-export function AppProvider({ children }) {
+export function AppProvider({ children, profileId = null, demo = false }) {
   const [data, setData] = useState(() => store.load());
   /* อ่านข้อมูลล่าสุดเสมอ — ทุก mutation ต้องอ่านผ่าน latest() ไม่ใช่ตัวแปร data ที่ปิดทับไว้
    ไม่งั้น "บันทึกแล้วเดินการ์ดทันที" จะ validate กับค่าก่อนบันทึก (stale closure) */
   const dataRef = useRef(data);
   const latest = () => dataRef.current;
   const [currentUserId, setCurrentUserId] = useState(() => {
-    const lead = store.load().profiles.find((p) => p.role === "team_lead");
-    return lead?.id ?? store.load().profiles[0].id;
+    if (!demo) return profileId;
+    const lead = data.profiles.find((p) => p.role === "team_lead");
+    return lead?.id ?? data.profiles[0]?.id ?? null;
   });
   /* บริบท (นิติบุคคล/แบรนด์) เป็นของ shell — โมดูลอ่านค่าแล้ว map เป็นตัวกรองของตัวเอง
      ห้ามมีตัวสลับบริบทเอง (กติกาเหล็ก #3) · ตอนนี้ shell ไม่ได้แสดงตัวสลับนิติบุคคลแล้ว (ค่า = ทั้งกลุ่มเสมอ)
@@ -65,10 +66,12 @@ export function AppProvider({ children }) {
   }, []);
   const persist = useCallback((next) => {
     dataRef.current = next;
-    store.save(next);
+    store.save(next).then((ok) => {
+      if (!ok) setToastState({ msg: "ยังบันทึกข้อมูลไม่ได้ กรุณาโหลดใหม่", kind: "bad", id: Date.now() });
+    }).catch(() => setToastState({ msg: "บันทึกข้อมูลไม่สำเร็จ", kind: "bad", id: Date.now() }));
     setData(next);
   }, []);
-  const currentUser = useMemo(() => data.profiles.find((p) => p.id === currentUserId) ?? data.profiles[0], [data.profiles, currentUserId]);
+  const currentUser = useMemo(() => data.profiles.find((p) => p.id === currentUserId) ?? (demo ? data.profiles[0] : null), [data.profiles, currentUserId, demo]);
   const toast = useCallback((msg, kind = "") => {
     setToastState({ msg, kind, id: Date.now() });
     window.setTimeout(() => setToastState((t) => (t && t.msg === msg ? null : t)), 2800);
@@ -329,14 +332,16 @@ export function AppProvider({ children }) {
     attachments: latest().attachments.filter((a) => a.note_id !== id),
   }), [persist]);
   const resetData = useCallback(() => {
+    if (!demo) return;
     const seed = store.reset();
     dataRef.current = seed;
     setData(seed);
     toast("รีเซ็ตข้อมูล demo แล้ว", "ok");
-  }, [toast]);
-  const importData = useCallback((json) => {
+  }, [toast, demo]);
+  const importData = useCallback(async (json) => {
     try {
-      const d = store.import(json);
+      const d = await store.import(json);
+      if (!d) throw new Error("MARKETING_NOT_READY");
       dataRef.current = d;
       setData(d);
       toast("นำเข้าข้อมูลแล้ว", "ok");
@@ -351,12 +356,16 @@ export function AppProvider({ children }) {
   /* เก็บเฉพาะ settings.ads_control (ฐานเก็บคอลัมน์นี้ · migration 0009)
      งบ/เป้ายอดขายรายเดือนไม่เขียนลง ad_budgets/sales_targets อีกแล้ว — ฐานไม่มีตารางสองตัวนี้ โหลดใหม่จะกลายเป็นค่า mock
      หน้าจอคำนวณจาก targets ตอนอ่านแทน (plansFromTargets) */
-  const updateAdsControl = useCallback((adsControl) => {
+  const updateAdsControl = useCallback(async (adsControl) => {
+    const saved = await store.saveAdsControl(adsControl);
     const current = latest();
-    persist({ ...current, settings: { ...current.settings, ads_control: adsControl } });
-  }, [persist]);
+    const next = { ...current, settings: { ...current.settings, ads_control: saved } };
+    dataRef.current = next;
+    setData(next);
+    return saved;
+  }, []);
   const value = {
-    data,
+    demo, readOnly: store.readOnly(), data,
     settings: data.settings,
     currentUser,
     setCurrentUser: setCurrentUserId,

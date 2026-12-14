@@ -262,6 +262,16 @@ describe("SyncStatusView — ขั้นเป้าไม่โกหก", () 
   };
   const pullSales = async () => { await act(async () => { fireEvent.click(screen.getByRole("menuitem", { name: /ดึงยอดขายเท่านั้น/ })); }); };
 
+  it("HTTP 200 ที่ข้ามการดึงยอดขายต้องแจ้งปัญหาแทนการแสดงว่าสำเร็จ", async () => {
+    salesSyncResult = { skipped: "SALES_API_NOT_CONFIGURED" };
+    show();
+    await settleAll();
+    await pullSales();
+    const timeline = screen.getByLabelText("ความคืบหน้าการดึงข้อมูล");
+    expect(within(timeline).getByText(/ไม่สำเร็จ · .*SALES_API_URL/)).toBeTruthy();
+    expect(timeline.textContent).not.toContain("ยอดขาย 0 วัน");
+  });
+
   it("ยังไม่ได้ตั้งคีย์ระบบ TMK = บอกว่าข้ามไป ไม่ใช่ว่าไม่มีใครตั้งเป้า", async () => {
     salesSyncResult = { written: 42, jk: { written: 0, error: null }, goals: { written: 3, error: null }, jkGoals: { written: 0, error: null, skipped: "JK_NOT_CONFIGURED" } };
     show();

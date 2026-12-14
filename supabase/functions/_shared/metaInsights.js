@@ -123,6 +123,7 @@ export function normalizeInsightRow(row, { leadEvent = DEFAULT_LEAD_EVENT, attri
     clicks: metric(row.clicks),
     link_clicks: metric(row.inline_link_clicks),
     // Meta ไม่ส่ง action ที่เป็นศูนย์ → ไม่มีใน actions = 0 lead ของวันนั้น
+    lead_event: leadEvent || DEFAULT_LEAD_EVENT,
     leads: pick(row.actions, actionTypesFor(leadEvent)) ?? 0,
     // ไม่มี purchase เลย = null (ไม่ใช่ 0) เพราะแยกไม่ออกจากบัญชีที่ไม่ได้วัดการซื้อ
     attributed_conversions: countType ? pick(row.actions, [countType]) ?? null : null,

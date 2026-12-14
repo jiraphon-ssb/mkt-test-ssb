@@ -38,6 +38,11 @@ describe("compareSpend", () => {
     expect(compareSpend(1011, 1000, 1).status).toBe("failed");
     expect(compareSpend(990, 1000, 1).status).toBe("passed");
   });
+  it("ตัดสินก่อนปัดเศษ แม้ส่วนต่างที่แสดงจะปัดลงมาเท่าเกณฑ์", () => {
+    expect(compareSpend(1010.01, 1000, 1)).toMatchObject({ diffPct: 1, status: "failed" });
+    expect(compareSpend(10.1, 10, 1).status).toBe("passed");
+    expect(compareSpend(1000.0001, 1000, 0).status).toBe("failed");
+  });
   it("Meta เป็น 0: ผ่านเฉพาะฝั่งเราเป็น 0 ด้วย · ค่าไม่ใช่ตัวเลข = failed ไม่ใช่ผ่านมั่ว", () => {
     expect(compareSpend(0, 0, 1)).toEqual({ localSpend: 0, remoteSpend: 0, diffPct: 0, status: "passed" });
     expect(compareSpend(5, 0, 1)).toMatchObject({ diffPct: null, status: "failed" });
@@ -55,11 +60,27 @@ describe("fetchRemoteSpend / sumLocalSpend", () => {
     expect(await fetchRemoteSpend("https://graph.facebook.com/v26.0/act_9/insights", opts)).toBe(1234.56);
     expect(await fetchRemoteSpend("https://graph.facebook.com/v26.0/act_9/insights", opts)).toBe(0);
   });
-  it("รวมค่าแอดฝั่งเราแบบแบ่งหน้า · null ไม่ถูกนับเป็น 0 แต่ไม่ทำให้ล้ม (spend เป็น not null โดย schema จริง)", async () => {
-    const pages = [Array.from({ length: 1000 }, () => ({ spend: "1.5" })), [{ spend: 10 }, { spend: null }]];
-    const query = vi.fn(async (offset, limit) => pages[offset / limit] ?? []);
+  it("ยอดรวม Meta ที่เสียหรือเกินหนึ่งแถวไม่ใช่ยอดศูนย์", async () => {
+    for (const data of [[{}], [{ spend: null }], [{ spend: " " }], [{ spend: "bad" }], [{ spend: 10 }, { spend: 20 }]]) {
+      await expect(fetchRemoteSpend("https://graph.facebook.com/v26.0/act_9/insights", { fetch: async () => res({ data }), token: "fixture" }))
+        .rejects.toThrow("META_RESPONSE_INVALID");
+    }
+  });
+  it("รวมทุกหน้าตามจำนวนแถวจริง แม้เซิร์ฟเวอร์ให้ครั้งละน้อยกว่าที่ขอ", async () => {
+    const rows = [...Array.from({ length: 1000 }, () => ({ spend: "1.5" })), { spend: 10 }, { spend: 0 }];
+    const query = vi.fn(async (offset) => ({ data: rows.slice(offset, offset + 400), count: rows.length }));
     expect(await sumLocalSpend(query, 1000)).toBe(1510);
-    expect(query).toHaveBeenCalledTimes(2);
+    expect(query.mock.calls.map(([offset]) => offset)).toEqual([0, 400, 800]);
+    await expect(sumLocalSpend(async () => ({ data: [], count: 0 }))).resolves.toBe(0);
+  });
+  it("ปฏิเสธหน้าขาด จำนวนเปลี่ยน และยอดที่หาย แทนการรับรองผลรวมบางส่วน", async () => {
+    const first = { data: [{ spend: 10 }], count: 2 };
+    for (const next of [
+      { data: [], count: 2 }, { data: [{ spend: 10 }], count: 3 }, { data: [{ spend: 10 }], count: null },
+      { data: [{ spend: null }], count: 2 }, { data: null, count: 2 }, { data: [], count: 500001 },
+    ]) {
+      await expect(sumLocalSpend(async (offset) => offset ? next : first)).rejects.toThrow("RECONCILE_FAILED");
+    }
   });
 });
 

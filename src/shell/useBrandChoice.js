@@ -32,6 +32,10 @@ export function useBrandChoice() {
     if (REPORT_PATHS.includes(pathname)) {
       const next = new URLSearchParams(search);
       if (id === "all") next.delete("brand"); else next.set("brand", id);
+      if (pathname === "/mkt/campaigns" && id !== current) {
+        for (const key of ["fc","fs","c","s","a","open","item","context","view"]) next.delete(key);
+        if (next.get("panel") !== "optimize") next.delete("panel");
+      }
       const q = next.toString();
       navigate({ pathname, search: q ? `?${q}` : "" }, { replace: true });
     } else bump((n) => n + 1);

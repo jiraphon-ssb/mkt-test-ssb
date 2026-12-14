@@ -146,12 +146,12 @@ describe("NavIsland — ปุ่มลอย", () => {
 });
 
 describe("NavIsland — หน้า", () => {
-  it("หมวดเรียง โฆษณา · เว็บไซต์ · ข้อมูลและบัญชี · เร็วๆ นี้ ไม่ใช่ลิงก์ · Optimize แอด เปิดใช้แล้ว (11 ธ.ค.)", () => {
+  it("หมวดเรียง โฆษณา · เว็บไซต์ · ข้อมูลและบัญชี · เร็วๆ นี้ ไม่ใช่ลิงก์ · Optimize แอด อยู่ในแคมเปญ", () => {
     show();
     openMenu();
     expect([...nav().querySelectorAll("h2")].map((h) => h.textContent)).toEqual(["โฆษณา", "เว็บไซต์", "ข้อมูลและบัญชี", "เร็วๆ นี้"]);
-    expect(within(nav()).getAllByRole("link").map((a) => a.textContent)).toEqual(["ภาพรวม", "แคมเปญ", "Creative", "Optimize แอด", "รายงาน Google", "สถานะ Sync", "บิลและกระทบยอด"]);
-    expect(within(nav()).getByRole("link", { name: "Optimize แอด" }).getAttribute("href")).toBe("/mkt/optimize");
+    expect(within(nav()).getAllByRole("link").map((a) => a.textContent)).toEqual(["ภาพรวม", "แคมเปญ", "Creative", "รายงาน Google", "สถานะ Sync", "บิลและกระทบยอด"]);
+    expect(within(nav()).queryByRole("link", { name: "Optimize แอด" })).toBeNull();
     expect(within(nav()).getByRole("link", { name: "รายงาน Google" }).getAttribute("href")).toBe("/mkt/web/google");
     const soon = within(nav()).getByText("ที่มาคนเข้าเว็บ").closest("li");
     expect(soon.querySelector("a")).toBeNull();

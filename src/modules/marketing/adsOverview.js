@@ -6,7 +6,8 @@
    ============================================================ */
 
 import { fmtNum, fmtMoney, fmtPct } from "./dash/charts/theme.js";
-import { adsRollup, analyticsCards, cardAnchorISO, inRange } from "./mktAnalytics.js";
+import { adsRollup, analyticsCards, cardAnchorISO } from "./mktAnalytics.js";
+import { isoDay } from "./adsScope.js";
 import { creativeAssetOf } from "./ads/metaCreativeContract.js";
 
 /** อัตราส่วนแบบปลอดภัย — ตัวหาร 0 หรือค่าว่างคืน null (null ≠ 0) */
@@ -47,7 +48,13 @@ export function adsRevenue(cards, range) {
 
 /** แถวข้อมูล ads ในช่วง แม้ฟิลด์บางตัวจะยังไม่ถูกกรอก (ใช้ตรวจ coverage) */
 export function adFactRows(cards, range) {
-  return analyticsCards(cards).filter((c) => c.track === "project" && adPlatformOf(c) != null && inRange(cardAnchorISO(c), range));
+  const start = +new Date(range.start), end = +new Date(range.end);
+  return analyticsCards(cards).filter((c) => {
+    if (c.track !== "project" || !adPlatformOf(c)) return false;
+    const anchor = cardAnchorISO(c);
+    const at = anchor ? +new Date(anchor) : NaN;
+    return at >= start && at < end;
+  });
 }
 
 const completeSum = (rows, pick) => {
@@ -70,13 +77,13 @@ export function normalizeAdPlatform(raw) {
 /* ป้ายบอกฐานของตัวเลข — เดิมเขียน "Meta" ตายตัวตั้งแต่ยุคที่มีช่องทางเดียว
    ตั้งแต่ค่าแอด Google/ChatGPT เข้าระบบ ยอดพวกนี้รวมทุกช่องทางแล้ว ป้ายเดิมจึงกลายเป็นคำโกหก
    ช่องทางเดียว = บอกชื่อช่องทางนั้นตรงๆ · หลายช่องทาง = บอกว่ารวมทุกช่องทาง */
-const spendChannels = (head) => (head?.channels ?? []).filter((c) => c?.spend > 0).map((c) => c.key ?? c.name).filter(Boolean);
+const spendChannels = (head) => head?.selectedChannel ? [] : (head?.allChannels ?? head?.channels ?? []).filter((c) => c?.spend > 0).map((c) => c.key ?? c.name).filter(Boolean);
 export function spendBasisNote(head) {
   const names = spendChannels(head);
   return names.length === 1 ? `คิดจากค่าแอด ${names[0]}` : "คิดจากค่าแอดทุกช่องทาง";
 }
 export function spendBasisTitle(head) {
-  const names = spendChannels(head);
+  const names = head?.selectedChannel ? [] : [...new Set([...spendChannels(head), ...(head?.budgetChannels ?? [])])];
   return names.length === 1 ? `งบโฆษณา ${names[0]}` : "งบโฆษณาทุกช่องทาง";
 }
 
@@ -227,6 +234,9 @@ function adsChannelBreakdown(cards, range) {
     const m = r.card.metrics ?? {};
     const label = r.card.result_label ?? m.result_label;
     if (label) row.labels.add(label);
+    (row.events ??= new Set()).add(r.card.result_event ?? m.result_event ?? label ?? "");
+    if (r.card.result_verified === false || m.leads == null || row.events.size > 1) row.unknownResults = true;
+    if (r.card.currency && r.card.currency !== "THB") row.foreignCurrency = true;
     row.spend += r.spend;
     row.leads += r.leads;
     row.revenue = row.revenue == null || m.revenue == null ? null : row.revenue + m.revenue;   // ไม่รู้แม้ใบเดียว = รวมไม่ได้ (null ≠ ฿0)
@@ -241,13 +251,16 @@ function adsChannelBreakdown(cards, range) {
     cur.revenue = cur.revenue == null || m.revenue == null ? null : cur.revenue + m.revenue;
     row.camp.set(name, cur);
   }
-  return [...acc.values()].map(({ camp, labels, fileThrough, hasLiveRows, ...row }) => ({
+  return [...acc.values()].map(({ camp, labels, events: _events, fileThrough, hasLiveRows, ...row }) => ({
     ...row,
+    leads: row.unknownResults ? null : row.leads,
+    spend: row.foreignCurrency ? null : row.spend,
     fileThrough: hasLiveRows ? null : fileThrough,
     /* ชื่อผลลัพธ์จากแถวค่าแอด (ChatGPT = "Conversions" ตาม leadEvent ที่ตั้ง) · ไม่มี/ปนกัน = คำตั้งต้นของแพลตฟอร์ม */
     resultLabel: labels.size === 1 ? [...labels][0] : resultLabelOf(row.key),
     campaigns: [...camp.values()]
-      .map((c) => ({ ...c, cpl: c.leads > 0 ? c.spend / c.leads : null, roas: roasOf(c.revenue, c.spend) }))
+      .map((c) => ({ ...c, leads: row.unknownResults ? null : c.leads, spend: row.foreignCurrency ? null : c.spend,
+        cpl: row.unknownResults || row.foreignCurrency ? null : share(c.spend, c.leads), roas: row.foreignCurrency ? null : roasOf(c.revenue, c.spend) }))
       .sort((a, b) => b.spend - a.spend),
   }));
 }
@@ -300,7 +313,7 @@ const EMPTY_DAY = { spend: null, leads: null, revenue: null, impressions: null, 
 export function fillDailySeries(series, range) {
   const byDay = new Map(series.map((d) => [d.day, d]));
   const out = [];
-  for (const t = new Date(range.start); t < new Date(range.end); t.setDate(t.getDate() + 1)) {
+  for (const t = new Date(range.start); t < new Date(range.end); t.setUTCDate(t.getUTCDate() + 1)) {
     const k = dayKey(t.toISOString());
     out.push(byDay.get(k) ?? { day: k, ...EMPTY_DAY });
   }
@@ -396,11 +409,11 @@ export function adsByBrandChannel(cards, monthRange, brands, adBudgets = [], tod
             dataThrough,
             revTarget,
             revPct: share(c.revenue, revTarget),
-            cpl: c.leads > 0 ? c.spend / c.leads : null,
+            cpl: share(c.spend, c.leads),
             roas: roasOf(c.revenue, c.spend),
             pctAds: share(c.spend, c.revenue),
             delivery: deliveryOf(c),
-            cplSeries: adsDailySeries(filterByChannel(mine, c.key), monthRange).map((d) => d.cpl),
+            cplSeries: c.unknownResults || c.foreignCurrency ? [] : adsDailySeries(filterByChannel(mine, c.key), monthRange).map((d) => d.cpl),
             budget,
             pace,
           };
@@ -409,22 +422,24 @@ export function adsByBrandChannel(cards, monthRange, brands, adBudgets = [], tod
       /* ไม่มีช่องทางเลยในช่วงนี้ = "ยังไม่มีข้อมูล" ไม่ใช่ "ได้ศูนย์" — ต้องเป็น null
          ไม่งั้นแบรนด์ที่ยังไม่ซิงก์จะขึ้น ฿0 พร้อมป้ายแดง "ช้ากว่าแผน" เหมือนแบรนด์ที่ขายไม่ได้จริง */
       const empty = channels.length === 0;
-      const spend = empty ? null : channels.reduce((n, c) => n + c.spend, 0);
+      const spend = empty ? null : completeSum(channels, (c) => c.spend);
       const sumRevenue = (rows) => rows.some((c) => c.revenue == null) ? null : rows.reduce((n, c) => n + c.revenue, 0);
       const revenue = empty ? null : sumRevenue(channels);
-      const leads = empty ? null : channels.reduce((n, c) => n + c.leads, 0);
+      const leads = empty ? null : completeSum(channels, (c) => c.leads);
       // ยอดงบรวมใช้ได้ต่อเมื่อทุกช่องทางมีงบ ห้ามรวมเฉพาะช่องที่กรอกแล้วเพราะจะทำให้ pace แบรนด์เพี้ยน
-      const budget = channels.length > 0 && channels.every((c) => c.budget != null)
-        ? channels.reduce((n, c) => n + c.budget, 0)
+      const planned = new Set((Array.isArray(adBudgets) ? adBudgets : []).filter((row) => row.brand_id === b.id && row.month === month)
+        .map((row) => normalizeAdPlatform(row.channel)).filter(Boolean));
+      const budget = planned.size && channels.every((c) => c.budget != null)
+        ? completeSum([...planned], (key) => budgetOf(b.id, key, month, adBudgets))
         : null;
       const revTarget = salesTargetOf(b.id, month, salesTargets);
       const pace = budgetPace(spend, budget, asOf);
       /* เทียบเดือนก่อน — ยอดขายล้วน (ค่าแอดอยู่ชั้นแพลตฟอร์ม จะได้ไม่ซ้ำกัน) */
       const prevRows = prevMonthRange ? adsChannelBreakdown(mine, prevMonthRange) : null;
       const prevRevenue = prevRows ? sumRevenue(prevRows) : null;
-      const prevSpend = prevRows ? prevRows.reduce((n, c) => n + c.spend, 0) : null;
+      const prevSpend = prevRows?.length ? completeSum(prevRows, (c) => c.spend) : null;
       return {
-        id: b.id, name: b.name, color: b.color, logo: b.logo, spend, revenue, leads,
+        id: b.id, name: b.name, color: b.color, logo: b.logo, spend, revenue, leads, budgetChannels: [...planned],
         revTarget,
         revPct: share(revenue, revTarget),
         /* จังหวะทำยอดของแบรนด์ — เทียบ "ที่ควรได้ ณ วันนี้" */
@@ -527,10 +542,7 @@ export function adsSalesVsTarget(cards, monthRange, brands, targets = [], today 
 }
 
 /* ---------- ยอดขายรายวัน (สะสม) ---------- */
-const dayKey = (iso) => {
-  const d = new Date(iso);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
+const dayKey = isoDay;
 
 /** ยอดขายรายวันในช่วง + ยอดสะสม — ไล่ครบทุกวันแม้วันที่ไม่มียอด (เส้นสะสมต้องไม่ขาด) */
 export function adsDailyRevenue(cards, range) {
@@ -544,7 +556,7 @@ export function adsDailyRevenue(cards, range) {
   const out = [];
   const end = new Date(range.end);
   let cum = 0;
-  for (const d = new Date(range.start); d < end; d.setDate(d.getDate() + 1)) {
+  for (const d = new Date(range.start); d < end; d.setUTCDate(d.getUTCDate() + 1)) {
     const k = dayKey(d.toISOString());
     const revenue = byDay.get(k) ?? 0;
     cum += revenue;
@@ -824,6 +836,7 @@ export function adsCreativeRows(cards, range, brands = [], rules = ACTION_RULES,
     if (c.ad_group) pc.adsets.add(c.ad_group);
     // โพสต์เดียวอาจอยู่หลายชุดโฆษณาในแคมเปญเดียว — มีตัวไหนเปิด = ถือว่าเปิดในแคมเปญนั้น
     if (asset?.status && (pc.status == null || asset.status === "ACTIVE")) { pc.status = asset.status; pc.statusAt = asset.statusAt ?? null; }
+    if (c.result_verified === false) row.unverified = true;
     if (c.result_event ?? m.result_event) row.resultEvents.add(c.result_event ?? m.result_event);
     if (c.result_label ?? m.result_label) row.resultLabels.add(c.result_label ?? m.result_label);
     if (c.currency) row.currencies.add(c.currency);
@@ -841,6 +854,7 @@ export function adsCreativeRows(cards, range, brands = [], rules = ACTION_RULES,
     half.clk += m.clicks ?? m.link_clicks ?? 0;
   }
   const rows = [...acc.values()].map(({ early, late, campaigns, resultEvents, resultLabels, currencies, byCampaign, spendDays, ...row }) => {
+    const comparable = row.complete && !row.unverified && resultEvents.size <= 1 && resultLabels.size <= 1 && currencies.size <= 1;
     const ctr = share(row.clicks, row.impressions);
     const ctrEarly = share(early.clk, early.imp), ctrLate = share(late.clk, late.imp);
     const ctrDrop = ctrEarly == null || ctrLate == null || ctrEarly === 0 ? null : (ctrEarly - ctrLate) / ctrEarly;
@@ -854,7 +868,7 @@ export function adsCreativeRows(cards, range, brands = [], rules = ACTION_RULES,
       ...row,
       campaigns: [...campaigns],
       perCampaign: [...byCampaign.values()].map(({ clicks, adsets, linkImpressions, ...p }) => ({
-        ...p, cpl: p.leads > 0 ? p.spend / p.leads : null, ctr: share(clicks, p.impressions), roas: salesRoas(p.revenue, p.purchases, p.spend),
+        ...p, cpl: comparable ? share(p.spend, p.leads) : null, ctr: share(clicks, p.impressions), roas: salesRoas(p.revenue, p.purchases, p.spend),
         linkCtr: share(p.linkClicks, linkImpressions), adsets: [...adsets],
         cpa: p.purchases > 0 ? p.spend / p.purchases : null,
       })).sort((a, b) => b.spend - a.spend),
@@ -864,7 +878,7 @@ export function adsCreativeRows(cards, range, brands = [], rules = ACTION_RULES,
       ctr, ctrEarly, ctrLate, ctrDrop, frequency, fatigue,
       cpc: share(row.spend, row.clicks),
       linkCtr: share(row.linkClicks, row.linkImpressions), linkCpc: share(row.linkSpend, row.linkClicks),
-      cpl: row.leads > 0 ? row.spend / row.leads : null,
+      cpl: comparable ? share(row.spend, row.leads) : null,
       cpa: row.purchases > 0 ? row.spend / row.purchases : null,
       cpm: row.impressions > 0 ? (row.spend / row.impressions) * 1000 : null,
       roas: salesRoas(row.revenue, row.purchases, row.spend),

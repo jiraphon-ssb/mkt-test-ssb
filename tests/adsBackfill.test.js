@@ -13,6 +13,19 @@ describe("coverageWindow", () => {
 });
 
 describe("coverageGaps", () => {
+  it.each(["SYNC_PARTIAL_RESULT", "SYNC_EMPTY_RESULT"])("reopens only uncorrected days after %s regardless of query order", (error_code) => {
+    const initial = run("2026-09-01", "2026-09-10", { started_at: "2026-09-11T01:00:00Z" });
+    const held = run("2026-09-03", "2026-09-07", { started_at: "2026-09-11T02:00:00Z", status: "failed", error_code });
+    const repaired = run("2026-09-04", "2026-09-06", { started_at: "2026-09-11T03:00:00Z" });
+    for (const history of [[initial, held, repaired], [repaired, held, initial]]) {
+      expect(coverageGaps(history, "2026-09-01", "2026-09-10")).toEqual([
+        { from: "2026-09-03", to: "2026-09-03" }, { from: "2026-09-07", to: "2026-09-07" },
+      ]);
+    }
+    for (const patch of [{ error_code: "META_RATE_LIMIT" }, { mode: "reconcile" }]) {
+      expect(coverageGaps([initial, { ...held, ...patch }], "2026-09-01", "2026-09-10")).toEqual([]);
+    }
+  });
   it("ไม่มี run เลย = ทั้งหน้าต่างเป็นช่องว่าง", () => {
     expect(coverageGaps([], "2026-09-01", "2026-09-10")).toEqual([{ from: "2026-09-01", to: "2026-09-10" }]);
   });

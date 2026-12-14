@@ -69,7 +69,7 @@ export function CreativeLibraryView() {
   const activeRule = ruleId === "auto" || ruleId === "all" ? (rules.length ? "all" : "none")
     : rules.some((rule) => rule.id === ruleId) ? ruleId : "none";
   const v = useMemo(() => {
-    const { all, cards, brands, range, dataThrough, cutoff } = creativeRowsFor({ data, ads: { source: ads.source, cards: ads.cards, pilot: { summary: { lastSuccessAt: ads.pilot?.summary?.lastSuccessAt } } }, inBrandScope, brandFilter, period, from, to, today });
+    const { all, cards, brands, range, dataThrough, cutoff } = creativeRowsFor({ data, ads: { source: ads.source, cards: ads.cards, pilot: { summary: ads.pilot?.summary } }, inBrandScope, brandFilter, selectedBrand: brand, period, from, to, today });
     const platforms = [...new Set(all.map((row) => row.platform))].sort();
     // แบรนด์ที่จำมาจากหน้าอื่น/ลิงก์ แต่ไม่อยู่ในขอบเขตตอนนี้ = ทุกแบรนด์ (ไม่ให้หน้าว่างโดยไม่รู้สาเหตุ)
     const brandSel = brands.some((item) => item.id === brand) ? brand : "all";
@@ -81,7 +81,7 @@ export function CreativeLibraryView() {
     // สถานะเปิด/ปิดเป็นของตอนดึงเช้า — ทุกชิ้นปิดแต่เมื่อวานยังใช้เงิน = ต้องบอก (ทดสอบแบบผู้ใช้จริง 27 ก.ย.)
     const statusNote = ads.source === "meta_pilot" ? statusSnapshotNote(all, cards, today) : null;
     return { rows, all, brands, brandSel, platforms, range, ruleSummary, statusNote, dataThrough, cutoff };
-  }, [data, ads.cards, ads.source, ads.pilot?.summary?.lastSuccessAt, inBrandScope, brandFilter, period, from, to, brand, platform, format, state, sort, query, rules, activeRule, outcome, today]);
+  }, [data, ads.cards, ads.source, ads.pilot?.summary, inBrandScope, brandFilter, period, from, to, brand, platform, format, state, sort, query, rules, activeRule, outcome, today]);
   const [openIndex, setOpenIndex] = useState(null);
   /* รูปแบบเดียว = ไม่มีอะไรให้เทียบ (รีวิว UX 25 ก.ย.) · กำลังกรองรูปแบบอยู่ = เปิดไว้ให้กดยกเลิกได้ */
   // สถานะแคมเปญจากทุกชิ้นในแคมเปญเดียวกัน — หน้าต่างครีเอทีฟใช้ในส่วน "อยู่ใน N แคมเปญ"

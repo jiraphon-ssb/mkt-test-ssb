@@ -43,6 +43,7 @@ describe("buildOptimizeModel — แนวโน้ม + สะพานงบ",
     const m = model(demoCards);
     expect(m.rows.length).toBe(4);
     expect(m.rows.every((r) => r.trend?.points.length === 7)).toBe(true);
+    expect(m.rows[0].trend.points.map((p) => p.day)).toEqual(["04","05","06","07","08","09","10"].map((d) => "2026-12-" + d));
   });
   it("คืน bridge จากคำตัดสินของแถว (ไม่มีอะไรต้องปรับ = null)", () => {
     const m = model(demoCards);

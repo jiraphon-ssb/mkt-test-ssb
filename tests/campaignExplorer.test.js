@@ -1,12 +1,36 @@
 import { describe, expect, it } from "vitest";
 import { buildCampaignInventory, filterInventory, findInventoryNode, reportForNode } from "../src/modules/marketing/campaigns/campaignExplorer.js";
 import { explorerSettings } from "../src/modules/marketing/campaigns/campaignSettingsModel.js";
+import { campaignNameKey, campaignRows } from "../src/modules/marketing/adsCampaigns.js";
 const card = (id, extra = {}) => ({ id, brand_id: "b1", campaign: "Test | & /", ad_group: "ชุด A", ad_group_id: "s1", ad_id: id, creative: `แอด ${id}`, brief: {}, track: "project", status: "measured", ad_platform: "Meta Ads", metrics: { spend: 100, leads: 2, impressions: 1000, reach: 500, measured_at: "2026-12-05T12:00:00Z" }, ...extra });
 const inventory = (cards) => buildCampaignInventory(cards, { brands: [{ id: "b1", name: "Brand A" }, { id: "b2", name: "Brand B" }] });
 const range = { start: "2026-12-01T00:00:00Z", end: "2026-12-12T00:00:00Z" };
 const fields = (settings) => Object.fromEntries(settings.groups.flatMap(g => g.items));
 
 describe("campaign settings inventory", () => {
+  it.each(["connection_id", "account_id"])("separates ID-less ads by %s and resolves only unambiguous old names", (field) => {
+    const one = card("a1", { [field]: "one" });
+    const two = card("a2", { [field]: "two" });
+    const next = card("a3", { [field]: "one" });
+    const old = campaignNameKey(one);
+    const inv = inventory([one, two, next]);
+    expect(inv.roots).toHaveLength(2);
+    expect(findInventoryNode(inv, { c: old })).toBeNull();
+    expect(findInventoryNode(inventory([one]), { c: old }).cards).toEqual([one]);
+    const first = inv.roots.find((root) => root.cards.includes(one));
+    expect(reportForNode(first, range, null).spend).toBe(200);
+    expect(findInventoryNode(inv, { c: first.c, s: "s1", a: "a2" })).toBeNull();
+    expect(campaignRows([one, two, next], range, { today: "2026-12-11" }).map((r) => r.spend)).toEqual([200, 100]);
+  });
+  it("does not fold a known campaign and a file total into one named row or create an ad from an account placeholder", () => {
+    const common = { connection_id: "A", account_id: "123" };
+    const total = card("file", { ...common, account_level: true, ad_id: "__account__" });
+    const real = card("ad", { ...common, campaign_id: "11" });
+    const inv = inventory([total, real]);
+    expect(inv.roots).toHaveLength(2);
+    expect(inv.roots.find((r) => r.cards.includes(total)).children).toHaveLength(0);
+    expect(findInventoryNode(inv, { c: campaignNameKey(total) })).toBeNull();
+  });
   it("ไม่เอางานคอนเทนต์หรือ phantom มาเป็นแคมเปญ และใช้สถานะแคมเปญจาก snapshot เมื่อมี", () => {
     const cards = [card("a1", { campaign_id: "meta-c" }), card("a2", { track: "content" }), card("hist_a3")];
     const v = buildCampaignInventory(cards, { campaignBudgets: new Map([["meta-c", { effective_status: "ACTIVE" }]]) });

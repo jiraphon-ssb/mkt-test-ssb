@@ -138,7 +138,7 @@ describe("cronHealth — สรุปว่าตัวดึงอัตโน�
   const now = Date.parse("2026-09-16T04:30:00Z");
   it("รอบเช้าตี 5 เมื่อวาน (ภายใน 26 ชม.) = ปกติ — ดึงวันละครั้ง ช่วงกลางวันเงียบเป็นเรื่องปกติ", () => {
     expect(cronHealth([{ startedAt: "2026-09-16T04:07:00Z", status: "success" }], now)).toMatchObject({ state: "healthy", label: "ทำงานปกติ" });
-    expect(cronHealth([{ startedAt: "2026-09-15T22:50:00Z", status: "success" }], now).state).toBe("healthy");
+    expect(cronHealth([{ startedAt: "2026-09-15T22:50:00Z", status: "success" }], now).state).toBe("stale");
   });
   it("เงียบเกิน 26 ชม. (พลาดรอบเช้า) = ผิดปกติ · ยังไม่เคยวิ่งเลย = ยังไม่เริ่ม", () => {
     expect(cronHealth([{ startedAt: "2026-09-15T01:00:00Z", status: "success" }], now).state).toBe("stale");
@@ -148,7 +148,7 @@ describe("cronHealth — สรุปว่าตัวดึงอัตโน�
     expect(cronHealth([{ startedAt: "2026-09-16T04:07:00Z", status: "failed" }], now).state).toBe("error");
   });
   it("รอบที่ค้างสถานะ 'กำลังทำงาน' เกิน 10 นาที = ตายกลางทาง ต้องขึ้นว่าต้องแก้ ไม่ใช่เขียว", () => {
-    expect(cronHealth([{ startedAt: "2026-09-16T04:25:00Z", status: "running" }], now).state).toBe("healthy");   // เพิ่งเริ่ม ยังปกติ
+    expect(cronHealth([{ startedAt: "2026-09-16T00:35:00Z", status: "running" }], Date.parse("2026-09-16T00:40:00Z")).state).toBe("healthy");   // เพิ่งเริ่ม ยังปกติ
     expect(cronHealth([{ startedAt: "2026-09-16T04:05:00Z", status: "running" }], now).state).toBe("error");
   });
 });

@@ -26,7 +26,6 @@ const MODULE_ELEMENTS = {
   mkt_ads: <MarketingModule view="ads" />,
   mkt_campaigns: <MarketingModule view="campaigns" />,
   mkt_creatives: <MarketingModule view="creatives" />,
-  ads_optimize: <MarketingModule view="optimize" />,
   web_overview: <MarketingModule view="google" />,
   mkt_sync: <MarketingModule view="sync" />,
   mkt_billing: <MarketingModule view="billing" />,
@@ -41,7 +40,7 @@ function NoAccess() {
 
 export default function AppShell() {
   const { user, loading, signOut } = useAuth();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
 
   /* เดโมนี้ไม่บังคับ Supabase — AuthContext จะแจกผู้ใช้เดโมให้เมื่อยังไม่ได้ตั้ง .env
      (ของจริงบนแพลตฟอร์มจะโชว์หน้าบอกให้ตั้งค่า แล้วปิดทางเข้า) */
@@ -57,6 +56,15 @@ export default function AppShell() {
     : allowed[0]?.path ?? null;   // ไม่มีสิทธิ์หน้าไหนเลย → หน้าบอกสิทธิ์ (เดิม "/ap" ที่ไม่มีแล้ว ทำให้ "*" เด้งวนไม่จบ)
   const home = defaultRoute ? <Navigate to={defaultRoute} replace /> : <NoAccess />;
 
+  if (pathname.replace(/\/$/, "") === "/mkt/optimize" && allowed.some((n) => n.id === "mkt_campaigns")) {
+    const params = new URLSearchParams(search);
+    params.set("panel", "optimize");
+    const channel = { meta: "Meta Ads", google: "Google Ads", openai: "ChatGPT Ads" };
+    const old = params.get("network");
+    if (Object.hasOwn(channel, old)) params.set("channel", channel[old]);
+    params.delete("network");
+    return <Navigate to={"/mkt/campaigns?" + params} replace />;
+  }
   const elements = MODULE_ELEMENTS;
 
   return (

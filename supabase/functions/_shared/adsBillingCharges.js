@@ -102,6 +102,7 @@ export async function fetchBillingCharges({ fetch, token, sleep, version, accoun
 
 /** ดึงรายการตัดบัตรตั้งแต่รายการล่าสุด (ย้อนซ้อน 7 วัน) ถึงวันนี้ แล้ว upsert กันซ้ำ — ใช้ร่วม ads-cron และ ads-snapshot
     ล้มตรงไหนคืนผลสรุป ไม่ throw (รอบ cron/ปุ่มยอดค้างต้องไปต่อ) · ต้องมี unique index (external_account_id, reference) */
+/** @param {{db: { from: Function }, fetch: typeof fetch, token: string, sleep: (ms: number) => Promise<unknown>, version: string, accountIds?: string[], today: string, since?: string | null}} options */
 export async function syncBillingCharges({ db, fetch, token, sleep, version, accountIds = [], today, since: fromDay = null }) {
   const { data: latest } = await db.from("ad_billing_charges").select("charge_date").eq("source", "meta_api")
     .order("charge_date", { ascending: false }).limit(1).maybeSingle();

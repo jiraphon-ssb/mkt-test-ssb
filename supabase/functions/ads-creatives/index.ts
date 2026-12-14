@@ -28,6 +28,13 @@ Deno.serve(async (request) => {
     const body = await request.json().catch(() => ({}));
     const connectionId = typeof body.connectionId === "string" && UUID.test(body.connectionId) ? body.connectionId : null;
     if (!connectionId) throw syncError("CONNECTION_ID_REQUIRED");
+    // Only cron can shorten this worker's budget. Include network transit
+    // and database reads in the same deadline as the calling function.
+    const fetchUntil = !auth.user && Number.isSafeInteger(body.fetchUntil)
+      ? Math.min(body.fetchUntil, startedAt + 140_000) : Infinity;
+    if (fetchUntil <= Date.now()) throw syncError("CREATIVE_SYNC_FAILED");
+    const signal = Number.isFinite(fetchUntil) ? AbortSignal.timeout(Math.max(0, fetchUntil - Date.now())) : null;
+    const read: typeof fetch = signal ? (url, opts) => fetch(url, { ...opts, signal }) : fetch;
     const after = typeof body.after === "string" && body.after ? body.after : null;   // รูปแบบตรวจอีกชั้นใน buildAccountAdsUrl
 
     const { data: connection } = await db.from("ad_connections")
@@ -47,13 +54,18 @@ Deno.serve(async (request) => {
     const today = todayInTimeZone(new Date(), connection.timezone);
     const since = new Date(Date.parse(`${today}T00:00:00Z`) - (WINDOW_DAYS - 1) * 86_400_000).toISOString().slice(0, 10);
     const facts: { ad_id: string; spend: number | null }[] = [];
-    for (let from = 0; from < 50_000; from += 1000) {
-      const { data, error } = await db.from("ad_daily_facts").select("ad_id,spend")
-        .eq("connection_id", connection.id).eq("level", "ad").gte("fact_date", since).range(from, from + 999);
+    let expected: number | null = null;
+    do {
+      if (Date.now() >= fetchUntil) throw syncError("CREATIVE_SYNC_FAILED");
+      const { data, count, error } = await db.from("ad_daily_facts").select("ad_id,spend", { count: "exact" })
+        .eq("connection_id", connection.id).eq("level", "ad").gte("fact_date", since).lte("fact_date", today)
+        .order("id").range(facts.length, facts.length + 999);
       if (error) throw error;
-      facts.push(...(data ?? []));
-      if (!data || data.length < 1000) break;
-    }
+      if (!data || count == null || count > 50_000 || (expected != null && count !== expected) ||
+          facts.length + data.length > count || (!data.length && facts.length < count)) throw syncError("SYNC_PARTIAL_RESULT");
+      expected = count;
+      facts.push(...data);
+    } while (facts.length < expected);
     const wanted = new Set(rankAdIdsBySpend(facts, MAX_ADS));
     if (!wanted.size) {
       await finishRun(db, runId, { status: "success", rowsRead: 0, rowsWritten: 0, summary: { total: 0, reason: "NO_SPEND_30D" } });
@@ -62,8 +74,9 @@ Deno.serve(async (request) => {
 
     const token = await decryptTokenFor(authorization, "meta");
     const { ads, pages, after: nextCursor, lastError } = await fetchAccountCreatives(connection.external_account_id, wanted, {
-      version: graphVersion(), fetch, token, sleep, after, deadline: startedAt + TIME_BUDGET_MS,
+      version: graphVersion(), fetch: read, token, sleep, after, deadline: Math.min(startedAt + TIME_BUDGET_MS, fetchUntil),
     });
+    if (!pages || signal?.aborted) throw syncError("CREATIVE_SYNC_FAILED");
     // ข้อความ error ของ Meta (ไม่มี token) ไว้วินิจฉัยใน log ฝั่ง server เท่านั้น
     if (lastError) console.error("[ads-creatives] meta", connection.id, String(lastError).slice(0, 300));
     const now = new Date().toISOString();
@@ -74,7 +87,7 @@ Deno.serve(async (request) => {
     const hashes = hashesNeedingUrl(rows);
     let hashImages: { resolved: number; asked: number; reason: string | null } = { resolved: 0, asked: hashes.length, reason: null };
     if (hashes.length) {
-      const found = await fetchImageUrls({ version: graphVersion(), accountId: connection.external_account_id, hashes, fetch, token, sleep, deadline: Date.now() + 20_000 });
+      const found = await fetchImageUrls({ version: graphVersion(), accountId: connection.external_account_id, hashes, fetch: read, token, sleep, deadline: Math.min(fetchUntil, Date.now() + 20_000) });
       rows = applyImageHashUrls(rows, found.urls);
       hashImages = { resolved: found.urls.size, asked: hashes.length, reason: found.reason };
       if (found.reason) console.error("[ads-creatives] image hashes", connection.id, found.reason);
@@ -84,10 +97,8 @@ Deno.serve(async (request) => {
     const scopes: string[] = authorization.scopes ?? [];
     let postMedia: { enriched: number; needed: number; missingPages: number; usedUserToken: number; businesses: number; reason: string | null } = { enriched: 0, needed: 0, missingPages: 0, usedUserToken: 0, businesses: 0, reason: null };
     if (scopes.includes("pages_read_engagement") && scopes.includes("pages_show_list")) {
-      /* ให้เวลาขั้นนี้อย่างน้อย 30 วินาทีเสมอ — เดิมผูกกับ startedAt ถ้าดึง ad ใช้เวลาเต็มงบ 90 วิ
-         ขั้นนี้จะเหลือแค่ 20 วิ แล้วจบด้วย DEADLINE โดยไม่มีใครเห็น (เพดาน function จริง ~150 วิ) */
-      const budget = Math.min(startedAt + 140_000, Date.now() + 30_000);
-      const enriched = await enrichRowsWithPosts(rows, { version: graphVersion(), fetch, token, sleep, deadline: budget, scopes });
+      const budget = Math.min(fetchUntil, startedAt + 140_000, Date.now() + 30_000);
+      const enriched = await enrichRowsWithPosts(rows, { version: graphVersion(), fetch: read, token, sleep, deadline: budget, scopes });
       rows = enriched.rows;
       postMedia = {
         enriched: enriched.enriched, needed: enriched.needed, missingPages: enriched.missingPages.length,
@@ -97,6 +108,7 @@ Deno.serve(async (request) => {
     } else if (rows.some((row) => row.source_spec?.object_type === "STATUS")) {
       postMedia = { enriched: 0, needed: 0, missingPages: 0, usedUserToken: 0, businesses: 0, reason: "NEEDS_RECONNECT" };
     }
+    if (Date.now() >= fetchUntil || signal?.aborted) throw syncError("CREATIVE_SYNC_FAILED");
     for (let i = 0; i < rows.length; i += 200) {
       const { error } = await db.from("ad_creatives").upsert(rows.slice(i, i + 200), { onConflict: "connection_id,external_creative_id,external_ad_id" });
       if (error) { console.error("[ads-creatives] write", error.message); throw syncError("SYNC_WRITE_FAILED"); }

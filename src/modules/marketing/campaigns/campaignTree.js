@@ -6,7 +6,7 @@
    - ไม่มีคำตัดสิน (อยู่หน้า Optimize แอด) · ค่าที่ไม่มีคืน null ไม่เดา
    ============================================================ */
 import { adFactRows, adPlatformOf, adsDailySeries, change, deliveryOf, fillDailySeries, share } from "../adsOverview.js";
-import { NO_ADSET, campaignKeyOf, rollup } from "../adsCampaigns.js";
+import { NO_ADSET, campaignGroupKey, rollup } from "../adsCampaigns.js";
 import { creativeAssetOf } from "../ads/metaCreativeContract.js";
 import { fmtMoney } from "../dash/charts/theme.js";
 
@@ -133,7 +133,7 @@ function byCampaign(campaigns, cards, only) {
   const want = only ? campaigns.filter((r) => r.key === only) : campaigns;
   const keys = new Set(want.map((r) => r.key));
   const groups = new Map(want.map((r) => [r.key, []]));
-  for (const c of cards) { const k = campaignKeyOf(c); if (keys.has(k)) groups.get(k).push(c); }
+  for (const c of cards) { const k = campaignGroupKey(c); if (keys.has(k)) groups.get(k).push(c); }
   return want.map((r) => ({ row: r, cards: groups.get(r.key) }));
 }
 const reshare = (list) => {

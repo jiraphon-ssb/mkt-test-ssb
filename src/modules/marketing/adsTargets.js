@@ -72,7 +72,7 @@ export function targetProgress(metric, value, target, period = { mode: "month", 
        เดิมบล็อกนี้ตัดสินเอง คำจึงไม่ตรงกับการ์ดยอดขายและตารางแบรนด์ที่อ่านจาก paceOf */
     const pace = thresholdOf(value, expected);
     return { state: "set", tone: paceTone(pace.state), text: paceLabel(pace.state, "higher", pace.value), pace: pace.value, paceState: pace.state, kind: "higher",
-      target: goal, monthTarget, expected, pct: value / goal, gap: value - goal };
+      target: goal, monthTarget, expected, pct: goal > 0 ? value / goal : null, gap: value - goal };
   }
   if (value == null) return { state: "nodata", tone: "zinc", text: "ยังไม่มีข้อมูล", target };
   const rate = thresholdOf(value, target, { direction: m.better === "lower" ? "lower" : "higher" });

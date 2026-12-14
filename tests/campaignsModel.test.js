@@ -98,4 +98,17 @@ describe("buildCampaignsModel — ข้อมูลของหน้าชั�
       metaBudgets: [{ campaign_id: "777", daily_budget: 500, observed_at: "2026-09-25T01:00:00Z" }, { campaign_id: "777", daily_budget: 900, observed_at: "2026-09-26T01:00:00Z" }] });
     expect(v.budgetFor(v.rows.find((r) => r.name === "JD1 | RE | VDO | เปิด"))?.daily_budget).toBe(900);
   });
+  it("แยกทั้งยอดและงบตามบัญชี แม้ชื่อและ Campaign ID ตรงกัน", () => {
+    const accounts = ["A", "B"];
+    const v = build({}, {
+      source: "meta_pilot",
+      cards: accounts.map((connection_id, i) => ({
+        ...cards[i], campaign: "Same", campaign_id: "11", connection_id,
+      })),
+      metaBudgets: accounts.map((connection_id, i) => ({
+        connection_id, campaign_id: "11", daily_budget: i ? 310 : 60, observed_at: "2026-09-26T01:00:00Z",
+      })),
+    });
+    expect(v.rows.map((row) => [row.spend, v.budgetFor(row)?.daily_budget])).toEqual([[3000, 60], [2000, 310]]);
+  });
 });

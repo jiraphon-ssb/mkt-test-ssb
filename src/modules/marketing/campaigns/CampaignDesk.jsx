@@ -1,273 +1,409 @@
-import { useMemo, useState } from "react";
-import { ArrowLeft, Eye, History, LayoutGrid, ListChecks, ListTree, Search, Wallet, X } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { ArrowLeft, History, LayoutGrid, ListChecks, Search, SlidersHorizontal, X } from "lucide-react";
 import { Dropdown } from "../ui/Dropdown.jsx";
+import { useMediaQuery } from "../ui/useMediaQuery.js";
 import { PlatformIcon } from "../ads/PlatformIcon.jsx";
+import { BrandMark } from "../ads/BrandMark.jsx";
 import { AdsSourceNotice } from "../ads/AdsSourceControl.jsx";
 import { adsErrorText } from "../ads/adsSyncMessages.js";
+import { periodRange, shiftDay } from "../adsScope.js";
 import { CampaignSettingsDialog } from "./CampaignSettingsDialog.jsx";
-import { drillFilters, nodeWord } from "./campaignExplorer.js";
+import { drillFilters, matchesFilters, nodeWord } from "./campaignExplorer.js";
 import { CampaignLedger } from "./CampaignLedger.jsx";
 import { CampaignViews } from "./CampaignViews.jsx";
-import { CampaignReview } from "./CampaignReview.jsx";
+import { ReviewRules } from "./CampaignReview.jsx";
 import { CampaignCompare } from "./CampaignCompare.jsx";
 import { CampaignBreakdown } from "./CampaignBreakdown.jsx";
 import { CampaignHistory } from "./CampaignHistory.jsx";
 import { ColumnEditor } from "./CampaignControls.jsx";
 import { kindOfTab, PRESETS } from "./campaignColumns.js";
 import { DEFAULT_TABLE, PAGES, slotFor, useBook, viewColumns } from "./campaignPreferences.js";
-import { fullPeriods, isAsset, periodPair, reviewItems, summarize } from "./campaignInsights.js";
+import { panelFields, useCampaignNavigation } from "./campaignNavigation.js";
+import { isAsset, periodPair, spanText, summarize } from "./campaignInsights.js";
 import { settingChanges } from "./campaignProfiles.js";
 import { adFactRows } from "../adsOverview.js";
+import { OptimizeView } from "../optimize/OptimizeView.jsx";
+import "./campaignWorkspace.css";
 
-const HOME = { page: "table", days: 3 };
 const channels = ["Meta Ads", "Google Ads", "ChatGPT Ads"];
+const statusOptions = [["all", "ทุกสถานะ"], ["active", "ใช้งาน"], ["paused", "ไม่ได้ใช้งาน"]];
+const channelOptions = [["all", "ทุกช่องทาง"], ...channels.map((c) => [c, c])];
+
+function ChannelFilter({ channel, list, change }) {
+  const other = list.filter((c) => !channels.includes(c));
+  return (
+    <div className="cw-platforms" role="group" aria-label="ช่องทางโฆษณา">
+      {channelOptions.map(([ch, label]) => (
+        <button
+          key={ch}
+          aria-label={label}
+          aria-pressed={channel === ch}
+          onClick={() => change({ channel: ch })}
+        >
+          {ch === "all" ? <LayoutGrid size={15} /> : <PlatformIcon channel={ch} size={16} />}
+          <span className="cw-ch-long">{label}</span>
+          <span className="cw-ch-short">{ch === "all" ? "ทั้งหมด" : ch.replace(/ Ads$/, "")}</span>
+        </button>
+      ))}
+      {!!other.length && (
+        <Dropdown
+          ariaLabel="ช่องทางอื่น"
+          options={other.map((p) => [p, p])}
+          value={channel}
+          placeholder="อื่น ๆ"
+          onChange={(channel) => change({ channel })}
+        />
+      )}
+    </div>
+  );
+}
+
 export function CampaignDesk(props) {
   const {
     storeKey,
     inventory,
-    setIncludeHistory,
+    sources,
+    snapshot,
+    examples,
     v,
     filters,
     setFilters,
     ads,
     budgetFor,
     campaignMetaFor,
-    reportControls,
+    renderReportControls,
     pendingReport,
     todayLocal,
     selected,
     detailOpen,
-    onSelect,
-    onClose,
     closedDetail,
+    w,
   } = props;
   const { book, patch, failed } = useBook(storeKey);
   const [tableState, changeTable] = useState(DEFAULT_TABLE);
   const [active, setActive] = useState("");
   const [editor, edit] = useState(null);
-  const [stack, navigate] = useState(() => props.observation
-    ? [HOME, { page: "history", days: 7, detail: true, observation: props.observation }]
-    : [HOME]);
-  /* ช่องให้หน้าควรตรวจวางปุ่มบนหัว (เกณฑ์ · จำนวนวัน) และตัวกรองข้างช่องทาง ตามแบบ campaigns-review */
-  const [headSlot, setHeadSlot] = useState(null);
-  const [filterSlot, setFilterSlot] = useState(null);
-  const route = stack.at(-1);
-  const screen = route.page, table = screen === "table";
-  const update = (fields) => navigate((old) => [...old.slice(0, -1), { ...old.at(-1), ...fields }]);
-  const go = (page, options = {}) => {
-    if (detailOpen) onClose();
-    if (page === "history") setIncludeHistory(true);
-    navigate((old) => [...old.slice(-8), { page, days: route.days || 3, ...options }]);
-  };
-  const back = () => navigate((old) => old.length > 1 ? old.slice(0, -1) : [HOME]);
+  const [rulesHost, editRules] = useState(null);
+  const deskRoot = useRef(null);
+  const [showFilters, toggleFilters] = useState(false);
+  const phone = useMediaQuery("(max-width: 680px)");
+  const narrow = useMediaQuery("(max-width: 950px)");
+  const { route, update, changePage, back, parent, onSelect, onClose } =
+    useCampaignNavigation(filters, setFilters, closedDetail);
+  const screen = route.page, table = screen === "table", optimizing = screen === "optimize";
+  const main = table || optimizing;
+  const reading = optimizing && narrow && route.detail && !!route.item && !v.loadError;
   const kind = kindOfTab(filters.tab);
   const slot = slotFor(filters.channel, kind);
   const desk = { ...tableState, deltas: book.deltas[slot] ?? false };
   const quickBudget = table && route.budget && filters.period === "today" && kind === "campaign";
   const keys = quickBudget ? PRESETS.budget : viewColumns(book, filters.channel, kind, filters.columns);
+  const { fc, fs, q, status } = filters;
+  const filtered = useMemo(() => [...inventory.index.values()].filter((n) => matchesFilters(n, { fc, fs, q, status })), [
+    inventory,
+    fc,
+    fs,
+    q,
+    status,
+  ]);
+  const scoped = useMemo(() => filtered.filter((n) => n.kind === kind), [filtered, kind]);
+  const campaign = inventory.roots.find((n) => n.c === fc);
+  const subgroup = campaign?.children.find((n) => n.kind === "adset" && n.s === fs);
   const changeScope = (fields) => {
-    setFilters({ ...fields, fc: "", fs: "", ...closedDetail });
+    const accountChange = "channel" in fields || "brand" in fields;
+    setFilters({
+      ...fields,
+      ...(accountChange ? { fc: "", fs: "" } : {}),
+      ...closedDetail,
+      ...panelFields({ page: screen, sort: route.sort, ...(quickBudget ? { budget: true } : {}) }),
+    });
     changeTable({ ...desk, picks: [] });
     setActive("");
-    if (!table) navigate([HOME, { page: screen, days: route.days, kind: route.kind }]);
-    else if (route.budget) navigate([HOME]);
   };
-  const periods = useMemo(() => fullPeriods(todayLocal, v.dataThrough, route.days), [todayLocal, v.dataThrough, route.days]);
-  const pairs = useMemo(
-    () => new Map([...inventory.index.values()].filter((n) => !isAsset(n)).map((n) => [n.id, periodPair(n, periods)])),
-    [inventory, periods],
-  );
-  const events = useMemo(() => ["history", "review"].includes(screen) ? settingChanges(inventory, ads.metaBudgets) : [], [
+  // The same calendar drives the table, review rules, drill-down and recommendations.
+  const periods = useMemo(() => ({
+    from: w.start,
+    to: w.end,
+    days: w.days,
+    prevFrom: w.before,
+    prevTo: w.until,
+    label: spanText(w.start, w.end),
+    previous: spanText(w.before, w.until),
+    range: periodRange("custom", w.start, w.end),
+    prevRange: periodRange("custom", w.before, w.until),
+  }), [w]);
+  const pairs = useMemo(() => {
+    if ((!optimizing && screen !== "breakdown") || !w.days || w.invalid) return new Map();
+    return new Map([...inventory.index.values()].filter((n) => !isAsset(n)).map((n) => [n.id, periodPair(n, periods)]));
+  }, [inventory, periods, optimizing, screen, w]);
+  const events = useMemo(() => screen === "history" ? settingChanges(inventory, ads.metaBudgets) : [], [
     screen,
     inventory,
     ads.metaBudgets,
   ]);
-  const stamp = [periods.from, periods.to, book.rules.cpl, book.rules.leads, book.rules.linkCpc, book.rules.min].join(":");
+  const stampFor = (rules) => [
+    periods.from,
+    periods.to,
+    periods.prevFrom,
+    periods.prevTo,
+    rules.cpl,
+    rules.leads,
+    rules.linkCpc,
+    rules.min,
+  ].join(":");
+  const stamp = stampFor(book.rules);
   const seen = book.seen[stamp] ?? {};
   const setSeen = (value) => {
     const recent = Object.entries(book.seen).filter(([k]) => k !== stamp).slice(-27);
     patch({ seen: { ...Object.fromEntries(recent), [stamp]: value } });
   };
-  const reviewCount = reviewItems([...pairs.values()], book.rules, seen).filter((x) => !x.done).length;
-  const comparePeriod = route.analysis ? periods : v;
-  const reports = useMemo(
-    () =>
-      new Map(
-        (route.ids ?? []).map((id) => inventory.index.get(id)).filter(Boolean).map(
-          (n) => [n.id, summarize(adFactRows(n.cards, comparePeriod.range))],
-        ),
-      ),
-    [inventory, route.ids, comparePeriod.range],
+  const analysis = optimizing || screen === "breakdown" || (screen === "compare" && route.analysis);
+  const reportControls = renderReportControls(analysis);
+  const reportRange = analysis ? periods.range : v.range;
+  const reports = new Map(
+    (route.ids ?? []).map((id) => inventory.index.get(id)).filter(Boolean)
+      .map((n) => [n.id, summarize(adFactRows(n.cards, reportRange))]),
   );
-  const saveColumns = (selection, deltas) => {
-    if (quickBudget) update({ budget: false });
-    patch({ columns: { ...book.columns, [slot]: selection }, deltas: { ...book.deltas, [slot]: deltas } });
-  };
   const load = ({ view, id }) => {
     const { route: r, table: tab, filters: f } = view;
-    if (r.page === "history") setIncludeHistory(true);
     const loadSlot = slotFor(f.channel, kindOfTab(f.tab));
     patch({
       columns: { ...book.columns, [loadSlot]: view.keys },
       deltas: { ...book.deltas, [loadSlot]: tab.deltas },
-      rules: r.page === "review" ? view.rules : book.rules,
+      rules: r.page === "optimize" ? view.rules : book.rules,
     });
-    setFilters({ ...f, ...closedDetail }, { push: true });
-    navigate(r.page === "table" ? [HOME] : [HOME, r]);
+    setFilters({ ...f, ...closedDetail, ...panelFields(r) }, { push: true });
     changeTable(tab);
     setActive(id);
   };
-  const changePage = (page, options = {}) =>
-    go(page, { ...options, analysis: ["review", "breakdown"].includes(screen) || !!route.analysis });
-  const shared = { inventory, route, update, go: changePage, periods, onOpen: onSelect, pairs };
-  const scopedPeriod = ["review", "breakdown"].includes(screen) || (screen === "compare" && route.analysis);
-  /* แยกผลต่างตามแบบ: ชื่อแคมเปญเป็นหัวหน้าเอง · ไม่มีชิปช่องทาง/แบรนด์ (เลือกแคมเปญจากหัวแทน) */
-  const ownHead = screen === "breakdown";
-  /* แยกผลต่างกับเปรียบเทียบตามแบบ: ไม่มีชิปช่องทาง/แบรนด์/ประวัติบนหัว (เลือกรายการจากในหน้าเอง) */
-  const bare = ownHead || screen === "compare";
+  const go = (page, options = {}) =>
+    changePage(page, { ...options, ...(page === "compare" && analysis ? { analysis: true } : {}) });
+  const shared = { inventory, route, update, go, periods, onOpen: onSelect, pairs };
   const firstPick = screen === "compare" && inventory.index.get(route.ids?.[0]);
-  const reviewing = screen === "review";
-  const other = v.channelList.filter((c) => !channels.includes(c));
   const current = { route, filters, keys, table: desk, rules: book.rules };
   const loading = v.loading || v.loadError;
-  const { snapshot } = props;
-  const home = () => {
-    if (route.previous) {
-      setFilters({ ...route.previous.filters, ...closedDetail });
-      changeTable(route.previous.desk);
-      setActive(route.previous.active);
-    } else setActive("");
-    navigate([HOME]);
+  const previous = useRef(null);
+  const lastAnalysis = useRef(null);
+  const scopeKey = JSON.stringify([filters.brand, filters.channel, kind, fc, fs, q, status, stamp]);
+  const switchMode = (next) => {
+    if (next === screen) return;
+    if (optimizing) lastAnalysis.current = { scopeKey, route };
+    const saved = next === "optimize" && lastAnalysis.current?.scopeKey === scopeKey ? lastAnalysis.current.route : {};
+    changePage(next, saved);
   };
   const todayBudget = () => {
     if (quickBudget) {
-      home();
+      const saved = previous.current;
+      previous.current = null;
+      if (saved) {
+        setFilters({ ...saved.filters, ...closedDetail, ...panelFields(saved.route) });
+        changeTable(saved.desk);
+        setActive(saved.active);
+      } else back();
       return;
     }
-    navigate([{ ...HOME, budget: true, previous: { filters, desk, active } }]);
+    previous.current = { filters, route, desk, active };
+    changePage("table", { budget: true }, { period: "today", tab: "", fc: "", fs: "", status: "active", q: "" });
     setActive("");
     changeTable(DEFAULT_TABLE);
-    setFilters({ period: "today", tab: "", fc: "", fs: "", status: "active", q: "", ...closedDetail });
   };
-  return (
-    <main className="aw cx">
-      <div inert={detailOpen || editor ? true : undefined} aria-hidden={detailOpen || editor ? true : undefined}>
-        <CampaignViews
-          {...{ book, patch, current, active, setActive, onLoad: load }}
-          note={
-            <span className="cw-note">
-              <Eye size={14} aria-hidden="true" />อ่านอย่างเดียว{ads.source === "mock" && " · ข้อมูลตัวอย่าง"}
-            </span>
-          }
-        >
-          <button aria-pressed={screen === "review"} onClick={() => screen !== "review" && go("review")}>
-            <ListChecks size={15} aria-hidden="true" />ควรตรวจ <b>{reviewCount}</b>
-          </button>
+  const brand = v.brands.find((b) => b.id === v.selectedBrand);
+  const showTools = !phone || showFilters;
+  const hasQueue = !loading && !(snapshot.pending && !inventory.roots.length) && !w.invalid;
+  const rulesOpen = optimizing && !!rulesHost;
+  const selectedReason = (rules) => rules[route.reason] ? route.reason : "";
+  // ใช้คิวเดียวกับหน้า Optimize สำหรับตัวอย่างเกณฑ์ แต่เปิดกล่องนอกส่วนที่เป็น inert
+  const renderRules = (preview) => createPortal(
+    <ReviewRules
+      rules={book.rules}
+      preview={preview && ((draft) => preview({
+        rules: draft,
+        seen: book.seen[stampFor(draft)] ?? {},
+        route: { ...route, reason: selectedReason(draft) },
+      }))}
+      close={() => editRules(null)}
+      onSave={(rules) => {
+        patch({ rules });
+        editRules(null);
+        update({ item: "", detail: false, reason: selectedReason(rules) });
+      }}
+    />,
+    rulesHost,
+  );
+  const activeFilters = [
+    optimizing && (route.level || route.reason) && "เกณฑ์ทีม",
+    filters.channel !== "all" && filters.channel,
+    status !== "all" &&
+    statusOptions.find(([k]) => k === status)?.[1],
+    q,
+  ].filter(Boolean);
+  const targetedHistory = screen === "history" && (route.observation !== undefined || !!route.event);
+  const noScope = !inventory.roots.length && !optimizing && !targetedHistory;
+  const invalidBrand = filters.brand !== "all" && filters.brand !== v.selectedBrand;
+  const yesterday = shiftDay(todayLocal, -1);
+  const openHistory = () => {
+    go("history", { scoped: !!(fc || fs || q || filters.tab || status !== "all") });
+  };
+  if (invalidBrand) {
+    return (
+      <main className="aw cx cd">
+        <div className="cx-empty">
+          <h1>ไม่พบแบรนด์นี้ในขอบเขตที่เข้าถึงได้</h1>
           <button
-            aria-pressed={screen === "breakdown"}
-            onClick={() => screen !== "breakdown" && go("breakdown", { item: inventory.roots.find((n) => n.c === filters.fc)?.id })}
+            className="cw-btn"
+            onClick={() =>
+              setFilters({ ...closedDetail, ...panelFields({ page: "table" }), brand: "all", fc: "", fs: "", tab: "" })}
           >
-            <ListTree size={15} aria-hidden="true" />แยกผลต่าง
+            ดูแบรนด์ที่เข้าถึงได้
           </button>
-          <button className="cw-budget" aria-pressed={!!quickBudget} onClick={todayBudget}>
-            <Wallet size={15} aria-hidden="true" />งบวันนี้
-          </button>
-        </CampaignViews>
-        <header className="cx-topbar">
-          <div>
-            {!table && (
-              <button className="cw-link" onClick={back}>
-                <ArrowLeft size={15} />กลับ{stack.length < 2 || stack.at(-2)?.page === "table" ? "ตาราง" : PAGES[stack.at(-2).page]}
-              </button>
-            )}
-            {!ownHead && <h1>{PAGES[screen]}{firstPick ? nodeWord(firstPick) : ""}</h1>}
-            {reviewing && <p className="cx-sub">{periods.label} เทียบกับ {periods.previous} · ไม่รวมวันนี้</p>}
-            {!bare && !reviewing && v.brands.length > 1 && (
-              <Dropdown
-                ariaLabel="กรองแบรนด์"
-                value={v.selectedBrand}
-                options={[["all", "ทุกแบรนด์"], ...v.brands.map((b) => [b.id, b.name])]}
-                onChange={(brand) => changeScope({ brand })}
-              />
-            )}
-          </div>
-          <div className="cx-period">
-            {reviewing && <div className="cg-slot" ref={setHeadSlot} />}
-            {!bare && !reviewing && screen !== "history" && (
-              <button className="cw-btn" aria-pressed={screen === "history"} onClick={() => screen !== "history" && go("history")}>
-                <History size={15} aria-hidden="true" />ประวัติ
-              </button>
-            )}
-            {(table || screen === "compare" && !scopedPeriod) && reportControls}
-          </div>
-        </header>
-        <AdsSourceNotice ads={ads} todayOnly={filters.period === "today" && !scopedPeriod} />
-        {snapshot.failed && (
-          <p className="cw-caption" role="alert">
-            โหลดการตั้งค่าล่าสุดไม่ได้ ยังดูรายงานได้ <button className="cw-link" onClick={snapshot.retry}>ลองอีกครั้ง</button>
-          </p>
-        )}
-        {snapshot.pending && <p className="cw-caption" role="status">กำลังโหลดการตั้งค่าทั้งสามระดับ…</p>}
-        {failed && <p role="alert">เบราว์เซอร์ไม่อนุญาตให้บันทึก ใช้งานต่อได้จนกว่าจะปิดหน้า</p>}
-        {!bare && (
-        <div className="cg-page-controls">
-          <div className="cw-platforms" role="group" aria-label="ช่องทางโฆษณา">
-            {["all", ...channels].map((ch) => (
-              <button
-                key={ch}
-                aria-label={ch === "all" ? "ทุกช่องทาง" : ch}
-                aria-pressed={filters.channel === ch}
-                onClick={() => changeScope({ channel: ch })}
-              >
-                {ch === "all" ? <LayoutGrid size={15} /> : <PlatformIcon channel={ch} size={16} />}
-                {/* มือถือใช้ชื่อสั้นตามแบบ: ทั้งหมด · Meta · Google · ChatGPT */}
-                <span className="cw-ch-long">{ch === "all" ? "ทุกช่องทาง" : ch}</span>
-                <span className="cw-ch-short">{ch === "all" ? "ทั้งหมด" : ch.replace(/ Ads$/, "")}</span>
-              </button>
-            ))}
-            {!!other.length && (
-              <Dropdown
-                ariaLabel="ช่องทางอื่น"
-                options={other.map((p) => [p, p])}
-                value={filters.channel}
-                placeholder="อื่น ๆ"
-                onChange={(channel) => changeScope({ channel })}
-              />
-            )}
-          </div>
-          {reviewing && (
-            <div className="cg-page-filters">
-              {v.brands.length > 1 && (
-                <Dropdown
-                  ariaLabel="กรองแบรนด์"
-                  value={v.selectedBrand}
-                  options={[["all", "ทุกแบรนด์"], ...v.brands.map((b) => [b.id, b.name])]}
-                  onChange={(brand) => changeScope({ brand })}
-                />
-              )}
-              <div className="cg-slot" ref={setFilterSlot} />
-            </div>
-          )}
-          {table && (
-            <label className="cx-search cg-search">
-              <Search size={15} aria-hidden="true" />
-              <input
-                type="search"
-                aria-label="ค้นหาในตาราง"
-                placeholder="ค้นหาชื่อหรือ ID"
-                value={filters.q}
-                onChange={(e) => setFilters({ q: e.target.value })}
-              />
-              {filters.q && (
-                <button type="button" aria-label="ล้างคำค้นในตาราง" onClick={() => setFilters({ q: "" })}>
-                  <X size={14} />
-                </button>
-              )}
-            </label>
-          )}
         </div>
+      </main>
+    );
+  }
+  return (
+    <main ref={deskRoot} className={"aw cx cd" + (optimizing ? " ox" : "")}>
+      <div
+        inert={detailOpen || editor || rulesOpen ? true : undefined}
+        aria-hidden={detailOpen || editor || rulesOpen ? true : undefined}
+      >
+        {!reading && (
+          <>
+            <header className="cx-topbar">
+              <div>
+                {!main && (
+                  <button className="cw-link" onClick={back}>
+                    <ArrowLeft size={15} />กลับ{parent === "Optimize แอด" ? " " : ""}
+                    {parent}
+                  </button>
+                )}
+                {screen !== "breakdown" && <h1>{main ? "แคมเปญ" : PAGES[screen]}{firstPick ? nodeWord(firstPick) : ""}</h1>}
+                {main && v.brands.length > 1 && (
+                  <Dropdown
+                    ariaLabel="กรองแบรนด์"
+                    value={v.selectedBrand}
+                    options={[["all", "ทุกแบรนด์"], ...v.brands.map((b) => [b.id, b.name])]}
+                    display={brand
+                      ? (
+                        <span className="cd-brand">
+                          <BrandMark brand={brand} size={19} />
+                          {brand.name}
+                        </span>
+                      )
+                      : undefined}
+                    onChange={(brand) => changeScope({ brand })}
+                  />
+                )}
+                {main && v.brands.length === 1 && (
+                  <span className="cd-brand">
+                    <BrandMark brand={v.brands[0]} size={19} />
+                    {v.brands[0].name}
+                  </span>
+                )}
+                {!main && brand && (
+                  <span className="cd-brand">
+                    <BrandMark brand={brand} size={19} />
+                    {brand.name}
+                  </span>
+                )}
+                {main && ads.source === "mock" && <small className="cd-demo">ข้อมูลตัวอย่าง</small>}
+              </div>
+              <div className="cx-period">
+                {main && !phone && (
+                  <button className="cw-btn" onClick={openHistory}>
+                    <History size={15} />ประวัติ
+                  </button>
+                )}
+                {screen !== "history" && reportControls}
+                {main && phone && (
+                  <button
+                    className="cw-icon cd-toggle"
+                    aria-expanded={showFilters}
+                    aria-label="ตัวกรอง"
+                    onClick={() => toggleFilters(!showFilters)}
+                  >
+                    <SlidersHorizontal size={16} />
+                    {activeFilters.length || ""}
+                  </button>
+                )}
+                <CampaignViews
+                  {...{ book, patch, current, active, setActive, onLoad: load, todayBudget, quickBudget }}
+                  history={main && phone ? openHistory : null}
+                />
+              </div>
+            </header>
+            {main && (
+              <>
+                <div className="cd-controls">
+                  <div className="cw-segment cd-mode" role="group" aria-label="พื้นที่ทำงาน">
+                    <button aria-pressed={table} onClick={() => switchMode("table")}>ตาราง</button>
+                    <button aria-pressed={optimizing} onClick={() => switchMode("optimize")}>
+                      <ListChecks size={16} />Optimize แอด
+                    </button>
+                  </div>
+                  {showTools && (
+                    <>
+                      <ChannelFilter list={v.channelList} channel={filters.channel} change={changeScope} />
+                      <label className="cx-search cg-search">
+                        <Search size={15} aria-hidden="true" />
+                        <input
+                          type="search"
+                          aria-label="ค้นหาในตาราง"
+                          placeholder="ค้นหาชื่อหรือ ID"
+                          value={q}
+                          onChange={(e) => changeScope({ q: e.target.value })}
+                        />
+                        {q && (
+                          <button aria-label="ล้างคำค้นในตาราง" onClick={() => changeScope({ q: "" })}>
+                            <X size={14} />
+                          </button>
+                        )}
+                      </label>
+                      <Dropdown
+                        ariaLabel="สถานะ"
+                        options={statusOptions}
+                        value={status}
+                        onChange={(status) => changeScope({ status })}
+                      />
+                    </>
+                  )}
+                  {phone && !showFilters && (
+                    <button className="cw-link cd-scope" onClick={() => toggleFilters(true)}>
+                      {activeFilters.join(" · ") || "ทุกช่องทาง"}
+                    </button>
+                  )}
+                  {optimizing && (
+                    <button className="cw-btn" onClick={() => editRules(deskRoot.current)}>ตั้งเกณฑ์</button>
+                  )}
+                </div>
+                {quickBudget && (
+                  <div className="cw-feedback">
+                    ดูการใช้งบวันนี้ <button className="cw-link" onClick={todayBudget}>กลับมุมมองเดิม</button>
+                  </div>
+                )}
+                {optimizing && (fc || fs || filters.tab) && (
+                  <div className="cd-scope-row">
+                    <span>
+                      {[campaign?.name, subgroup?.name, kind === "ad" ? "โฆษณา" : kind === "adset" ? "กลุ่มโฆษณา" : ""].filter(
+                        Boolean,
+                      ).join(" / ")} · {scoped.length} รายการ
+                    </span>
+                    <button className="cw-link" onClick={() => changeScope({ fc: "", fs: "", tab: "" })}>ดูทุกแคมเปญ</button>
+                  </div>
+                )}
+              </>
+            )}
+            <AdsSourceNotice ads={ads} todayOnly={filters.period === "today" && !analysis} />
+            {snapshot.failed && (
+              <p className="cw-caption" role="alert">
+                โหลดการตั้งค่าล่าสุดไม่ได้ ยังดูรายงานได้ <button className="cw-link" onClick={snapshot.retry}>ลองอีกครั้ง</button>
+              </p>
+            )}
+            {snapshot.pending && <p className="cw-caption" role="status">กำลังโหลดการตั้งค่าทั้งสามระดับ…</p>}
+            {failed && <p role="alert">เบราว์เซอร์ไม่อนุญาตให้บันทึก ใช้งานต่อได้จนกว่าจะปิดหน้า</p>}
+            {table && pendingReport}
+          </>
         )}
-        {table && pendingReport}
         {v.loadError
           ? (
             <div className="cx-empty" role="alert">
@@ -276,54 +412,74 @@ export function CampaignDesk(props) {
               <button className="cx-action" onClick={ads.reload}>ลองใหม่</button>
             </div>
           )
-          : v.loading || (snapshot.pending && !inventory.roots.length)
+          : v.loading || (snapshot.pending && (!inventory.roots.length || targetedHistory))
           ? <div className="cx-empty" role="status">กำลังโหลดแคมเปญ…</div>
-          : !inventory.roots.length
+          : noScope
           ? (
             <div className="cx-empty">
-              <h2>ยังไม่มีรายการ{filters.channel !== "all" ? "จาก " + filters.channel : ""}ในข้อมูลที่โหลดไว้</h2>
+              <h2>ยังไม่มีรายการ{filters.channel !== "all" ? "จาก " + filters.channel + " " : ""}ในข้อมูลที่โหลดไว้</h2>
               <p>ลองเปลี่ยนแบรนด์หรือช่องทางโฆษณา</p>
-              <button className="cw-btn" onClick={() => changeScope({ channel: "all", brand: "all" })}>ดูทุกช่องทาง</button>
+              {filters.channel !== "all" && (
+                <button
+                  className="cw-btn"
+                  onClick={() => changeScope({ channel: "all" })}
+                >
+                  ดูทุกช่องทาง
+                </button>
+              )}
             </div>
           )
           : (
             <>
               <div hidden={!table}>
                 <CampaignLedger
-                  {...{ inventory, v, filters, setFilters, onOpen: onSelect, budgetFor, campaignMetaFor, desk, keys, go: changePage }}
+                  {...{
+                    inventory,
+                    filtered,
+                    v,
+                    filters,
+                    setFilters,
+                    onOpen: onSelect,
+                    budgetFor,
+                    campaignMetaFor,
+                    desk,
+                    keys,
+                    go,
+                    showTools,
+                  }}
                   update={(fields) => changeTable({ ...desk, ...fields })}
                   onColumns={edit}
-                  statusControl={
-                    <Dropdown
-                      ariaLabel="สถานะ"
-                      options={[["all", "ทุกสถานะ"], ["active", "ใช้งาน"], ["paused", "ไม่ได้ใช้งาน"]]}
-                      value={filters.status}
-                      onChange={(status) => setFilters({ status })}
-                    />
-                  }
                 />
               </div>
-              {screen === "review" && (
-                <CampaignReview
+              {optimizing && (
+                <OptimizeView
                   {...shared}
-                  {...{
-                    seen,
-                    setSeen,
-                    events,
-                    slots: { head: headSlot, filters: filterSlot },
-                    rules: book.rules,
-                    saveRules: (rules) => patch({ rules }),
-                  }}
+                  {...{ w, filters, ads, sources, snapshot, examples, scoped, stamp, seen, setSeen, changeScope, showTools }}
+                  key={v.selectedBrand + periods.from + periods.to}
+                  brands={v.brands}
+                  rules={book.rules}
+                  renderRules={rulesOpen ? renderRules : null}
                 />
               )}
               {screen === "compare" && (
-                <>
-                  {scopedPeriod && <p className="cw-caption">ผลงาน {periods.label} · เฉพาะวันเต็ม</p>}
-                  <CampaignCompare {...shared} {...{ reports, budgetFor, campaignMetaFor }} />
-                </>
+                <CampaignCompare
+                  {...shared}
+                  {...{ reports, reportRange, budgetFor, campaignMetaFor, filtered }}
+                />
               )}
-              {screen === "breakdown" && <CampaignBreakdown {...shared} />}
-              {screen === "history" && <CampaignHistory {...shared} events={events} through={periods.to} />}
+              {screen === "breakdown" && (w.days && !w.invalid
+                ? <CampaignBreakdown {...shared} />
+                : <p className="cx-empty">เลือกช่วงที่มีวันเต็มเพื่อแยกผลต่าง</p>)}
+              {screen === "history" && (
+                <CampaignHistory
+                  {...shared}
+                  events={events}
+                  scoped={scoped}
+                  connections={ads.source === "meta_pilot" ? ads.connections : undefined}
+                  today={todayLocal}
+                  through={v.dataThrough && v.dataThrough < yesterday ? v.dataThrough : yesterday}
+                />
+              )}
             </>
           )}
       </div>
@@ -335,24 +491,25 @@ export function CampaignDesk(props) {
           noun={editor}
           showDeltas={desk.deltas}
           onSave={(list, deltas) => {
-            saveColumns(list, deltas);
+            if (quickBudget) update({ budget: false });
+            patch({ columns: { ...book.columns, [slot]: list }, deltas: { ...book.deltas, [slot]: deltas } });
             edit(null);
           }}
           onClose={() => edit(null)}
         />
       )}
+      {rulesOpen && !hasQueue && renderRules()}
       {detailOpen && !loading && (
         <CampaignSettingsDialog
-          {...{ inventory, selected, filters, budgetFor, campaignMetaFor, onSelect, onClose }}
-          v={scopedPeriod ? { ...v, range: periods.range, prevRange: periods.prevRange, compareLabel: "ช่วงก่อนหน้า" } : v}
-          reportControls={scopedPeriod ? <span>{periods.label} เทียบกับ {periods.previous}</span> : reportControls}
-          pendingReport={scopedPeriod ? null : pendingReport}
+          {...{ inventory, selected, filters, budgetFor, campaignMetaFor, onSelect, onClose, go }}
+          v={analysis ? { ...v, range: periods.range, prevRange: periods.prevRange } : v}
+          reportControls={reportControls}
+          pendingReport={analysis ? null : pendingReport}
           mediaFailed={ads.pilot?.mediaFailed}
           onView={(view) => setFilters({ view })}
-          go={changePage}
           onDrill={(node) => {
-            update({ picks: [] });
-            setFilters({ ...closedDetail, ...drillFilters(node) }, { push: true });
+            changeTable({ ...desk, picks: [] });
+            changePage("table", {}, drillFilters(node));
           }}
         />
       )}

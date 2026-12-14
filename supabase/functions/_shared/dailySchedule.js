@@ -26,6 +26,13 @@ const thaiClock = (minuteOfDay) => hh(Math.floor(minuteOfDay / 60) % 24, minuteO
 export const DAILY_RUN_LABEL = thaiClock(START_MINUTE);
 export const DAILY_WINDOW_LABEL = `${thaiClock(START_MINUTE + DAILY_TICK_OFFSETS[1])}–${thaiClock(START_MINUTE + DAILY_TICK_OFFSETS.at(-1))}`;
 const UTC_OFFSET_MINUTES = 7 * 60;
+const UTC_OFFSET_MS = UTC_OFFSET_MINUTES * 60_000;
+
+// The reporting day is shared by the UI and the scheduler. Provider dates
+// in a different zone still go through Intl below.
+export function businessMidnight(day) {
+  return new Date(Date.parse(`${day}T00:00:00Z`) - UTC_OFFSET_MS);
+}
 /** นาทีของวันแบบ UTC ของแต่ละรอบ */
 const TICK_UTC_MINUTES = DAILY_TICK_OFFSETS.map((offset) => (START_MINUTE + offset - UTC_OFFSET_MINUTES + 1440) % 1440);
 /** pg_cron ใช้เวลา UTC และหนึ่งนิพจน์ครอบได้ชั่วโมงเดียว — รอบที่คร่อมชั่วโมง (07:30–08:20) จึงเป็นหลายนิพจน์ หนึ่งชั่วโมงต่อหนึ่ง job */
@@ -46,6 +53,7 @@ const time = (value) => {
 export function dayIn(value, timeZone = DAILY_TZ) {
   const t = time(value);
   if (!Number.isFinite(t)) return null;
+  if (!timeZone || timeZone === DAILY_TZ) return new Date(t + UTC_OFFSET_MS).toISOString().slice(0, 10);
   const format = (tz) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(t));
   try { return format(timeZone || DAILY_TZ); } catch { return format(DAILY_TZ); }
 }

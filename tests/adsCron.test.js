@@ -6,6 +6,31 @@ const conn = (id, patch = {}) => ({ id, status: "connected", authorization_id: "
 const run = (connection_id, patch = {}) => ({ connection_id, mode: "incremental", status: "success", range_from: "2026-08-17", range_to: "2026-09-16", finished_at: "2026-09-16T09:00:00.000Z", started_at: "2026-09-16T08:58:00.000Z", ...patch });
 const plan = (args) => planCronJobs({ now: NOW, todayOf: () => "2026-09-16", ...args });
 
+it("retries a rejected historical range only on its own account even after a successful refresh", () => {
+  const connections = [conn("c1"), conn("c2")];
+  const runs = [
+    run("c1"), run("c2"),
+    run("c1", { mode: "backfill", status: "failed", error_code: "SYNC_PARTIAL_RESULT",
+      started_at: "2026-09-16T09:15:00Z", range_from: "2026-09-05", range_to: "2026-09-07" }),
+    run("c1", { started_at: "2026-09-16T09:30:00Z", range_from: "2026-09-14", range_to: "2026-09-16" }),
+  ];
+  expect(plan({ connections, runs })).toEqual([{ connectionId: "c1", mode: "backfill", from: "2026-09-05", to: "2026-09-07" }]);
+  runs.push(run("c1", { started_at: "2026-09-16T09:45:00Z", range_from: "2026-09-05", range_to: "2026-09-07" }));
+  expect(plan({ connections, runs })).toEqual([]);
+});
+
+it("retries a rejected refresh instead of reconciling preserved values as today's successful sync", () => {
+  const runs = [run("c1"), run("c1", { status: "failed", error_code: "SYNC_EMPTY_RESULT",
+    started_at: "2026-09-16T09:20:00Z", range_from: "2026-09-14", range_to: "2026-09-16" })];
+  const connections = [conn("c1")];
+  const reconcile = () => planReconcileTargets({ connections, runs, now: NOW, todayOf: () => "2026-09-16", hourOf: () => 11 });
+  expect(plan({ connections, runs })).toEqual([{ connectionId: "c1", mode: "incremental", from: "2026-09-14", to: "2026-09-16" }]);
+  expect(reconcile()).toEqual([]);
+  runs.push(run("c1", { started_at: "2026-09-16T09:45:00Z", range_from: "2026-09-14", range_to: "2026-09-16" }));
+  expect(plan({ connections, runs })).toEqual([]);
+  expect(reconcile()).toEqual(["c1"]);
+});
+
 /* cronDue (ครบ N ชม.) ถูกแทนด้วย doneToday (วันละครั้งตามวันที่ไทย) 23 ก.ย. — เทสอยู่ใน tests/dailySchedule.test.js */
 
 describe("planCronJobs — รอบตรวจยอดไม่นับเป็นรอบดึงข้อมูล", () => {

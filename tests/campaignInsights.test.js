@@ -24,6 +24,7 @@ import { exampleSettings } from "../src/modules/marketing/campaigns/campaignExam
 import { settingChanges } from "../src/modules/marketing/campaigns/campaignProfiles.js";
 
 const periods = fullPeriods("2026-12-11", "2026-12-11", 3);
+const adjacentDays = fullPeriods("2026-12-09", null, 1);
 const brands = [{ id: "b", name: "Team" }];
 const connections = [{ id: "con", brand_id: "b", provider: "google", currency: "USD", external_account_id: "cust" }];
 const observed_at = "2026-12-09T09:00:00Z";
@@ -134,8 +135,8 @@ describe("campaign workbench calculations", () => {
     expect(dailyMetrics(n, "2026-12-07", "2026-12-09").map((x) => x.leads)).toEqual([null, 0, null]);
   });
   it("reconciles the parent with leaf changes and an unmatched remainder without duplicate counts", () => {
-    const inv = inventory(data);
-    const pairs = new Map([...inv.index.values()].map((n) => [n.id, periodPair(n, periods)]));
+    const inv = inventory([...data.slice(0, 4), fact("new", "2026-12-08", 3, 80)]);
+    const pairs = new Map([...inv.index.values()].map((n) => [n.id, periodPair(n, adjacentDays)]));
     const r = breakdown(inv.roots[0], pairs, "leads");
     expect(r).toMatchObject({ losses: -5, gains: 2, residual: 3 });
     expect(r.total.delta).toBe(0);
@@ -143,13 +144,29 @@ describe("campaign workbench calculations", () => {
   });
   it("checks active rows only, de-duplicates signals, supports review state and preserves missing CPC", () => {
     const root = inventory(data.slice(0, 2), [snapshot("campaign", "c", { status: "ENABLED" })]).roots[0];
-    const pair = periodPair(root, periods);
+    const pair = periodPair(root, adjacentDays);
     const review = reviewItems([pair], DEFAULT_RULES);
     expect(review).toHaveLength(1);
     expect(review[0].hits).toEqual(["cpl", "leads"]);
     expect(reviewItems([pair], DEFAULT_RULES, { [root.id]: ["cpl", "leads"] })[0].done).toBe(true);
     expect(reviewItems([pair], { ...DEFAULT_RULES, min: 11 })).toHaveLength(0);
     expect(reviewItems([{ ...pair, node: { ...root, status: { on: null } } }], DEFAULT_RULES)).toHaveLength(0);
+  });
+  it("counts distinct dates, never treating extra ad rows as a replacement for missing days", () => {
+    const root = inventory(data, [snapshot("campaign", "c", { status: "ENABLED" })]).roots[0];
+    const pair = periodPair(root, periods);
+    expect(pair.coverage).toMatchObject({ before: 1, now: 2, previousDays: 3, days: 3 });
+    expect(pair.diff.leads).toBeNull();
+    expect(pair.pct.spend).toBeNull();
+    expect(reviewItems([pair], DEFAULT_RULES)).toEqual([]);
+    expect(ledgerRow(root, periods.range, periods.prevRange).delta.spend).toBeNull();
+    expect(reportForNode(root, periods.range, periods.prevRange).delta.leads).toBeNull();
+  });
+  it("keeps a measured zero eligible but does not calculate a change for a provisional day", () => {
+    const zero = fact("a", "2026-12-08", 0, 100);
+    const pair = (current) => periodPair(inventory([data[0], current]).roots[0], adjacentDays);
+    expect(pair(zero).pct.leads).toBe(-100);
+    expect(pair({ ...zero, provisional: true }).pct.leads).toBeNull();
   });
   it("keeps channel-specific columns and respects an explicit empty selection", () => {
     expect(columnKeys("Meta Ads", "adset", ["context", "keywords", "location", "location"])).toEqual(["location"]);

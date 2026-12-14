@@ -1,3 +1,5 @@
+import { isoDay } from "../adsScope.js";
+
 /* กราฟแนวโน้ม: โหมดสะสม + เส้นเป้าตามจังหวะ (logic ล้วน ไม่แตะ React/Chart.js) */
 
 export const TREND_MODES = [["line", "เส้น"], ["bar", "แท่ง"], ["cumulative", "สะสม"]];
@@ -23,8 +25,7 @@ export function cumulativeSeries({ key, daily = [], valueThrough, lastIndex = nu
 export function targetPaceSeries(days = [], target) {
   if (!(target > 0)) return null;
   return days.map((iso) => {
-    const day = new Date(iso);
-    const monthDays = new Date(day.getFullYear(), day.getMonth() + 1, 0).getDate();
-    return (target * day.getDate()) / monthDays;
+    const [year, month, day] = isoDay(iso).split("-").map(Number);
+    return (target * day) / new Date(Date.UTC(year, month, 0)).getUTCDate();
   });
 }

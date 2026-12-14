@@ -353,7 +353,7 @@ const shownRule = (value, scale) => (value === "" || value == null ? "" : Math.r
 
 function OptimizeRulesEditor({ rules, setRules, disabled }) {
   return <section className="acc-block" aria-labelledby="acc-opt-title">
-    <header className="acc-block-head"><div><h2 id="acc-opt-title">เกณฑ์ Optimize</h2><p>ใช้บอกว่าแคมเปญไหนควรเพิ่ม ลด หรือปิดงบ ในหน้า Optimize แอด และหน้าแคมเปญ</p></div></header>
+    <header className="acc-block-head"><div><h2 id="acc-opt-title">เกณฑ์ Optimize</h2><p>เกณฑ์เดิมสำหรับประเมินงบ Meta · คิว Optimize แอดใช้เกณฑ์ตรวจส่วนตัวในหน้าแคมเปญ</p></div></header>
     <div className="acc-rule-list">{OPTIMIZE_FIELDS.map(([key, label, unit, help, scale]) => <label className="acc-rule" key={key}>
       <span><strong>{label}</strong><small>{help}</small></span>
       <span className="acc-input-unit"><input type="number" min={0} step={scale === 100 ? 1 : 0.05} disabled={disabled} value={shownRule(rules[key], scale)}
@@ -477,6 +477,9 @@ export function AdsControlCenter({ brands, saved, onSave, toast, ads = null }) {
   const { demo, user } = useAuth();
   const isLead = user?.role === "team_lead";
   const [linking, setLinking] = useState(false);
+  const [saveError, setSaveError] = useState(null);
+  const pendingProviders = useRef(new Set());
+  const saving = useRef(false);
   /* FILE_CONNECTION_EXISTS ต่อช่องทาง: { [providerId]: { [brandId]: candidates } } · ชื่อของแถวไฟล์ไว้ให้เลือกอ่านออก (ไม่ใช่ uuid) */
   const [conflicts, setConflicts] = useState({});
   const [conflictLabels, setConflictLabels] = useState({});
@@ -486,35 +489,46 @@ export function AdsControlCenter({ brands, saved, onSave, toast, ads = null }) {
   const save = async (replaceByProvider = {}) => {
     /* targets: แท็บเป้าถอดแล้ว (ข้อมูลจริงใช้เป้าระบบขาย) — เก็บค่าเดิมไว้ให้โหมดข้อมูลจำลองอ่านต่อ ไม่ลบทิ้ง */
     const next = { mappings: config.mappings, sources: config.sources, targets: initial.targets ?? {}, rules, creativeRules: normalizeCreativeRules(creativeRules), optimizeRules: normalizeOptimizeRules(optimizeRules), updatedAt: new Date().toISOString() };
-    onSave(next);
-    // กฎคัดครีเอทีฟที่ยังไม่มีค่าเกณฑ์ บันทึกไว้ได้แต่ไม่ถูกใช้ — บอกชื่อให้รู้ ไม่ปล่อยให้เข้าใจว่าใช้ได้แล้ว
+    if (saving.current || !isLead) return;
+    saving.current = true;
+    setLinking(true);
+    setSaveError(null);
     const pending = incompleteRules(creativeRules);
-    if (pending.length) {
-      const names = pending.map((rule) => `"${rule.name?.trim() || ruleTitle({ ...rule, value: null })}"`).join(" · ");
-      toast?.(`บันทึกแล้ว · กฎคัดครีเอทีฟ ${names} ยังไม่ใส่ค่าเกณฑ์ จึงยังไม่ถูกใช้กรอง`, "bad");
-    }
-    /* ผูกบัญชีทีละช่องทางที่เชื่อมด้วย OAuth — เดิมทำเฉพาะ Meta ทำให้บันทึก mapping ของ Google
-       แล้วไม่เกิด ad_connections เลย (กดบันทึกผ่าน แต่ไม่มีอะไรดึงข้อมูลให้) */
-    /* ทั้งลูป + ส่วน merge อยู่ใน try/finally เดียว (รีวิวรอบ 1 ข้อ I1): saveConnections โยนได้จริง
-       (502 ตอน OpenAI ตรวจเหตุการณ์ล้ม · 400 REPLACE_TARGET_INVALID) — เดิม await อยู่นอก try ปุ่มค้าง "กำลังผูกบัญชี…"
-       ไม่มี toast และปุ่มแทนแถวไฟล์กดไม่ได้อีกจนรีโหลดหน้า */
+    let confirmed = false;
+    let merging = false;
     let merged = next;
     const linked = [];
     const nextConflicts = {};
     try {
-      for (const providerId of LINKED_PROVIDERS) {
+      const ack = onSave(next);
+      if (ack?.then) await ack;
+      confirmed = true;
+      if (!demo) for (const providerId of LINKED_PROVIDERS) {
+        const rows = next.mappings?.[providerId] ?? {};
+        const enabled = Object.values(enabledMappings(next, providerId));
+        const changed = snap(rows) !== snap(initial.mappings?.[providerId]) || snap(next.sources?.[providerId]) !== snap(initial.sources?.[providerId]);
+        const needsLink = enabled.some((row) => !row.connectionId);
+        if (replaceByProvider[providerId] || needsLink || (changed && (enabled.length || Object.values(rows).some((row) => row?.connectionId)))) {
+          pendingProviders.current.add(providerId);
+        }
+      }
+      for (const providerId of [...pendingProviders.current]) {
         const rows = merged.mappings?.[providerId] ?? {};
-        const touches = Object.keys(enabledMappings(merged, providerId)).length > 0 || Object.values(rows).some((row) => row?.connectionId);
-        if (!touches) continue;
-        if (!linked.length) setLinking(true);
         const result = await apiClient.ads.saveConnections(rows, merged.sources?.[providerId] ?? {}, providerId, { replace: replaceByProvider[providerId] ?? {} });
         merged = applyConnectionResult(merged, result, providerId);
+        if (!result.errors?.length) pendingProviders.current.delete(providerId);
         const fileRows = (result.errors ?? []).filter((error) => error.code === "FILE_CONNECTION_EXISTS" && error.candidates?.length);
         if (fileRows.length) nextConflicts[providerId] = Object.fromEntries(fileRows.map((error) => [error.brandId, error.candidates]));
         const ready = Object.values(merged.mappings?.[providerId] ?? {}).filter((row) => row?.enabled && row.connectionId && !row.connectionError).length;
         linked.push({ name: PROVIDER_NAME[providerId] ?? providerId, ready, errors: result.errors.length });
       }
-      if (demo || linked.length === 0) { if (!pending.length) toast?.("บันทึกการตั้งค่าค่าแอดแล้ว", "ok"); return; }
+      if (!linked.length) {
+        if (pending.length) {
+          const names = pending.map((rule) => `"${rule.name?.trim() || ruleTitle({ ...rule, value: null })}"`).join(" · ");
+          toast?.(`บันทึกแล้ว · กฎคัดครีเอทีฟ ${names} ยังไม่ใส่ค่าเกณฑ์ จึงยังไม่ถูกใช้กรอง`, "bad");
+        } else toast?.(demo ? "บันทึกในโหมดตัวอย่างแล้ว" : "บันทึกการตั้งค่าค่าแอดแล้ว", "ok");
+        return;
+      }
       setConflicts(nextConflicts);
       /* แถวไฟล์ให้เลือกมากกว่า 1 → อ่านชื่อบัญชีมาให้เลือกได้ (อ่านไม่ได้ก็ยังเลือกจากรหัสได้) */
       if (Object.values(nextConflicts).some((byBrand) => Object.values(byBrand).some((ids) => ids.length > 1))) {
@@ -523,14 +537,22 @@ export function AdsControlCenter({ brands, saved, onSave, toast, ads = null }) {
           .catch(() => {});
       }
       setConfig((current) => ({ ...current, mappings: merged.mappings }));
-      onSave({ ...next, mappings: merged.mappings });
+      merging = true;
+      await onSave({ ...next, mappings: merged.mappings });
+      ads?.reload?.();
       const problems = linked.reduce((n, item) => n + item.errors, 0);
       const detail = linked.map((item) => `${item.name} ${item.ready}`).join(" · ");
-      toast?.(problems ? `บันทึกแล้ว · ผูกบัญชีได้ ${detail} · มีปัญหา ${problems} แบรนด์` : `บันทึกแล้ว · ผูกบัญชีพร้อมดึงข้อมูล ${detail}`, problems ? "bad" : "ok");
+      if (problems) setSaveError(`ผูกบัญชีไม่สำเร็จ ${problems} แบรนด์ ตรวจรายละเอียดในแท็บบัญชี`);
+      toast?.(problems ? `บันทึกกฎแล้ว · ผูกบัญชีได้ ${detail} · มีปัญหา ${problems} แบรนด์` : `บันทึกแล้ว · ผูกบัญชีพร้อมดึงข้อมูล ${detail}`, problems ? "bad" : "ok");
     } catch (error) {
-      // ค่าที่กรอกบันทึกลง settings ไปแล้วตั้งแต่ต้น (onSave(next)) — ที่ล้มคือการผูกกับระบบดึงข้อมูล
-      toast?.(`บันทึกค่าแล้ว แต่ผูกบัญชีกับระบบดึงข้อมูลไม่สำเร็จ · ${adsErrorText(error, "ลองบันทึกอีกครั้ง")}`, "bad");
+      const text = error?.message === "ADS_CONTROL_CONFLICT" ? "มีผู้แก้ไขการตั้งค่าแล้ว กรุณาโหลดใหม่ก่อนบันทึก"
+        : !confirmed ? "บันทึกการตั้งค่าไม่สำเร็จ ค่าที่แก้ยังอยู่ในหน้านี้"
+        : merging ? "ระบบผูกบัญชีตอบกลับแล้ว แต่บันทึกผลการผูกบัญชีไม่สำเร็จ"
+        : `บันทึกการตั้งค่าแล้ว แต่ผูกบัญชีไม่สำเร็จ · ${adsErrorText(error, "ลองอีกครั้ง")}`;
+      setSaveError(text);
+      toast?.(text, "bad");
     } finally {
+      saving.current = false;
       setLinking(false);
     }
   };
@@ -548,12 +570,14 @@ export function AdsControlCenter({ brands, saved, onSave, toast, ads = null }) {
     label: liveMeta.tone === "ok" ? "ข้อมูลใช้ได้" : liveMeta.tone === "warn" ? "ค่าแอดยังไม่สด" : "ยังไม่มีค่าแอด" } : health;
   /* dirty ต่อส่วน (22 ก.ย. — อาร์ตถามเรื่องปุ่มเซฟ): ปุ่มเดียวครอบแท็บ บัญชี+กฎ · เทียบกับค่าที่บันทึกล่าสุด
      สะอาด = ปุ่มบอก "บันทึกแล้ว" กดไม่ได้ · แก้ค้าง = จุดบนแท็บนั้น + ถามก่อนออกจากหน้า */
-  const snap = (value) => JSON.stringify(value ?? {});
+  // JSONB may reorder keys on readback. Compare settings by their values.
+  const snap = (value) => JSON.stringify(value ?? {}, (_key, v) => v && typeof v === "object" && !Array.isArray(v)
+    ? Object.fromEntries(Object.keys(v).sort().map((key) => [key, v[key]])) : v);
   const baseRules = useMemo(() => withFloors({ ...DEFAULT_RULES, reconciliationTolerance: 1, ...(initial.rules ?? {}) }), [initial]);
   const dirtySources = snap(config.mappings) !== snap(initial.mappings) || snap(config.sources) !== snap(initial.sources);
   const dirtyRules = snap(rules) !== snap(baseRules) || snap(normalizeCreativeRules(creativeRules)) !== snap(normalizeCreativeRules(initial.creativeRules))
     || snap(normalizeOptimizeRules(optimizeRules)) !== snap(normalizeOptimizeRules(initial.optimizeRules));
-  const dirty = dirtySources || dirtyRules;
+  const dirty = dirtySources || dirtyRules || !!saveError;
   useEffect(() => {
     if (!dirty) return undefined;
     const warn = (event) => { event.preventDefault(); event.returnValue = ""; };
@@ -590,10 +614,10 @@ export function AdsControlCenter({ brands, saved, onSave, toast, ads = null }) {
         {/* ปุ่มบันทึกอยู่ที่นี่ที่เดียวทุกแท็บ — แท็บเป้าส่งปุ่มของตัวเองขึ้นมาวางช่องนี้ (บันทึกแยกตาราง) */}
         <div className="acc-actions" ref={setActionsEl}>
           {tab !== "goals" && <>
-            <small className="acc-save-note">{dirty ? "มีการแก้ไขยังไม่บันทึก" : savedAt ? `บันทึกล่าสุด ${savedAt}` : "ยังไม่เคยบันทึก"}</small>
+            <small className="acc-save-note">{linking ? "รอผลการบันทึก" : dirty ? "มีการแก้ไขยังไม่บันทึก" : savedAt ? `บันทึกล่าสุด ${savedAt}` : "ยังไม่เคยบันทึก"}</small>
             <button type="button" className="acc-save" onClick={() => save()} disabled={linking || !isLead || !dirty} aria-busy={linking}
               title={!isLead ? "เฉพาะหัวหน้าทีมบันทึกการตั้งค่าได้" : dirty ? "บันทึกแท็บบัญชีและกฎ" : "ไม่มีการแก้ไขค้าง"}>
-              {linking ? <LoaderCircle size={15} className="spin" aria-hidden="true" /> : dirty ? <Save size={15} aria-hidden="true" /> : <Check size={15} aria-hidden="true" />} {linking ? "กำลังผูกบัญชี…" : dirty ? "บันทึก" : "บันทึกแล้ว"}</button>
+              {linking ? <LoaderCircle size={15} className="spin" aria-hidden="true" /> : dirty ? <Save size={15} aria-hidden="true" /> : <Check size={15} aria-hidden="true" />} {linking ? "กำลังบันทึก…" : saveError ? "ลองบันทึกอีกครั้ง" : dirty ? "บันทึก" : "บันทึกแล้ว"}</button>
           </>}
         </div>
       </div>
@@ -608,7 +632,8 @@ export function AdsControlCenter({ brands, saved, onSave, toast, ads = null }) {
         </button>;
       })}
     </div>
-    <div className="acc-panel" role="tabpanel" id="acc-panel" aria-labelledby={`acc-tab-${tab}`}>
+    {saveError && <div role="alert" className="ads-source-note warn">{saveError}</div>}
+    <div className="acc-panel" inert={linking || undefined} role="tabpanel" id="acc-panel" aria-labelledby={`acc-tab-${tab}`}>
       {/* คำอธิบายเปลี่ยนตามแท็บ — บรรทัดเดียว */}
       <p className="acc-tab-note" role="note">{tab === "goals"
         ? <>เป้าดึงจากระบบขายทุกวัน · ช่องที่แก้ที่นี่ใช้แทนค่าที่ดึงมา · <span className="nobr">ความครบดูที่ <Link to="/mkt/ads/sync">สถานะ Sync</Link></span></>

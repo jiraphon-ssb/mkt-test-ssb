@@ -1,20 +1,13 @@
 /* Optimize shares the campaign desk's controls, split view, statuses and breakpoints.
    Only layout specific to the analysis and daily plot lives here. */
 .ox { --fs-meta:12.5px; --fs-sub:13px; --fs-body:14px; font:400 14px/1.55 var(--font-sans); overflow-wrap:anywhere; }
-.ox .cx-topbar > div:first-child { flex:1 1 320px;min-width:0; }
-.ox .cx-topbar > div > .cx-sub { display:block; }
 .ox .ox-observed { margin-bottom:6px; }
-.ox .ox-observed a { margin-left:6px; }
+.ox .ox-observed .cw-link { margin-left:6px; min-height:0; padding:0; }
 .ox .ox-archive { margin-top:20px; font-size:13px; color:var(--ink-soft); }
 .ox .ox-archive summary { cursor:pointer; }
 .ox .ox-waiting .ox-badge { color:var(--plan-ink); }
-.ox .cx-topbar .cw-row { font-weight:500; }
-.ox .cg-page-controls .cw-platforms > .ox-channel { display:grid; justify-items:start; gap:2px 14px; grid-template-columns:auto auto; }
 .ox .ox-provider { display:flex; align-items:center; gap:6px; }
-.ox .ox-channel strong { color:var(--ink); font:600 16px/1.35 var(--font-display); }
-.ox .ox-channel small { grid-column:1/-1; font:400 12px/1.5 var(--font-sans); }
 .ox .ox-warning,.ox .ox-warn { color:var(--warn); }
-.ox .ox-filters .cx-search { margin:0; }
 .ox .ox-ribbon .cw-tabs { padding-inline:0; flex-wrap:nowrap; overflow:auto; scrollbar-width:thin; }
 .ox .ox-ribbon button { white-space:nowrap; }
 .ox .ox-sync { font-size:12px; color:var(--ink-soft); }
@@ -56,10 +49,6 @@
 .mkt-root .ox textarea { min-height:95px; resize:vertical; }
 .ox .ox-axis-days span:only-child { transform:translateX(-50%); }
 .ox .cw-entry-name .ox-badge { margin-left:auto; flex-shrink:0; }
-@media(max-width:760px) {
-  .ox .cx-topbar .cx-period { flex-wrap:wrap; }
-  .ox .cx-topbar .drp { max-width:100%; }
-}
 .ox .ox-detail footer { margin:14px 0 0; }
 .ox .ox-copy { margin-right:auto; }
 .ox .ox-detail footer .primary { order:2; }
@@ -97,15 +86,11 @@
 @media(max-width:1150px){
   .ox .ox-measures strong { font-size:20px; }
   .ox .ox-measures small { width:100%; }
-  .ox .ox-filters { margin-left:0; }
 }
 @media(max-width:950px){
   .ox .cw-feed { max-height:none; overflow:visible; }
   .ox .ox-detail { padding-bottom:64px; }
   .ox .ox-pager { position:sticky;top:0;z-index:2;background:var(--bg); }
-  .ox .ox-filters { width:100%;flex-wrap:nowrap; }
-  .ox .ox-filters .cx-search { flex:1;min-width:0; }
-  .ox .cg-page-controls .cw-platforms > .ox-channel { grid-template-columns:auto;gap:2px; }
 }
 @media(max-width:700px){
   .ox .cw-split .ox-body table { font-size:12px; }
@@ -124,14 +109,6 @@
   .ox .ox-measures span,.ox .ox-measures small { font-size:11.5px; }
   .ox .ox-measures strong { font-size:clamp(14px,4vw,19px); }
   .ox .ox-ribbon .cw-tabs { scrollbar-width:none; }
-  .ox .cx-topbar .cx-period { gap:5px; }
-}
-@media(max-width:620px){
-  .ox .cg-page-controls .cw-platforms { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%; }
-  .ox .cg-page-controls .cw-platforms > button:first-child { grid-column:1/-1; }
-  .ox .cg-page-controls .cw-platforms > .ox-channel { padding:6px 4px;justify-content:start; }
-  .ox .ox-channel strong { font-size:clamp(13px,3.6vw,16px); }
-  .ox .ox-channel small { font-size:11px; }
 }
 @media(max-width:375px) {
   .ox .ox-pager small { display:none; }

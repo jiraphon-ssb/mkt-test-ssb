@@ -48,6 +48,10 @@
 .aw-forecast { border-left:1px solid var(--line); padding-left:32px; display:flex; flex-direction:column; justify-content:center; }.aw-forecast>span { font-size:12px;color:var(--ink-soft); }.aw-forecast .aw-forecast-num { font-size:30px; font-weight:700; margin:8px 0 0; letter-spacing:-.03em; }.aw-forecast strong { font-size:14px; }.aw-forecast small { color:var(--ink-soft); font-size:12px; margin-top:16px; }
 .aw .rose { color:var(--bad-text); }.aw .emerald { color:var(--ok-text); }.aw .amber { color:var(--warn-text); }
 .aw-panel { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:22px; min-width:0; }
+.aw-scope { display:grid; gap:8px; overflow-wrap:anywhere; }
+.aw-scope dl { margin:0; display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr)); gap:8px 16px; }
+.aw-scope dt,.aw-scope p { margin:0; font-size:13px; color:var(--ink-soft); }
+.aw-scope dd { margin:0; font-size:19px; font-weight:650; font-variant-numeric:tabular-nums; }
 /* งบกับประสิทธิภาพเป็นแถบเต็มความกว้างเรียงลงมา (อาร์ตเคาะ 21 ก.ย. ค่ำ) — ทุก section ของหน้าเป็นแถบเต็มเหมือนกันหมด */
 .aw-middle { display:grid; grid-template-columns:minmax(0,1fr); gap:18px; }.aw-spend { font-size:28px; font-weight:650; margin-top:18px; font-variant-numeric:tabular-nums; }.aw-spend small { font-size:14px;color:var(--ink-soft);font-weight:400; }
 .aw--range .aw-brand>small:last-child { display:block; margin-top:10px; font-weight:650; }
@@ -646,4 +650,29 @@
 /* ชื่อไฟล์นำเข้าที่จอแคบ: ตัดท้ายด้วย … ทำให้วันที่ในชื่อหาย ("google_ads_2026-11-…") → ให้ขึ้นได้ 2 บรรทัด */
 @media (max-width:560px) {
   .mkt-root .imp-h-name { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; white-space:normal; overflow-wrap:anywhere; }
+}
+
+/* Keep the most urgent brand links above the monthly gauges. */
+.aw-review { border-top:1px solid var(--hairline); padding-top:10px; min-width:0; }
+.aw-review-head { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:13px; }
+.aw-review-items { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr)); gap:8px; margin-top:4px; }
+.mkt-root .aw-review button { background:transparent; font:inherit; color:var(--ink); cursor:pointer; }
+.mkt-root .aw-review-head button { color:var(--aw-accent); font-size:12px; min-height:32px; }
+.mkt-root .aw-review-items button {
+  display:grid; grid-template-columns:auto 1fr auto; align-items:center; min-width:0; text-align:left; gap:10px;
+  padding:9px 12px; min-height:42px; border-radius:8px; border:1px solid var(--hairline);
+  background:var(--surface); font-size:13px; overflow-wrap:anywhere; line-height:1.5;
+}
+.aw-review-items span { color:var(--warn-text); text-align:right; font-variant-numeric:tabular-nums; }
+.aw-review-items svg { color:var(--ink-soft); }
+.mkt-root .aw-review-items button:hover { border-color:var(--aw-accent); }
+.mkt-root .aw-review button:focus-visible { outline:2px solid var(--focus); outline-offset:1px; }
+#aw-brands-title { scroll-margin-block:88px; }
+@media (max-width:760px) {
+  .aw-review { padding-top:4px; }
+  .aw-review-items { grid-template-columns:1fr; gap:6px; }
+  .mkt-root .aw-review-items button { font-size:12px; gap:6px; padding:8px 10px; }
+  .aw-hero-gauge .pg { max-width:230px; }
+  .aw-hero--split > .aw-hero-side,.aw-hero--split > .aw-hero-main { padding:14px 16px; }
+  .aw-hero--split .aw-facts { gap:12px; padding-top:12px; }
 }

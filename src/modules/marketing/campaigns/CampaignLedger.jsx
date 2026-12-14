@@ -9,33 +9,31 @@ import { PlatformIcon } from "../ads/PlatformIcon.jsx";
 import { drillFilters, nodeWord, statusText } from "./campaignExplorer.js";
 import { columnLabels, kindOfTab, ledgerRow, sortRows, spendByCurrency, usageByCurrency } from "./campaignColumns.js";
 import { isAsset, metricText, resultName, signedPct } from "./campaignInsights.js";
+import { coverageText } from "./comparisonCoverage.js";
 
 const SIZES = [20, 50, 100];
-function matches(node, f) {
-  if (f.fc && node.c !== f.fc || f.fs && node.kind !== "campaign" && node.s !== f.fs) return false;
-  if (f.status !== "all" && node.status.on !== (f.status === "active")) return false;
-  const q = f.q.trim().toLocaleLowerCase();
-  if (!q) return true;
-  for (let n = node; n; n = n.parent) {
-    if ([n.name, n.externalId, n.brand, n.platform].filter(Boolean).join(" ").toLocaleLowerCase().includes(q)) return true;
-  }
-  return false;
-}
 export function CampaignLedger(
-  { inventory, v, filters, setFilters, onOpen, budgetFor, campaignMetaFor, desk, update, keys, onColumns, go, statusControl },
+  {
+    inventory,
+    filtered,
+    v,
+    filters,
+    setFilters,
+    onOpen,
+    budgetFor,
+    campaignMetaFor,
+    desk,
+    update,
+    keys,
+    onColumns,
+    go,
+    showTools,
+  },
 ) {
   const listTop = useRef(null);
   /* มือถือตามแบบ multichannel: การ์ดละรายการ + ตัวเลือกเรียง (แทนตารางเลื่อนข้าง) */
   const phone = useMediaQuery("(max-width: 680px)");
   const kind = kindOfTab(filters.tab);
-  const { fc, fs, status, q } = filters;
-  const filtered = useMemo(() => [...inventory.index.values()].filter((n) => matches(n, { fc, fs, status, q })), [
-    inventory,
-    fc,
-    fs,
-    status,
-    q,
-  ]);
   const campaign = inventory.roots.find((n) => n.c === filters.fc);
   const group = campaign?.children.find((n) => n.kind === "adset" && n.s === filters.fs);
   const levels = [["", "แคมเปญ", "campaign"], [
@@ -79,8 +77,9 @@ export function CampaignLedger(
   const nouns = new Set(rows.map((r) => resultName(r.node)));
   const totals = keys.includes("usage") ? usageByCurrency(rows) : [];
   const labels = columnLabels(nouns.size === 1 ? [...nouns][0] : "ผลลัพธ์");
-  const picked = (desk.picks || []).filter((id) => inventory.index.get(id)?.kind === kind);
-  const toggle = (node) => update({ picks: picked.includes(node.id) ? picked.filter((id) => id !== node.id) : [...picked, node.id] });
+  const picked = (desk.picks || []).filter((id) => rows.some((row) => row.node.id === id));
+  const toggle = (node) =>
+    update({ picks: picked.includes(node.id) ? picked.filter((id) => id !== node.id) : [...picked, node.id] });
   const switchLevel = (tab) => {
     update({ picks: [] });
     setFilters({ tab, ...(!tab ? { fc: "", fs: "" } : tab === "adset" ? { fs: "" } : {}) }, { push: true });
@@ -106,72 +105,79 @@ export function CampaignLedger(
       </button>
     </th>
   );
-  const nameBlock = (node, incomplete) => {
+  const nameBlock = (node, incomplete, coverage) => {
     const path = [
       node.brand,
       node.kind === "campaign" ? node.platform : node.campaign.name,
       node.parent?.kind === "adset" && node.parent.name,
     ].filter(Boolean).join(" · ");
     return (
-                          <div className="cg-name">
-                            <input
-                              type="checkbox"
-                              aria-label={`เลือก ${node.name} เพื่อเทียบ`}
-                              disabled={!picked.includes(node.id) && picked.length >= 4}
-                              checked={picked.includes(node.id)}
-                              onChange={() => toggle(node)}
-                            />
-                            <PlatformIcon channel={node.platform} size={16} />
-                            <div>
-                              <button
-                                type="button"
-                                aria-label={`ดูการตั้งค่า${nodeWord(node)} ${node.name}`}
-                                onClick={() => onOpen(node)}
-                                title={node.name}
-                              >
-                                {node.name}
-                                <SlidersHorizontal size={12} />
-                              </button>
-                              <span className="cg-meta">
-                                <small title={path}>{path}</small>
-                                {node.children.length > 0 && (
-                                  <button
-                                    className="cw-inline"
-                                    aria-label={`ดู${nodeWord(node.children[0])}ใน ${node.name}`}
-                                    onClick={() => drill(node)}
-                                  >
-                                    {node.children.length} {nodeWord(node.children[0])}
-                                    <ArrowRight size={12} />
-                                  </button>
-                                )}
-                              </span>
-                              {node.snapshots[0]?.example && <small>ตัวอย่างการตั้งค่า</small>}
-                              {incomplete && <small className="cg-incomplete">ข้อมูลผลงานยังไม่ครบ</small>}
-                              {isAsset(node) && <small>ดูผลที่กลุ่มชิ้นงาน</small>}
-                            </div>
-                          </div>
+      <div className="cg-name">
+        <input
+          type="checkbox"
+          aria-label={`เลือก ${node.name} เพื่อเทียบ`}
+          disabled={!picked.includes(node.id) && picked.length >= 4}
+          checked={picked.includes(node.id)}
+          onChange={() => toggle(node)}
+        />
+        <PlatformIcon channel={node.platform} size={16} />
+        <div>
+          <button
+            type="button"
+            aria-label={`ดูการตั้งค่า${nodeWord(node)} ${node.name}`}
+            onClick={() => onOpen(node)}
+            title={node.name}
+          >
+            {node.name}
+            <SlidersHorizontal size={12} />
+          </button>
+          <span className="cg-meta">
+            <small title={path}>{path}</small>
+            {node.accountId && <small title={node.accountId}>บัญชี {node.accountId}</small>}
+            {node.children.length > 0 && (
+              <button
+                className="cw-inline"
+                aria-label={`ดู${nodeWord(node.children[0])}ใน ${node.name}`}
+                onClick={() => drill(node)}
+              >
+                {node.children.length} {nodeWord(node.children[0])}
+                <ArrowRight size={12} />
+              </button>
+            )}
+          </span>
+          {node.snapshots[0]?.example && <small>ตัวอย่างการตั้งค่า</small>}
+          {incomplete && <small className="cg-incomplete">ข้อมูลผลงานยังไม่ครบ</small>}
+          {desk.deltas && coverage?.issue && !isAsset(node) && (
+            <small className="cg-incomplete">{coverage.issue} · {coverageText(coverage)}</small>
+          )}
+          {isAsset(node) && <small>ดูผลที่กลุ่มชิ้นงาน</small>}
+        </div>
+      </div>
     );
   };
   const cellBody = (k, node, values, delta) => (
     <>
-                            {k === "status"
-                              ? (
-                                <span className={`cx-status${node.status.on ? " is-on" : ""}`}>
-                                  <i />
-                                  {statusText(node)}
-                                </span>
-                              )
-                              : (
-                                <span className="cw-value" title={typeof values[k] === "string" ? values[k] : undefined}>
-                                  {metricText(k, values[k], node.currency)}
-                                  {k === "leads" && nouns.size > 1 && <small className="cg-unit">{resultName(node)}</small>}
-                                </span>
-                              )}
-                            {k === "daily" && values.fromGroups && <small>รวมงบชุดที่เปิด</small>}
-                            {desk.deltas && delta[k] != null && <small title={`เทียบ${v.compareLabel}`}>{signedPct(delta[k])}</small>}
+      {k === "status"
+        ? (
+          <span className={`cx-status${node.status.on ? " is-on" : ""}`}>
+            <i />
+            {statusText(node)}
+          </span>
+        )
+        : (
+          <span className="cw-value" title={typeof values[k] === "string" ? values[k] : undefined}>
+            {metricText(k, values[k], node.currency)}
+            {k === "leads" && nouns.size > 1 && <small className="cg-unit">{resultName(node)}</small>}
+          </span>
+        )}
+      {k === "daily" && values.fromGroups && <small>รวมงบชุดที่เปิด</small>}
+      {desk.deltas && delta[k] != null && <small title={`เทียบ${v.compareLabel}`}>{signedPct(delta[k])}</small>}
     </>
   );
-  const sortOptions = [["name", "เรียงตามชื่อ"], ...keys.filter((k) => k !== "status").map((k) => [k, "เรียงตาม" + (/^[A-Za-z]/.test(labels[k]) ? " " : "") + labels[k]])];
+  const sortOptions = [
+    ["name", "เรียงตามชื่อ"],
+    ...keys.filter((k) => k !== "status").map((k) => [k, "เรียงตาม" + (/^[A-Za-z]/.test(labels[k]) ? " " : "") + labels[k]]),
+  ];
   const dirText = sort === "name" ? (dir === "asc" ? "ก → ฮ" : "ฮ → ก") : dir === "desc" ? "มากไปน้อย" : "น้อยไปมาก";
   const levelName = levels.find((l) => l[2] === kind)[1];
   return (
@@ -211,29 +217,32 @@ export function CampaignLedger(
             </button>
           ))}
         </div>
-        <div className="cg-toolbar">
-          {statusControl}
+        <div className="cg-toolbar" hidden={!showTools && !picked.length}>
           <div className="cw-row">
-            <button
-              className="cw-btn"
-              title="เปรียบเทียบ"
-              aria-label={picked.length ? "เปรียบเทียบ " + picked.length + " รายการ" : "เปรียบเทียบ"}
-              onClick={() => go("compare", { ids: picked, kind })}
-            >
-              <Columns2 size={15} />
-              <span>เปรียบเทียบ</span>
-              {picked.length ? " (" + picked.length + ")" : ""}
-            </button>
-            <button
-              className="cw-btn"
-              aria-label={"คอลัมน์ " + (keys.length + 1)}
-              title="ปรับคอลัมน์"
-              onClick={() => onColumns(nouns.size === 1 ? [...nouns][0] : "ผลลัพธ์")}
-            >
-              <Columns3 size={15} />
-              <span>คอลัมน์</span>
-              <small>{keys.length + 1}</small>
-            </button>
+            {picked.length > 0 && (
+              <button
+                className="cw-btn primary"
+                title="เปรียบเทียบ"
+                aria-label={picked.length ? "เปรียบเทียบ " + picked.length + " รายการ" : "เปรียบเทียบ"}
+                onClick={() => go("compare", { ids: picked, kind })}
+              >
+                <Columns2 size={15} />
+                <span className="cd-compare-label">เปรียบเทียบ</span>
+                {picked.length ? " (" + picked.length + ")" : ""}
+              </button>
+            )}
+            {showTools && (
+              <button
+                className="cw-btn"
+                aria-label={"คอลัมน์ " + (keys.length + 1)}
+                title="ปรับคอลัมน์"
+                onClick={() => onColumns(nouns.size === 1 ? [...nouns][0] : "ผลลัพธ์")}
+              >
+                <Columns3 size={15} />
+                <span>คอลัมน์</span>
+                <small>{keys.length + 1}</small>
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -252,7 +261,12 @@ export function CampaignLedger(
               </button>
             )}
             {filters.fs && (
-              <button type="button" className="cg-chip" aria-label="ล้างตัวกรองกลุ่ม" onClick={() => setFilters({ fs: "" })}>
+              <button
+                type="button"
+                className="cg-chip"
+                aria-label="ล้างตัวกรองกลุ่ม"
+                onClick={() => setFilters({ fs: "" })}
+              >
                 {group?.name ?? "ไม่พบกลุ่ม"}
                 <X size={12} />
               </button>
@@ -271,8 +285,9 @@ export function CampaignLedger(
         <div className="cw-budget-summary">
           {totals.map((t) => (
             <span key={t.currency}>
-              ใช้ไป <strong>{metricText("spend", t.spend, t.currency)}</strong> จาก {metricText("daily", t.budget, t.currency)} ·{" "}
-              {metricText("usage", t.spend / t.budget)} <small>เฉพาะ {t.count} จาก {rows.length} รายการที่มีทั้งยอดและงบ</small>
+              ใช้ไป <strong>{metricText("spend", t.spend, t.currency)}</strong> จาก{" "}
+              {metricText("daily", t.budget, t.currency)} · {metricText("usage", t.spend / t.budget)}{" "}
+              <small>เฉพาะ {t.count} จาก {rows.length} รายการที่มีทั้งยอดและงบ</small>
             </span>
           ))}
         </div>
@@ -282,23 +297,35 @@ export function CampaignLedger(
         {rows.length && phone
           ? (
             <>
-              <div className="cg-sort">
-                <ArrowDownUp size={15} aria-hidden="true" />
-                <Dropdown options={sortOptions} value={sort} onChange={(key) => update({ sort: key, dir: ["name", "cpl", "linkCpc"].includes(key) ? "asc" : "desc" })} />
-                <button type="button" className="cw-link" onClick={() => update({ sort, dir: dir === "asc" ? "desc" : "asc" })}>
-                  {dirText}
-                  {dir === "desc" ? <ArrowDown size={14} aria-hidden="true" /> : <ArrowUp size={14} aria-hidden="true" />}
-                </button>
-              </div>
+              {showTools && (
+                <div className="cg-sort">
+                  <ArrowDownUp size={15} aria-hidden="true" />
+                  <Dropdown
+                    options={sortOptions}
+                    value={sort}
+                    onChange={(key) => update({ sort: key, dir: ["name", "cpl", "linkCpc"].includes(key) ? "asc" : "desc" })}
+                  />
+                  <button
+                    type="button"
+                    className="cw-link"
+                    onClick={() => update({ sort, dir: dir === "asc" ? "desc" : "asc" })}
+                  >
+                    {dirText}
+                    {dir === "desc" ? <ArrowDown size={14} aria-hidden="true" /> : <ArrowUp size={14} aria-hidden="true" />}
+                  </button>
+                </div>
+              )}
               <ol className="cg-cards" aria-label={"รายการ" + levelName}>
-                {pager.pageItems.map(({ node, values, delta, incomplete }) => (
+                {pager.pageItems.map(({ node, values, delta, incomplete, coverage }) => (
                   <li key={node.id} className={picked.includes(node.id) ? "is-picked" : ""}>
                     <div className="cg-card-head">
-                      {nameBlock(node, incomplete)}
+                      {nameBlock(node, incomplete, coverage)}
                       {keys.includes("status") && cellBody("status", node, values, delta)}
                     </div>
                     <dl className="cg-cells">
-                      {keys.filter((k) => k !== "status").map((k) => (
+                      {keys.filter((k) =>
+                        k !== "status"
+                      ).map((k) => (
                         <div key={k}>
                           <dt>{labels[k]}</dt>
                           <dd>{cellBody(k, node, values, delta)}</dd>
@@ -322,11 +349,11 @@ export function CampaignLedger(
                   </tr>
                 </thead>
                 <tbody>
-                  {pager.pageItems.map(({ node, values, delta, incomplete }) => {
+                  {pager.pageItems.map(({ node, values, delta, incomplete, coverage }) => {
                     return (
                       <tr key={node.id} className={picked.includes(node.id) ? "is-picked" : ""}>
                         <th scope="row">
-                          {nameBlock(node, incomplete)}
+                          {nameBlock(node, incomplete, coverage)}
                         </th>
                         {keys.map((k) => (
                           <td key={k} className={k === "status" ? "cg-status" : ""}>
@@ -359,7 +386,12 @@ export function CampaignLedger(
             ))}
           </p>
         )}
-        <Pagination pager={pager} sizes={SIZES} unit={levels.find((l) => l[2] === kind)[1]} onChange={() => scrollToList(listTop)} />
+        <Pagination
+          pager={pager}
+          sizes={SIZES}
+          unit={levels.find((l) => l[2] === kind)[1]}
+          onChange={() => scrollToList(listTop)}
+        />
         {keys.includes("usage") && <small className="cw-caption">สัดส่วนเทียบงบรายวันล่าสุด แสดงเมื่อเลือกช่วง 1 วันเท่านั้น</small>}
       </div>
     </section>

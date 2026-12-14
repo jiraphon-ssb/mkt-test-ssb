@@ -19,10 +19,10 @@ const bangkokDay = (iso) => new Date(Date.parse(iso) + 7 * 3600_000).toISOString
 /* ---------- ก2 ย้ายงบ ---------- */
 const GIVERS = new Set(["pause", "decrease"]);
 /** จับคู่ในแบรนด์×ช่องทางเดียวกัน: ตัวลด/ปิดที่ปล่อยเงินมากสุด (เท่ากัน = ตัวปิดก่อน) → ตัวที่อยากเพิ่มที่ต้นทุนถูกสุด */
-export function pairMoves(rows) {
+export function pairMoves(rows, keyOf = (row) => row.campaignId) {
   const groups = new Map();
   for (const r of rows) {
-    const k = `${r.brandId}|${r.platform}`;
+    const k = JSON.stringify([r.brandId, r.platform, r.budgetRow?.connection_id ?? r.accountId]);
     if (!groups.has(k)) groups.set(k, { givers: [], takers: [] });
     const d = r.decision ?? {};
     if (GIVERS.has(d.action) && d.budgetNow != null && d.budgetNext != null && d.budgetNow > d.budgetNext)
@@ -38,7 +38,7 @@ export function pairMoves(rows) {
         if (t.need <= 0) break;
         const amount = cents(Math.min(g.left, t.need));
         if (amount <= 0) continue;
-        moves.push({ brandId: t.row.brandId, from: g.row.campaignId, to: t.row.campaignId, amount });
+        moves.push({ brandId: t.row.brandId, from: keyOf(g.row), to: keyOf(t.row), amount });
         g.left = cents(g.left - amount); t.need = cents(t.need - amount);
       }
     }
@@ -48,20 +48,32 @@ export function pairMoves(rows) {
 
 /** แปลงคำตัดสินตามคู่ย้ายงบ: ตัวรับ = ย้ายงบ (งบใหม่ = เดิม + ที่ได้) · ตัวให้ติดรายชื่อปลายทาง · ตัวที่ไม่ได้คู่ยังคงไว้ */
 export function applyMoves(rows) {
-  const moves = pairMoves(rows);
+  const keyOf = (row) => row.lookup ?? row.campaignId;
+  const moves = pairMoves(rows, keyOf);
   if (!moves.length) return rows;
-  const name = new Map(rows.map((r) => [r.campaignId, r.name]));
+  const accounts = new Map(rows.map((r) => [keyOf(r), r]));
+  const incoming = new Map(), outgoing = new Map();
+  for (const move of moves) {
+    if (!incoming.has(move.to)) incoming.set(move.to, []);
+    if (!outgoing.has(move.from)) outgoing.set(move.from, []);
+    incoming.get(move.to).push(move);
+    outgoing.get(move.from).push(move);
+  }
+  const link = (key, amount) => {
+    const { campaignId, name } = accounts.get(key);
+    return { campaignId, name, amount };
+  };
   return rows.map((r) => {
-    const into = moves.filter((m) => m.to === r.campaignId);
-    const out = moves.filter((m) => m.from === r.campaignId);
+    const into = incoming.get(keyOf(r)) ?? [];
+    const out = outgoing.get(keyOf(r)) ?? [];
     if (!into.length && !out.length) return r;
     const d = { ...r.decision };
     if (into.length) {
       const got = cents(into.reduce((n, m) => n + m.amount, 0));
       Object.assign(d, { action: "move", label: OPTIMIZE_LABEL.move, tone: "emerald", budgetNext: cents(d.budgetNow + got), note: null,
-        moveFrom: into.map((m) => ({ campaignId: m.from, name: name.get(m.from), amount: m.amount })) });
+        moveFrom: into.map((m) => link(m.from, m.amount)) });
     }
-    if (out.length) d.moveTo = out.map((m) => ({ campaignId: m.to, name: name.get(m.to), amount: m.amount }));
+    if (out.length) d.moveTo = out.map((m) => link(m.to, m.amount));
     return { ...r, decision: d };
   });
 }
@@ -180,7 +192,7 @@ export function dayZones(trend, brandCpl, rules = OPTIMIZE_RULES) {
 const TREND_SIDE = 3;
 /** ต้นทุนต่อผลลัพธ์รายวันในช่วงตัดสิน + ทิศ (3 วันแรกเทียบ 3 วันหลัง · ต้องมี ≥ 6 วันและผลลัพธ์ทั้งสองฝั่ง) */
 export function cplTrend(series = [], range) {
-  const from = range.start.slice(0, 10), to = range.end.slice(0, 10);
+  const from = bangkokDay(range.start), to = bangkokDay(range.end);
   const days = series.filter((d) => d.day >= from && d.day < to);
   const points = days.map((d) => ({ day: d.day, cpl: d.leads > 0 ? d.spend / d.leads : null }));
   const side = (list) => { const leads = list.reduce((n, d) => n + d.leads, 0); return leads > 0 ? list.reduce((n, d) => n + d.spend, 0) / leads : null; };
@@ -191,9 +203,13 @@ export function cplTrend(series = [], range) {
 
 /* ---------- ก6 จับการปรับงบ + วัดผล ---------- */
 /** snapshot ต่อเนื่องของแคมเปญเดียวกันที่งบ/สถานะต่างกัน = ทีมปรับ (ความถี่เปลี่ยนอย่างเดียวไม่นับ) */
-export function budgetEvents(snapshots = []) {
+export function budgetEvents(snapshots = [], keyOf = (s) => s.campaign_id) {
   const byCampaign = new Map();
-  for (const s of snapshots) byCampaign.set(s.campaign_id, [...(byCampaign.get(s.campaign_id) ?? []), s]);
+  for (const s of snapshots) {
+    const key = keyOf(s);
+    if (!byCampaign.has(key)) byCampaign.set(key, []);
+    byCampaign.get(key).push(s);
+  }
   const events = [];
   for (const [campaignId, list] of byCampaign) {
     list.sort((a, b) => String(a.observed_at).localeCompare(String(b.observed_at)));
@@ -213,7 +229,7 @@ export function campaignDaily(cards, campaignId) {
   const byDay = new Map();
   for (const c of adFactRows(cards, ALL_TIME)) {
     if (c.campaign_id !== campaignId) continue;
-    const day = c.fact_date ?? cardAnchorISO(c).slice(0, 10);
+    const day = c.fact_date ?? bangkokDay(cardAnchorISO(c));
     const d = byDay.get(day) ?? { day, spend: 0, leads: 0 };
     d.spend += c.metrics?.spend ?? 0; d.leads += c.metrics?.leads ?? 0;
     byDay.set(day, d);

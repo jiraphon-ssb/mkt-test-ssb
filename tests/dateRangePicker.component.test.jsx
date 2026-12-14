@@ -19,6 +19,49 @@ describe("DateRangePicker — through", () => {
   });
 });
 
+describe("ปฏิทินบนมือถือ", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([320, 375, 390])("จอ %i เปิดเดือนล่าสุด เลือกข้ามปี ย้อนกลับมาเดือนเดิม และกันวันอนาคต", (width) => {
+    vi.stubGlobal("innerWidth", width);
+    const onChange = vi.fn();
+    render(<DateRangePicker period="mtd" from="2026-01-01" to="2026-01-14" max="2026-01-14" onChange={onChange}/>);
+    const trigger = document.querySelector(".drp-trigger");
+    fireEvent.click(trigger);
+    expect(screen.getAllByRole("grid")).toHaveLength(1);
+    expect(screen.getByRole("grid", { name: "มกราคม 2569" })).toBeTruthy();
+    const next = () => screen.getByRole("button", { name: "เดือนถัดไป" });
+    expect(next().disabled).toBe(true);
+    expect(screen.getByRole("gridcell", { name: "15 ม.ค. 2569" }).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "เดือนก่อนหน้า" }));
+    fireEvent.click(screen.getByRole("gridcell", { name: "30 ธ.ค. 2568" }));
+    expect(screen.getByText("ใช้ช่วงนี้").disabled).toBe(true);
+    fireEvent.click(next());
+    fireEvent.click(screen.getByRole("gridcell", { name: "4 ม.ค. 2569" }));
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("ใช้ช่วงนี้"));
+    expect(onChange).toHaveBeenCalledWith({ period: "custom", from: "2025-12-30", to: "2026-01-04" });
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("หมุนจอระหว่างเลือกช่วงไม่ทำวันเริ่มหาย และยกเลิกได้โดยไม่เปลี่ยนช่วงจริง", () => {
+    vi.stubGlobal("innerWidth", 1100);
+    const onChange = vi.fn();
+    render(<DateRangePicker period="custom" from="2026-11-01" to="2026-12-12" max="2026-12-14" onChange={onChange}/>);
+    fireEvent.click(document.querySelector(".drp-trigger"));
+    expect(screen.getAllByRole("grid")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("gridcell", { name: "29 พ.ย. 2569" }));
+    vi.stubGlobal("innerWidth", 390);
+    fireEvent(window, new Event("resize"));
+    expect(screen.getAllByRole("grid")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("gridcell", { name: "2 ธ.ค. 2569" }));
+    expect(document.querySelector(".drp-summary").textContent).toContain("4 วัน");
+    fireEvent.click(screen.getByText("ยกเลิก"));
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
 /* อาร์ต 9 ธ.ค. 69: หัวหน้าย้ายตัวกรองไปชิดขวา → popover ที่เปิดชิดซ้ายของปุ่มล้นขอบจอขวา (เดือนที่ 2 + ปุ่มยกเลิกโดนตัด)
    ล้นขวาเมื่อไร = ชิดขวาของปุ่มแทน */
 describe("DateRangePicker — ไม่ล้นขอบจอ", () => {

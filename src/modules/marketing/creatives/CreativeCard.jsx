@@ -10,7 +10,8 @@ import { postLinksOf } from "../ads/metaCreativeContract.js";
 import { CreativeMedia } from "./CreativeMedia.jsx";
 import { actionLabel, actionTone, adStatusOf } from "./creativeStatus.js";
 import { Dot } from "./CreativeViewer.jsx";
-import { METRIC_LABEL } from "../ads/glossary.js";
+import { costPerNoun } from "../ads/glossary.js";
+import { metricText } from "../campaigns/campaignInsights.js";
 import "./creativeCard.css";
 
 const stop = (event) => event.stopPropagation();
@@ -22,6 +23,11 @@ const stop = (event) => event.stopPropagation();
  */
 export function CreativeCard({ row, onOpen, ruleResult = null, ruleText = {} }) {
   const asset = row.asset;
+  const event = row.resultEvents?.[0];
+  const chat = event === "messaging_conversation_started_7d" || (!event && row.platform === "Meta Ads" && !row.unverified);
+  const noun = chat && !(row.resultEvents?.length > 1) ? "แชท"
+    : row.resultLabel && row.resultLabel !== "ผลลัพธ์" ? row.resultLabel : row.platform === "Google Ads" ? "คอนเวอร์ชัน" : "ผลลัพธ์";
+  const money = (value) => value == null ? "—" : row.currency === "THB" || row.currency === undefined ? fmtMoney(value) : metricText("spend", value, row.currency);
   const links = postLinksOf(asset);
   /* คำตัดสินเดียวต่อการ์ด (ทดสอบแบบใช้งานจริง 27 ก.ย.): ไม่ผ่านกฎที่ทีมตั้ง = ป้ายบนสุด · นอกนั้นป้ายคือคำแนะนำของระบบ */
   // ระบบบอกควรหยุด (หนักกว่า) = ป้ายควรหยุด แล้วบอกไม่ผ่านกฎในบรรทัดล่างแทน (ตรวจรอบ 27 ก.ย. ดึก)
@@ -42,11 +48,11 @@ export function CreativeCard({ row, onOpen, ruleResult = null, ruleText = {} }) 
       {showRule && <p className={`cc-rule cc-rule--${ruleResult.status}`}>{!failed && <b>{ruleText[ruleResult.status] ?? ruleResult.status}</b>}{ruleResult.text && <span title={ruleResult.text}>{ruleResult.text}</span>}</p>}
       {/* 4 ช่องเรียงแถวเดียว คั่นเส้นบาง — ทุกใบอยู่ระดับเดียวกัน ไล่สายตาข้ามการ์ดเทียบกันได้ */}
       <dl className="cc-facts">
-        <div><dt>ค่าแอด</dt><dd>{fmtMoney(row.spend)}</dd></div>
-        <div><dt>{METRIC_LABEL.costPerChat}</dt><dd>{row.cpl == null ? "—" : fmtMoney(row.cpl)}</dd></div>
+        <div><dt>ค่าแอด</dt><dd>{money(row.spend)}</dd></div>
+        <div><dt>{costPerNoun(noun)}</dt><dd>{money(row.cpl)}</dd></div>
         <div><dt>CTR ลิงก์</dt><dd>{row.linkCtr == null ? "—" : fmtPct(row.linkCtr)}</dd></div>
         {/* ROAS null = Meta ไม่เห็นยอด (ชิ้นทักแชท) → "—" สีปกติ · แดงเฉพาะมียอดจริงแต่ได้คืนไม่ถึงค่าแอด */}
-        <div><dt>ROAS (Meta)</dt><dd className={row.roas != null && row.roas < 1 ? "bad" : undefined}>{row.roas == null ? "—" : `${fmtNum(row.roas, 2)}×`}</dd></div>
+        <div><dt>ROAS{row.platform ? ` (${row.platform.replace(/ Ads$/, "")})` : ""}</dt><dd className={row.roas != null && row.roas < 1 ? "bad" : undefined}>{row.roas == null ? "—" : `${fmtNum(row.roas, 2)}×`}</dd></div>
       </dl>
       <div className="cc-foot">
         <span className="cc-where">{asset?.status && <Dot status={adStatusOf(asset.status)} />}<span>อยู่ใน {(row.campaigns ?? []).length} แคมเปญ</span></span>

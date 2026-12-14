@@ -1,3 +1,4 @@
+import { isoDay } from "../adsScope.js";
 /* หน้า "บิล & กระทบยอด" (spec docs/superpowers/specs/2026-09-22-billing-recon.md)
    ทำให้ง่ายลง 29 ก.ย. (อาร์ต: "ใช้งานยาก เอาให้ง่ายกว่าเดิม ไม่ต้องอะไรเยอะ") — คอลัมน์เดียว 3 ส่วน:
    1) เดือนนี้จ่ายไปเท่าไหร่ + ปกติไหม  2) เรื่องที่ต้องดู (ขึ้นเฉพาะเมื่อมี)  3) ใบเสร็จ (กรองบัญชีด้วยปุ่ม · กดดูรายละเอียด)
@@ -22,11 +23,15 @@ import "./billingView.css";
 import { DAILY_RUN_LABEL } from "../../../../supabase/functions/_shared/dailySchedule.js";
 
 const HUB = "https://business.facebook.com/billing_hub/payment_activity";
-const monthIso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`;
-const shiftMonth = (iso, by) => { const d = new Date(`${iso}T00:00:00`); d.setMonth(d.getMonth() + by); return monthIso(d); };
+const monthIso = (d) => isoDay(d).slice(0, 7) + "-01";
+const shiftMonth = (iso, by) => {
+  const d = new Date(iso);
+  d.setUTCMonth(d.getUTCMonth() + by);
+  return monthIso(d);
+};
 /* facts โหลดย้อน 200 วัน (adsFacts.factsLoadRange) — เดือนที่เก่ากว่านั้นไม่มีค่าแอด ต้องบอกให้ชัด ไม่ใช่ขึ้น ฿0 */
 const FACTS_WINDOW_DAYS = 200;
-const isoToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+const isoToday = () => isoDay(new Date());
 /* ยอดที่ไม่รู้แน่ (เวลาตัดในวันไม่รู้) แสดงเป็นช่วง — ห้ามเลือกตัวเลขเดียวให้ดูแน่นอนกว่าความจริง */
 const moneyRange = (min, max) => (min == null ? "—" : max == null ? `อย่างน้อย ${money(min)}` : Math.abs(max - min) < 0.005 ? money(min) : `${money(min)} – ${money(max)}`);
 const STATUS_TEXT = { match: "ตรงกับใบแจ้งยอด", minor: "ต่างจากใบแจ้งยอดเล็กน้อย", review: "ต่างจากใบแจ้งยอดเกินเกณฑ์" };

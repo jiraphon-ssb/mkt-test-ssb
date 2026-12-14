@@ -1,7 +1,4 @@
-/* PostgREST ตัด 1,000 แถว/คำขอ — เดิมอ่านทีละหน้าเรียงต่อกัน (Overview: 17 หน้า ≈ 7 วิ = 83% ของเวลาโหลด)
-   ทางแก้ 21 ก.ย. ค่ำ: หน้าแรกขอ count:'exact' มาด้วย แล้วยิงหน้าที่เหลือพร้อมกันทั้งหมดด้วย offset จากนี่ */
-
-/** offset ของหน้าที่เหลือหลังหน้าแรก — count เพี้ยน/หาย = [] (ผู้เรียกจะได้แค่หน้าแรก ไม่พัง) */
+// Each query must use a stable, unique order for offset-based pagination.
 export function pageOffsets(total, pageSize) {
   if (!Number.isFinite(total) || total <= pageSize) return [];
   const out = [];
@@ -9,16 +6,48 @@ export function pageOffsets(total, pageSize) {
   return out;
 }
 
-/** อ่านทุกหน้า: query(offset, opts) → { data, count, error } (PostgREST builder ที่ await ได้)
-    หน้าแรก (ขอ count) กับหน้าที่สองยิงพร้อมกัน — ไม่ต้องรอจำนวนก่อนถึงจะรู้ว่ามีหน้าสอง (ประหยัด 1 รอบ)
-    แล้วยิงที่เหลือพร้อมกันตามจำนวน · cap = ไม่อ่านเกินกี่แถว (ปัดเป็นหน้า) · หน้าไหนพัง = โยน error */
-export async function allPages(query, { page = 1000, cap = Infinity } = {}) {
-  const [first, second] = await Promise.all([query(0, { count: "exact" }), query(page)]);
-  if (first.error) throw first.error;
-  if (second.error) throw second.error;
-  const total = Number.isFinite(first.count) ? Math.min(first.count, cap) : null;
-  const rest = await Promise.all(pageOffsets(total, page).filter((offset) => offset !== page).map((offset) => query(offset)));
-  const failed = rest.find((r) => r.error);
-  if (failed) throw failed.error;
-  return [...(first.data ?? []), ...(second.data ?? []), ...rest.flatMap((r) => r.data ?? [])];
+// Limit concurrent requests and keep page order even if responses arrive out
+// of order. Missing counts require walking to the last page, not truncation.
+export async function allPages(query, { page = 1000, cap = Infinity, prefetch = true, concurrency = 6 } = {}) {
+  if (!(Number.isInteger(page) && page > 0 && Number.isInteger(concurrency) && concurrency > 0)) {
+    throw new RangeError("INVALID_PAGE_SIZE");
+  }
+  if (cap <= 0) return [];
+  const limit = Math.ceil(cap / page) * page;
+  const read = async (offset) => {
+    const result = await query(offset, offset === 0 ? { count: "exact" } : {});
+    if (result.error) throw result.error;
+    if (!Array.isArray(result.data)) throw new Error("INVALID_PAGE");
+    return result;
+  };
+  const firstTwo = prefetch && concurrency > 1 && limit > page;
+  const [first, second] = await Promise.all([read(0), firstTwo ? read(page) : null]);
+  const rows = [...first.data, ...(second?.data ?? [])];
+  let offset = second ? 2 * page : page;
+  if (!Number.isFinite(first.count)) {
+    let length = (second ?? first).data.length;
+    while (length === page && offset < limit) {
+      const { data } = await read(offset);
+      rows.push(...data);
+      length = data.length;
+      offset += page;
+    }
+    return rows;
+  }
+  const total = Math.min(first.count, limit);
+  // Do not present a partial response as a complete report.
+  if (rows.length !== Math.min(total, offset)) throw new Error("INCOMPLETE_PAGE");
+  while (offset < total) {
+    const batch = [];
+    for (let n = 0; n < concurrency && offset < total; n++, offset += page) batch.push(read(offset));
+    for (const { data } of await Promise.all(batch)) {
+      if (data.length !== Math.min(page, total - rows.length)) throw new Error("INCOMPLETE_PAGE");
+      rows.push(...data);
+    }
+  }
+  return rows;
+}
+
+export function reportPages(buildQuery) {
+  return allPages((offset, opts) => buildQuery(opts).range(offset, offset + 999), { prefetch: false });
 }

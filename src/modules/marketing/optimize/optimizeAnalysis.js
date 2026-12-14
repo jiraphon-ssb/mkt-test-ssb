@@ -1,8 +1,16 @@
 import { adPlatformOf } from "../adsOverview.js";
+import { comparisonCoverage, factDay } from "../campaigns/comparisonCoverage.js";
 import { META_RESULT_EVENTS, OPENAI_RESULT_EVENTS } from "../ads/adsConnectorContract.js";
 
 export const channels = { meta: "Meta Ads", openai: "ChatGPT Ads", google: "Google Ads" };
-export const groups = { check: "ควรตรวจ", test: "น่าทดลอง", waiting: "รอวัดผล", watch: "ติดตาม", limited: "ข้อมูลจำกัด", off: "หยุดอยู่" };
+export const groups = {
+  check: "ควรตรวจ",
+  test: "น่าทดลอง",
+  waiting: "รอวัดผล",
+  watch: "ติดตาม",
+  limited: "ข้อมูลจำกัด",
+  off: "หยุดอยู่",
+};
 export const addDays = (date, n) => new Date(Date.parse(date) + n * 86400000).toISOString().slice(0, 10);
 export const bangkok = (now = new Date()) => new Date(+now + 7 * 3600000).toISOString().slice(0, 10);
 export const windowOf = (today, days) => ({
@@ -21,9 +29,7 @@ const divide = (a, b, m = 1) => Number.isFinite(a) && b > 0 ? a / b * m : null;
 export const delta = (now, then) => now != null && then > 0 ? 100 * (now - then) / then : null;
 export const percent = (n) => n == null ? "—" : (n > 0 ? "+" : "") + num(n) + "%";
 const sum = (rows, key) =>
-  rows.length && rows.every((r) => Number.isFinite(r[key]) && r[key] >= 0)
-    ? rows.reduce((n, r) => n + r[key], 0)
-    : null;
+  rows.length && rows.every((r) => Number.isFinite(r[key]) && r[key] >= 0) ? rows.reduce((n, r) => n + r[key], 0) : null;
 export function measure(rows) {
   const [spend, results, clicks, impressions] = ["spend", "results", "clicks", "impressions"].map((k) => sum(rows, k));
   return {
@@ -32,6 +38,7 @@ export function measure(rows) {
     clicks,
     impressions,
     count: new Set(rows.map((r) => r.day)).size,
+    provisional: rows.some((r) => r.provisional),
     cost: divide(spend, results),
     ctr: divide(clicks, impressions, 100),
     cpc: divide(spend, clicks),
@@ -40,22 +47,33 @@ export function measure(rows) {
   };
 }
 
-const eventOf = (provider, key) => {
+export const eventOf = (provider, key) => {
   if (provider === "google") return "Conversion";
   if (provider === "meta" && key === "messaging_conversation_started_7d") return "เริ่มแชท";
   return (provider === "meta" ? META_RESULT_EVENTS : OPENAI_RESULT_EVENTS).find(([k]) => k === key)?.[1];
 };
 export function googleMatch(report, connection, w) {
+  const account = report?.connection;
   return Boolean(
-    connection && report?.connected && report.connection?.id === connection.id &&
+    connection?.id && report?.connected && account?.id === connection.id &&
+      [account.provider, connection.provider].every((p) => !p || p === "google") &&
+      (!account.brand_id || account.brand_id === connection.brand_id) &&
+      (!account.external_account_id || String(account.external_account_id) === String(connection.external_account_id)) &&
       report.range?.startDate === w.start && report.range.endDate === w.end,
   );
 }
 export function googleDaily(report, connection, w) {
   if (!googleMatch(report, connection, w)) return null;
   const rows = report.result?.daily?.rows;
-  if (!rows?.length || !rows.every((r) => r.id && r.day >= w.before && r.day <= w.end && Number.isFinite(r.spend))) {
-    return null;
+  if (report.result?.daily?.error || !Array.isArray(rows)) return null;
+  const keys = new Set();
+  for (const r of rows) {
+    const key = JSON.stringify([String(r?.id), r?.day]);
+    if (!r?.id || !Number.isFinite(Date.parse(r.day)) || addDays(r.day, 0) !== r.day ||
+      r.day < w.before || r.day > w.end || keys.has(key) ||
+      [r.spend, r.conversions].some((n) => !Number.isFinite(n) || n < 0) ||
+      [r.clicks, r.impressions].some((n) => n != null && (!Number.isFinite(n) || n < 0))) return null;
+    keys.add(key);
   }
   return rows.map((r) => ({
     source: "google",
@@ -84,26 +102,30 @@ const creative = {
 };
 // Triage rules, not statistical significance. No budget instruction derives from a platform event.
 function diagnose(r, w) {
-  const { now: a, prev: b, provider: p, change, unit, latest } = r;
+  const { now: a, prev: b, provider: p, change, latest } = r;
   const result = (group, title, action) => ({ group, title, action });
+  if (r.syncHeld) return result("limited", r.sourceIssue, "ตรวจรายงานต้นทางแล้วดึงช่วงนี้ใหม่ก่อนประเมินผล");
+  if (r.sourceIssue) {
+    const zero = a.count === w.days && !a.provisional && !r.stale && a.spend > 0 && a.results === 0;
+    return result(zero ? "check" : "limited", r.sourceIssue,
+      (zero ? "จ่ายแล้วได้ 0 ผลในข้อมูลที่แสดง · " : "") +
+      (r.liveOnly ? "ใช้ดูยอดรายงานเท่านั้น" : "แสดงยอดซิงก์ · ตรวจแหล่งข้อมูลก่อนสรุปผล"));
+  }
   if (latest.status && ["PAUSED", "REMOVED", "DELETED", "ARCHIVED", "CAMPAIGN_PAUSED"].includes(latest.status)) {
     return result("off", "แคมเปญหยุดอยู่", "ใช้ผลย้อนหลังเป็นข้อมูลอ้างอิง ตรวจสถานะในบัญชีก่อนวางแผนใหม่");
   }
   if (r.rows.some((f) => f.unverified && f.day >= w.start)) {
     return result(
       "limited",
-      "ยืนยันชนิดผลของ ChatGPT Ads ไม่ครบ",
-      "ตรวจประวัติการซิงก์และชนิดเหตุการณ์ Pixel ให้ตรงกันทุกวัน จึงจะรวมผลหรือเทียบต้นทุนได้",
+      "ยืนยันชนิดผลของ " + channels[p] + " ไม่ครบ",
+      "ตรวจชนิดผลลัพธ์ที่บันทึกไว้ในรอบซิงก์ของแต่ละวันก่อนรวมผลหรือเทียบต้นทุน",
     );
   }
-  if (r.stale || a.count < w.days || a.spend == null || a.results == null || !unit) {
+  if (!r.complete) {
     return result(
       "limited",
-      r.stale
-        ? "ต้องตรวจสถานะการซิงก์"
-        : a.count < w.days
-        ? `พบข้อมูล ${a.count} จาก ${w.days} วัน`
-        : "ข้อมูลผลลัพธ์หรือต้นทุนไม่ครบ",
+      r.stale ? "ต้องตรวจสถานะการซิงก์" : a.provisional ? "มีข้อมูลวันที่ยังไม่เต็มวัน"
+        : a.count < w.days ? `พบข้อมูล ${a.count} จาก ${w.days} วัน` : "ข้อมูลผลลัพธ์หรือต้นทุนไม่ครบ",
       "ดูวันที่มีข้อมูลและการตั้งค่าเหตุการณ์ก่อน วันที่ไม่มีแถวอาจหยุดส่งโฆษณาหรือยังไม่ซิงก์",
     );
   }
@@ -112,8 +134,8 @@ function diagnose(r, w) {
   if (a.results === 0) {
     return result("check", `ใช้ ${cash(a.spend, r.currency)} แพลตฟอร์มนับได้ 0 ผล`, investigate[p] + " ผลอาจเข้าย้อนหลัง");
   }
-  if (r.rows.some((f) => f.unverified)) {
-    return result("limited", "ช่วงก่อนหน้ายืนยันชนิดผลไม่ได้", "ตรวจประวัติการซิงก์ ChatGPT Ads ให้ชนิดผลตรงกันทั้งสองช่วง");
+  if (r.previousEventIssue) {
+    return result("limited", r.previousEventIssue, "ตรวจชนิดผลในประวัติการซิงก์ แล้วเลือกช่วงที่นับเหตุการณ์เดียวกัน");
   }
   if (!r.comparable) {
     return result("limited", "ฐานเปรียบเทียบยังไม่ครบ", "ตรวจช่วงก่อนหน้าและวันเริ่มแคมเปญ ลองเปลี่ยนเป็นช่วงสั้นที่มีข้อมูลครบ");
@@ -159,6 +181,13 @@ export function eventDays(runs, account, w) {
   return events;
 }
 
+export function staleConnection(link, today) {
+  if (!link) return false;
+  const lastSync = Date.parse(link.last_success_at);
+  return link.status !== "connected" || !!link.last_error_code || !Number.isFinite(lastSync) ||
+    lastSync < Date.parse(today + "T00:00:00+07:00");
+}
+
 export function campaignFacts({ cards, connections = [], snapshots = [], brands, w, demo = false, coverage = [] }) {
   const buckets = new Map(), facts = [], budgets = new Map(), runs = new Map();
   const conn = new Map((connections ?? []).map((c) => [c.id, c]));
@@ -170,7 +199,7 @@ export function campaignFacts({ cards, connections = [], snapshots = [], brands,
   for (const c of cards) {
     if (!names.has(c.brand_id) || (demo && c.track !== "project")) continue;
     const provider = demo ? Object.keys(channels).find((p) => channels[p] === adPlatformOf(c)) : c.source;
-    const day = c.fact_date ?? (demo ? (c.brief?.publish_at ?? c.metrics?.measured_at)?.slice(0, 10) : null);
+    const day = demo ? factDay(c) : c.fact_date;
     if (!Object.hasOwn(channels, provider) || !day || day < w.before || day > w.end) continue;
     const m = c.metrics ?? {},
       currency = c.currency ?? "THB",
@@ -178,14 +207,19 @@ export function campaignFacts({ cards, connections = [], snapshots = [], brands,
     const account = c.connection_id ?? c.account_id ?? (demo ? "demo" : null), brandId = c.brand_id;
     const event = provider === "google" ? "conversions" : c.result_event ?? m.result_event;
     const unit = eventOf(provider, event) ?? (demo ? "ผลตัวอย่าง" : null);
-    if (!demo && provider === "openai" && !runs.has(account)) runs.set(account, eventDays(coverage, account, w));
-    const unverified = !demo && provider === "openai" && runs.get(account).get(day) !== event;
+    const checkRun = !demo && provider === "openai" && c.result_verified == null && !c.account_level;
+    if (checkRun && !runs.has(account)) runs.set(account, eventDays(coverage, account, w));
+    const unverified = c.result_verified === false || (checkRun && (!event || runs.get(account).get(day) !== event));
     const fact = {
       day,
+      sourceIssue: c.sourceIssue,
+      syncHeld: c.syncHeld,
+      provisional: c.provisional,
       spend: m.spend,
       clicks: m.clicks,
       impressions: m.impressions,
       results: unverified ? null : m.leads,
+      event,
       unit,
       provider,
       currency,
@@ -206,17 +240,13 @@ export function campaignFacts({ cards, connections = [], snapshots = [], brands,
         id,
         brandId,
         brand: names.get(brandId),
+        liveOnly: !!c.live,
         account,
         accountId: c.account_id,
         event,
         unit,
         currency,
-        stale: !c.live &&
-          Boolean(
-            link &&
-              (link.status !== "connected" || link.last_error_code || !link.last_success_at ||
-                Date.parse(link.last_success_at) < Date.parse(w.today + "T00:00:00+07:00")),
-          ),
+        stale: !c.live && staleConnection(link, w.today),
         latest: {
           status: c.liveStatus || (fresh && (budget.effective_status ?? budget.status)),
           learning: fresh && budget.learning,
@@ -238,14 +268,35 @@ export function campaignFacts({ cards, connections = [], snapshots = [], brands,
 export function analyze(input) {
   const { w } = input;
   const { facts, all } = campaignFacts(input);
+  // Calendar comparisons (e.g. month-to-date) can leave a gap between windows.
+  const prior = new Map();
+  const campaign = (r) => JSON.stringify([r.provider, r.brandId, r.account, r.id, r.currency]);
+  for (const row of all) {
+    row.rows = row.rows.filter((f) => f.day <= w.until || f.day >= w.start);
+    const key = campaign(row);
+    if (!prior.has(key)) prior.set(key, []);
+    for (const fact of row.rows) if (fact.day <= w.until) prior.get(key).push(fact);
+  }
   const rows = [];
   for (const r of all) {
     const current = r.rows.filter((f) => f.day >= w.start);
     if (!current.length) continue;
     r.now = measure(current);
-    r.prev = measure(r.rows.filter((f) => f.day < w.start));
-    r.complete = !r.stale && !!r.unit && r.now.count === w.days && r.now.spend != null && r.now.results != null;
-    r.comparable = r.complete && r.prev.count === w.days && r.prev.spend != null && r.prev.results != null;
+    const previous = prior.get(campaign(r));
+    // Preserve spend and clicks across an event change, never relabel the old results.
+    const changed = previous.some((f) => f.event !== r.event || f.unverified);
+    if (changed) {
+      r.previousEventIssue = previous.some((f) => f.unverified || !f.unit)
+        ? "ช่วงก่อนหน้ายืนยันชนิดผลไม่ได้" : "ชนิดผลลัพธ์ต่างกันระหว่างช่วง";
+    }
+    r.prev = measure(changed ? previous.map((f) => ({ ...f, results: null })) : previous);
+    const held = r.rows.find((f) => f.syncHeld);
+    r.syncHeld = !!held;
+    r.sourceIssue = held?.sourceIssue || r.rows.find((f) => f.sourceIssue)?.sourceIssue;
+    r.coverage = comparisonCoverage(w, r.now.count, r.prev.count, r.now.provisional || r.prev.provisional);
+    r.complete = !r.sourceIssue && !r.stale && !!r.unit && !r.now.provisional && r.now.count === w.days &&
+      r.now.spend != null && r.now.results != null;
+    r.comparable = r.complete && !r.previousEventIssue && !r.coverage.issue && r.prev.spend != null && r.prev.results != null;
     r.change = r.comparable ? delta(r.now.cost, r.prev.cost) : null;
     Object.assign(r, diagnose(r, w));
     rows.push(r);
@@ -259,10 +310,12 @@ export function analyze(input) {
     const units = new Set(current.map((f) => f.unit)), currencies = new Set(current.map((f) => f.currency));
     const unit = units.size === 1 && current.every((f) => f.id) ? current[0].unit : null;
     const currency = currencies.size === 1 ? current[0].currency : null;
-    const daily = Array.from(
-      { length: w.days },
-      (_, i) => sum(current.filter((f) => f.day === addDays(w.start, i)), "spend"),
-    );
+    const byDay = new Map();
+    for (const fact of current) {
+      if (!byDay.has(fact.day)) byDay.set(fact.day, []);
+      byDay.get(fact.day).push(fact);
+    }
+    const daily = Array.from({ length: w.days }, (_, i) => sum(byDay.get(addDays(w.start, i)) ?? [], "spend"));
     const campaigns = rows.filter((r) => r.provider === provider);
     const m = measure(current);
     return {

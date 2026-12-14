@@ -1,6 +1,6 @@
 /* งาน sync ของ Meta หนึ่งบัญชี (ไม่แตะฐานข้อมูล) — Edge Function ads-sync เรียกแล้วค่อยเขียนผ่าน RPC
    เทสใน tests/adsSyncJob.test.js */
-import { buildInsightsUrl, chunkRange, dedupeFacts, fetchAllPages, normalizeInsightRow, summarizeFacts, syncError } from "./metaInsights.js";
+import { DEFAULT_LEAD_EVENT, buildInsightsUrl, chunkRange, dedupeFacts, fetchAllPages, normalizeInsightRow, summarizeFacts, syncError } from "./metaInsights.js";
 import {
   DEFAULT_OPENAI_LEAD_EVENT, OPENAI_LEAD_EVENTS, applyEventCounts, eventCounts, eventsRequest, fetchOpenAi, insightsRequest, normalizeOpenAiRow,
 } from "./openaiAdsReports.js";
@@ -14,6 +14,7 @@ export function pickSyncMode(requested, connection = {}) {
 }
 
 export async function collectMetaFacts({ accountId, from, to, config = {}, version, token, fetch, sleep, chunkDays = 7 }) {
+  const leadEvent = config.leadEvent || DEFAULT_LEAD_EVENT;
   const facts = [];
   let pages = 0, retries = 0, rowsRead = 0;
   for (const part of chunkRange(from, to, chunkDays)) {
@@ -21,13 +22,14 @@ export async function collectMetaFacts({ accountId, from, to, config = {}, versi
     const result = await fetchAllPages(url, { fetch, token, sleep });
     pages += result.pages; retries += result.retries; rowsRead += result.rows.length;
     for (const row of result.rows) {
-      const fact = normalizeInsightRow(row, { leadEvent: config.leadEvent, attribution: config.attribution });
+      const fact = normalizeInsightRow(row, { leadEvent, attribution: config.attribution });
       if (fact.fact_date < part.from || fact.fact_date > part.to) throw syncError("INSIGHT_ROW_INVALID", "outside range");
       facts.push(fact);
     }
   }
   const { rows, duplicates } = dedupeFacts(facts);
-  return { facts: rows, summary: { ...summarizeFacts(rows), rowsRead, pages, retries, duplicates } };
+  // ads_replace_daily_facts persists the event in the run summary, alongside the replaced facts.
+  return { facts: rows, summary: { ...summarizeFacts(rows), rowsRead, pages, retries, duplicates, leadEvent } };
 }
 
 /**
@@ -60,6 +62,14 @@ export const API_SYNC_PROVIDERS = ["meta", "google", "openai"];
 
 /* ตัวกรองผลว่างของ provider — OpenAI นับเฉพาะแถวระดับโฆษณาที่มียอดใช้จ่าย */
 export const emptyResultFilter = (provider) => (provider === "openai" ? "level.eq.ad,spend.gt.0" : null);
+
+// Only explicitly recognized database guard failures are safe to report to the client.
+export function syncWriteCode(error) {
+  if (error?.code === "P0001" && ["SYNC_EMPTY_RESULT", "SYNC_PARTIAL_RESULT"].includes(error.message)) {
+    return error.message;
+  }
+  return "SYNC_WRITE_FAILED";
+}
 
 const DAY_MS = 86_400_000;
 const addDays = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
@@ -133,6 +143,7 @@ export async function collectOpenAiFacts({ apiKey, from, to, timezone = "Asia/Ba
     const counts = await fetchEventCounts({ from: part.from, to: part.to, adIds, eventName: leadEvent, timezone, apiKey, fetch, sleep, tally });
     const keys = new Set(chunk.map((f) => `${f.ad_id}|${f.fact_date}`));
     for (const [key, n] of counts) if (n > 0 && !keys.has(key)) unmatchedLeads += n;
+    if (unmatchedLeads > 0) throw syncError("SYNC_PARTIAL_RESULT", "Unmatched conversion events");
     facts.push(...applyEventCounts(chunk, counts));
   }
   const { rows, duplicates } = dedupeFacts(facts);
@@ -145,6 +156,7 @@ export const SYNC_PUBLIC_CODES = new Set([
   "ACCOUNT_ID_INVALID", "GRAPH_VERSION_INVALID", "INSIGHT_ROW_INVALID",
   "META_RATE_LIMIT", "META_TOKEN_INVALID", "META_PERMISSION", "META_TEMPORARY", "META_API_ERROR",
   "META_PAGING_INVALID", "META_TOO_MANY_PAGES", "META_RESPONSE_INVALID", "SYNC_WRITE_FAILED", "SYNC_EMPTY_RESULT", "RECONCILE_FAILED", "CREATIVE_SYNC_FAILED", "CURSOR_INVALID", "META_TOO_MUCH_DATA", "AD_ID_INVALID", "AD_NOT_FOUND", "PREVIEW_FORMAT_INVALID", "PREVIEW_UNAVAILABLE",
+  "SYNC_PARTIAL_RESULT",
   "BUDGET_SYNC_FAILED",   // งบแคมเปญ (หน้า Optimize) ดึง/เขียนไม่ได้ — ค่าแอดยังสำเร็จ
   // Google Ads — รหัสที่หน้าจอแปลเป็นคำไทยได้ ไม่โยน payload ดิบขึ้นจอ
   "GOOGLE_ROW_INVALID", "CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION", "QUOTA_EXCEEDED", "GOOGLE_UNAVAILABLE", "GOOGLE_ERROR", "NOT_PERMITTED", "TOKEN_EXPIRED", "GOOGLE_MANAGER_ACCOUNT",

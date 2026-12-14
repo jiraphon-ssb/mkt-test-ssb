@@ -9,8 +9,8 @@ const SSB_BRAND_IDS = SALES_SOURCE_BRANDS.map((code) => SALE_BRAND_BY_CODE[code]
 const SSB_SOURCE = "crm";
 const DAY = 86_400_000;
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
-/* ทีมกรอกยอดของเมื่อวานตอนเช้า — ขาดได้ 1 วันถือว่าปกติ เกิน 2 วันคือมีอะไรค้าง */
-const SALES_OK_LAG = 2;
+/* วันล่าสุดที่ปิดแล้วคือเมื่อวาน ยอดวันนี้ยังเปลี่ยนได้ */
+const SALES_OK_LAG = 1;
 
 const dayLabel = (iso) => ISO.test(String(iso ?? ""))
   ? new Intl.DateTimeFormat("th-TH", { day: "numeric", month: "short" }).format(new Date(`${iso}T12:00:00`))
@@ -18,14 +18,17 @@ const dayLabel = (iso) => ISO.test(String(iso ?? ""))
 const lagDays = (iso, today) => (ISO.test(String(iso ?? "")) && ISO.test(String(today ?? ""))
   ? Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${iso}T00:00:00Z`)) / DAY) : null);
 
-const latestOf = (rows, keep) => {
+const salesDays = (rows, keep, today) => {
   let latest = null;
+  let closed = false;
   for (const row of rows ?? []) {
     if (!keep(row)) continue;
     const day = String(row?.fact_date ?? "");
-    if (ISO.test(day) && (latest === null || day > latest)) latest = day;
+    if (!ISO.test(day) || (today && day > today)) continue;
+    if (lagDays(day, today) === 1) closed = true;
+    if (latest === null || day > latest) latest = day;
   }
-  return latest;
+  return { latest, gap: !!today && latest === today && !closed };
 };
 
 /** ป้ายของแหล่งยอดขายหนึ่งแหล่ง — ไม่มีแถวเลย = ยังไม่มีข้อมูล (ไม่ใช่ 0) */
@@ -42,25 +45,31 @@ function salesChip({ key, label, latest, today, waitingText }) {
 /** ป้ายทั้งแถบ: ค่าแอด Meta · ยอดขายพี่ทัช · ยอดขาย JUNTAKARN · เป้าเดือนนี้ */
 export function sourceChips({ summary = {}, sales = [], salesGoals = [], today = null, month = null } = {}) {
   const ym = month ?? String(today ?? "").slice(0, 7);
-  const metaLag = lagDays(summary.to, today);
+  const adDate = summary.accountHealth ? summary.through : summary.to;
+  const problems = (summary.accountHealth ?? []).filter((a) => a.problem);
+  const names = { meta: "Meta", google: "Google", openai: "ChatGPT", tiktok: "TikTok" };
+  const issues = problems.map((a) => [names[a.provider] || a.provider, a.name, a.through ? "ถึง " + dayLabel(a.through) : "ยังยืนยันวันไม่ได้"].join(" "));
   const chips = [{
-    key: "meta",
-    label: "ค่าแอด Meta",
-    value: [summary.accounts ? `${summary.accounts} บัญชี` : "ยังไม่มีบัญชี", summary.to ? `ถึง ${dayLabel(summary.to)}` : "ยังไม่มีข้อมูล"].join(" · "),
-    tone: !summary.accounts || !summary.to ? "muted" : metaLag != null && metaLag > 1 ? "warn" : "ok",
-    fresh: summary.to ?? null, issue: "stale",
+    key: "meta", label: "ค่าแอด",
+    value: issues.length ? issues.join(" · ") : [summary.accounts ? `${summary.accounts} บัญชี` : "ยังไม่มีบัญชี", adDate ? `ถึง ${dayLabel(adDate)}` : "ยังไม่มีข้อมูล"].join(" · "),
+    tone: problems.length ? "warn" : !summary.accounts || !adDate ? "muted" : lagDays(adDate, today) > 1 ? "warn" : "ok",
+    fresh: adDate ?? null, issue: "stale",
   }];
-
-  chips.push(salesChip({
-    key: "sales", label: "ยอดขาย TD · JD · TA", today,
-    latest: latestOf(sales, (row) => (row?.source ?? SSB_SOURCE) === SSB_SOURCE && SSB_BRAND_IDS.includes(row?.brand_id)),
-    waitingText: "ยังไม่มีข้อมูล",
-  }));
-  chips.push(salesChip({
-    key: "jk", label: "ยอดขาย JUNTAKARN", today,
-    latest: latestOf(sales, (row) => row?.source === JK_SOURCE && row?.brand_id === JK_BRAND_ID),
-    waitingText: "รอเชื่อมแหล่งข้อมูล",
-  }));
+  const crmDays = SSB_BRAND_IDS.map((id) => salesDays(sales, (row) => (row?.source ?? SSB_SOURCE) === SSB_SOURCE && row?.brand_id === id, today));
+  const missing = SALES_SOURCE_BRANDS.filter((_, i) => !crmDays[i].latest);
+  const gaps = SALES_SOURCE_BRANDS.filter((_, i) => crmDays[i].gap);
+  const crm = salesChip({ key: "sales", label: "ยอดขาย TD · JD · TA", today,
+    latest: missing.length ? null : crmDays.map((d) => d.latest).sort()[0], waitingText: "ยังไม่มีข้อมูล" });
+  if (missing.length && missing.length < crmDays.length) {
+    Object.assign(crm, { tone: "warn", value: "ขาด " + missing.join(" · "), issue: "incomplete" });
+  } else if (gaps.length) {
+    Object.assign(crm, { tone: "warn", value: "ขาดยอดเมื่อวาน " + gaps.join(" · "), fresh: null, issue: "incomplete" });
+  }
+  chips.push(crm);
+  const jkDays = salesDays(sales, (row) => row?.source === JK_SOURCE && row?.brand_id === JK_BRAND_ID, today);
+  const jk = salesChip({ key: "jk", label: "ยอดขาย JUNTAKARN", today, latest: jkDays.latest, waitingText: "รอเชื่อมแหล่งข้อมูล" });
+  if (jkDays.gap) Object.assign(jk, { tone: "warn", value: "ขาดยอดเมื่อวาน", fresh: null, issue: "incomplete" });
+  chips.push(jk);
 
   /* เป้าเดือนนี้ — ตัวเลขเทียบเป้าทั้งหน้าอยู่กับเป้าของเดือนนี้ ถ้าขาดแบรนด์ไหนต้องรู้ตรงนี้ ไม่ใช่ไปเจอตอนอ่านกราฟ
      นับทุกแบรนด์ที่มีแหล่งยอดขาย (รวม JUNTAKARN ตั้งแต่ 18 ก.ย. 69) — เป้าอาจมาจากระบบขาย ระบบ TMK หรือตั้งเองก็ได้
@@ -82,7 +91,7 @@ export function sourceChips({ summary = {}, sales = [], salesGoals = [], today =
 /** ที่มาของแต่ละตัวเลขบนหน้า — จับคู่ ระบบ → ตัวชี้วัด (ของเดิมเป็นชุดคำคั่นจุดที่แยกไม่ออกว่าอะไรคู่กับอะไร) */
 export const SOURCE_LEGEND = [
   { from: "ระบบขาย", metrics: "ยอดขาย · เป้า · funnel · คนทักที่ทีมกรอก" },
-  { from: "Meta Ads", metrics: "ค่าแอด · การซื้อ · คนทักจากแอด · Creative" },
+  { from: "บัญชีโฆษณา", metrics: "ค่าแอด · ผลลัพธ์ที่แต่ละแพลตฟอร์มรายงาน · Creative" },
 ];
 
 /** หัวแถบ: บอกว่ากำลังดูของจริง และแหล่งไหนยังไม่พร้อม */

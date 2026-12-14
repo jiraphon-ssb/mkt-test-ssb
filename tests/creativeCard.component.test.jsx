@@ -45,8 +45,12 @@ describe("CreativeCard", () => {
 /* 26 ก.ย. (สเปก creative-page-hierarchy): ตัวเลข 4 ช่องคงที่ทุกใบ · แคปชั่นอยู่ในหน้าต่างเท่านั้น · ROAS ไม่หลอกตา */
 describe("CreativeCard — ตัวเลขที่ใช้คัดชิ้นงาน", () => {
   const facts = () => [...document.querySelectorAll(".cc-facts > div")].map((d) => [d.querySelector("dt").textContent, d.querySelector("dd")]);
+  it("ChatGPT Ads ระบุชนิดผลลัพธ์และแพลตฟอร์มให้ตรงกับข้อมูล", () => {
+    render(<CreativeCard row={row({ platform: "ChatGPT Ads", resultLabel: "Conversions", resultEvents: ["conversions"], cpl: 20 })} onOpen={() => {}} />);
+    expect(facts().map(([k]) => k)).toEqual(["ค่าแอด", "ต้นทุนต่อ Conversions", "CTR ลิงก์", "ROAS (ChatGPT)"]);
+  });
   it("4 ช่อง: ค่าแอด · ต่อผลลัพธ์ · CTR ลิงก์ · ROAS · ไม่มีแคปชั่นบนการ์ด", () => {
-    render(<CreativeCard row={row({ cpl: 43.67, linkCtr: 0.0123, roas: null })} onOpen={() => {}} />);
+    render(<CreativeCard row={row({ platform: "Meta Ads", resultEvents: ["messaging_conversation_started_7d"], cpl: 43.67, linkCtr: 0.0123, roas: null })} onOpen={() => {}} />);
     expect(facts().map(([k]) => k)).toEqual(["ค่าแอด", "ต้นทุนต่อแชท", "CTR ลิงก์", "ROAS (Meta)"])   // อาร์ต 9 ธ.ค. 69 "เอาเป็นต้นทุนต่อแชท";
     expect(facts().map(([, v]) => v.textContent)).toEqual(["฿7,186.01", "฿43.67", "1.23%", "—"]);
     expect(screen.queryByText("กำลังวางแผนจัดงานอีเวนท์")).toBeNull();

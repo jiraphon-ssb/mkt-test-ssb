@@ -20,6 +20,8 @@ import { applyConnectionResult, applyCoverage, applyReconciliation, latestReconc
 import { missingDaysOf, planSyncJobs, runsCovering } from "../../../../supabase/functions/_shared/adsBackfill.js";
 import { todayInTimeZone } from "../../../../supabase/functions/_shared/metaInsights.js";
 import { DAILY_RUN_LABEL, DAILY_WINDOW_LABEL } from "../../../../supabase/functions/_shared/dailySchedule.js";
+import { SALES_MIN_LOOKBACK_DAYS } from "../../../../supabase/functions/_shared/salesBridge.js";
+import { failedSalesTasks } from "../../../../supabase/functions/_shared/salesJobs.js";
 import { monthsBackStart } from "../../../../supabase/functions/_shared/salesInventory.js";
 import { adsErrorText } from "./adsSyncMessages.js";
 import { loadPilotFacts } from "./useAdsData.js";
@@ -39,6 +41,14 @@ import { isSupabaseConfigured } from "../../../foundation/data/supabaseClient.js
 import { Phrases } from "../ui/Phrases.jsx";
 import "./adsWorkspace.css";
 import "./syncStatus.css";
+
+// A request may return 200 with a skipped source or partial result.
+function salesRunFailure(result) {
+  if (result?.error || result?.skipped) return result.error || result.skipped;
+  const failed = failedSalesTasks(result);
+  if (failed.length) return result[failed[0]]?.error || "SALES_SYNC_FAILED";
+  return !Number.isFinite(result?.written) || ["failed", "partial"].includes(result?.status) ? "SALES_SYNC_FAILED" : null;
+}
 
 const when = (value) => value ? new Intl.DateTimeFormat("th-TH", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value)) : "—";
 const clock = (value) => value ? new Intl.DateTimeFormat("th-TH", { hour: "2-digit", minute: "2-digit" }).format(new Date(value)) : "—";
@@ -256,7 +266,7 @@ export function SyncStatusView() {
     // สถานะบัญชีจริงอ่านได้ทุกคนที่ล็อกอิน (RLS read authenticated) — ถ้ากั้นเฉพาะหัวหน้าทีม คนอื่นจะเห็นค่าเก่าในหน้าตั้งค่า
     connections: !demo ? () => apiClient.ads.connections() : null,
     recons: () => apiClient.ads.reconciliations(),
-    coverage: !demo ? () => apiClient.ads.syncCoverage() : null,
+    coverage: !demo ? () => apiClient.ads.syncCoverage({ includeRejected: true }) : null,
     ticks: () => apiClient.ads.cronTicks(300),
     pipes: () => apiClient.ads.pipelineRuns({ limit: 200 }),
     // หน้านี้ต้องเห็นยอด JUNTAKARN (source 'tmk') ด้วย ไม่งั้นแถว JK บอก "รอเชื่อมแหล่งข้อมูล" ทั้งที่ข้อมูลเข้าฐานแล้ว
@@ -397,12 +407,18 @@ export function SyncStatusView() {
     finally { setSalesBusy(null); reload(); }
   };
   const checkSales = () => salesAction("check", async () => { setCheckResult(await apiClient.ads.salesCheck()); setTab("sales"); });
-  const surveySales = () => salesAction("inventory", async () => { await apiClient.ads.salesInventory(); toast?.("สำรวจแหล่งข้อมูลของระบบขายแล้ว", "ok"); });
+  const surveySales = () => salesAction("inventory", async () => {
+    const report = await apiClient.ads.salesInventory();
+    const ok = report?.status === "success";
+    toast?.(ok ? "สำรวจแหล่งข้อมูลของระบบขายแล้ว" : "สำรวจแหล่งข้อมูลของระบบขายไม่ครบ ดูรายละเอียดที่แท็บยอดขาย", ok ? "ok" : "bad");
+  });
   /* ดึงยอดขาย — คืนผลเป็นข้อความสั้น ไม่ toast เอง เพื่อให้ "ดึงข้อมูลทั้งหมด" รวมผลเป็นข้อความเดียว */
   const runSalesSync = async () => {
     setSalesBusy("sync");
     try {
       const out = await apiClient.ads.salesSync();
+      const failure = salesRunFailure(out);
+      if (failure && !out?.jk?.error && !out?.goals?.error && !out?.jkGoals?.error) throw new Error(failure);
       const jk = out.jk?.error ? adsErrorText(out.jk.error, "ยอด JUNTAKARN ไม่เข้า") : out.jk?.written ? `JUNTAKARN ${out.jk.written.toLocaleString("th-TH")} วัน` : null;
       /* รอบเดียวกันดึงเป้ามาด้วย (ระบบขายพี่ทัช + ระบบ TMK) — แยกผลออกมาให้ไทม์ไลน์มีขั้น "เป้า" ของตัวเอง
          ไม่งั้นคนกดไม่รู้ว่าเป้าถูกดึงไปแล้วหรือยัง */
@@ -432,7 +448,12 @@ export function SyncStatusView() {
     const failed = [];
     for (const [index, range] of ranges.entries()) {
       setSalesBusy(`backfill:${index + 1}/${ranges.length}`);
-      try { await apiClient.ads.salesSync(range); } catch (error) { failed.push(`${range.from.slice(0, 7)} (${adsErrorText(error, "ไม่สำเร็จ")})`); }
+      try {
+        const failure = salesRunFailure(await apiClient.ads.salesSync(range));
+        if (failure) throw new Error(failure);
+      } catch (error) {
+        failed.push(`${range.from.slice(0, 7)} (${adsErrorText(error, "ไม่สำเร็จ")})`);
+      }
     }
     toast?.(failed.length ? `ดึงย้อนหลังสำเร็จ ${ranges.length - failed.length}/${ranges.length} เดือน · ไม่สำเร็จ: ${failed.join(", ")}` : `ดึงย้อนหลังครบ ${ranges.length} เดือน`, failed.length ? "bad" : "ok");
     await loadPilotFacts({ force: true });
@@ -450,7 +471,7 @@ export function SyncStatusView() {
     step("facts", "running", "กำลังวางแผนช่วงที่ต้องดึง");
     try {
       const ids = new Set(syncable.map((row) => row.connectionId));
-      const [connections, coverage] = await Promise.all([apiClient.ads.connections(), apiClient.ads.syncCoverage()]);
+      const [connections, coverage] = await Promise.all([apiClient.ads.connections(), apiClient.ads.syncCoverage({ includeRejected: true })]);
       const targets = connections.filter((c) => ids.has(c.id));
       const jobs = planSyncJobs({ connections: targets, runs: coverage, todayOf: (tz) => todayInTimeZone(new Date(), tz) });
       const result = await runSyncJobs(jobs, (id, mode, range) => apiClient.ads.sync(id, mode, range), (done, total) => {
@@ -523,12 +544,12 @@ export function SyncStatusView() {
     reload();
     loadPilotFacts({ force: true });
   };
-  const syncAll = () => startRun(ALL_STEPS, "all");   // ชุดเดียวกับรอบอัตโนมัติ 09:00 (ดู ALL_STEPS)
+  const syncAll = () => startRun(ALL_STEPS, "all");   // ชุดเดียวกับรอบอัตโนมัติ 07:30 (ดู ALL_STEPS)
   /* กำลังดึงอยู่ = ห้ามเปลี่ยนหน้า (อาร์ต 29 ก.ย.) — นับทั้งงานที่วิ่งอยู่ และช่วงรอยต่อระหว่างขั้นของรอบที่ยังไม่จบ */
   const locked = busy || Boolean(run && !runEnded(run));
   const syncNow = () => startRun(["facts", "creatives"], "ads");
   const syncSales = () => startRun(["sales", "goals"], "sales");
-  /* ยอดค้างบัญชีแอด + รายการตัดบัตร (หน้าบิล) — ปกติ ads-cron ทำให้ทุกเช้า 09:00
+  /* ยอดค้างบัญชีแอด + รายการตัดบัตร (หน้าบิล) — ปกติ ads-cron ทำให้ทุกเช้า 07:30
      ใช้ทั้งขั้นสุดท้ายของ "ดึงข้อมูลทั้งหมด" (29 ก.ย.: เดิมขาดขั้นนี้ ปุ่มจึงได้ข้อมูลไม่เท่ารอบ 9 โมง) และเมนูดึงยอดค้างเดี่ยวๆ */
   const runBilling = async () => {
     setSnapBusy(true);
@@ -626,7 +647,7 @@ export function SyncStatusView() {
                 <Download size={14} aria-hidden="true" /><span><b>ดึง{syncLabel} เท่านั้น</b><small>เติมช่วงวันที่ขาด + 3 วันล่าสุด แล้วดึง Creative ต่อ</small></span>
               </button>
               <button type="button" role="menuitem" onClick={syncSales} disabled={busy}>
-                <ShoppingBag size={14} aria-hidden="true" /><span><b>ดึงยอดขายเท่านั้น</b><small>ย้อน 14 วัน ทุกแบรนด์ที่เชื่อมแหล่งแล้ว</small></span>
+                <ShoppingBag size={14} aria-hidden="true" /><span><b>ดึงยอดขายเท่านั้น</b><small>ย้อน {SALES_MIN_LOOKBACK_DAYS} วัน ทุกแบรนด์ที่เชื่อมแหล่งแล้ว</small></span>
               </button>
               <button type="button" role="menuitem" onClick={snapshotNow} disabled={busy}>
                 <CalendarClock size={14} aria-hidden="true" /><span><b>ดึงยอดค้างบัญชีแอด</b><small>เก็บยอดค้าง · สถานะบัญชี · บัญชีนอกระบบ · รายการตัดบัตร เดี๋ยวนี้ (ปกติเก็บเองทุกเช้า {DAILY_RUN_LABEL} น.)</small></span>

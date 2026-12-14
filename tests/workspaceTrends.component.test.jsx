@@ -16,8 +16,8 @@ const card = (brand_id, day, metrics) => ({ id: `${brand_id}-${day}`, track: "pr
 const v = {
   range: { start: local(2026, 9, 1), end: local(2026, 9, 3) }, before: { start: local(2026, 8, 30), end: local(2026, 9, 1) },
   compareLabel: "ช่วงก่อนหน้า", revenueBasis: "total",
-  brands: [{ id: "b_td", name: "TEAMDEE" }, { id: "b_jt", name: "JUNTAKARN" }],
-  scoped: [card("b_td", 1, { spend: 1000, revenue: 500 }), card("b_jt", 1, { spend: 4000, revenue: 900 })],
+  brands: [{ id: "b_td", name: "TEAMDEE" }, { id: "b_other", name: "Other" }],
+  scoped: [card("b_td", 1, { spend: 1000, revenue: 500 }), card("b_other", 1, { spend: 4000, revenue: 900 })],
 };
 v.scopedAll = v.scoped;
 const sales = [
@@ -193,8 +193,8 @@ describe("WorkspaceTrends — รูปแบบกราฟ เส้น / แ�
 /* ตรวจรอบ 28 ก.ย.: กล่อง funnel ขึ้นคนทัก 3,894 (ไม่รวม JUNTAKARN) แต่กราฟขึ้น 6,544 หารเป้าชุดเดียวกัน → 176.99% แทน 105.32%
    → แท็บขั้น funnel ในภาพรวมนับเฉพาะแบรนด์ชุดเดียวกับกล่อง funnel (v.funnelBrandIds) และบอกว่าไม่รวมแบรนด์ไหน */
 describe("WorkspaceTrends — ขั้น funnel ใช้ชุดแบรนด์เดียวกับกล่อง funnel", () => {
-  const jt = [{ brand_id: "b_jt", fact_date: "2026-09-01", gross_revenue: 9000, revenue_new: 9000, inquiries: 30, inquiry_filled: true, qualified_leads: null, deposits: null, orders: 5, orders_new: 5 }];
-  const vF = { ...v, funnelBrandIds: ["b_td"], funnelExcluded: ["JUNTAKARN"] };
+  const jt = [{ brand_id: "b_jt", fact_date: "2026-09-01", gross_revenue: 9000, revenue_new: 9000, inquiries: 30, inquiry_filled: true, qualified_leads: null, deposits: null, orders: 5, orders_new: 5 }, { brand_id: "b_jt", fact_date: "2026-09-02", source: "tmk", gross_revenue: 0, revenue_new: 0, inquiries: 0, inquiry_filled: false, orders: 0, orders_new: 0 }];
+  const vF = { ...v, brands: [v.brands[0], { id: "b_jt", name: "JUNTAKARN" }], funnelBrandIds: ["b_td"], funnelExcluded: ["JUNTAKARN"] };
   it("คนทัก / ยืนยันออเดอร์ / ค่าแอดต่อ Lead ไม่รวม JUNTAKARN · ยอดขายยังรวม", () => {
     render(<WorkspaceTrends v={vF} sales={[...sales, ...jt]} />);
     fireEvent.click(screen.getByRole("button", { name: "คนทัก" }));
@@ -213,8 +213,8 @@ describe("WorkspaceTrends — ขั้น funnel ใช้ชุดแบรน
 /* ตรวจรอบ 28 ก.ย. เช้า: หน้า JUNTAKARN แท็บ Lead ขึ้น "0" และมัดจำขึ้นข้อความซ้อนสองข้อ ("ยังไม่มีข้อมูลในช่วงนี้" + "ยังไม่ตั้งเป้า")
    ระบบ TMK ไม่เก็บขั้น Lead/มัดจำเลย → "—" + บอกว่าระบบนี้ไม่เก็บขั้นนี้ ไม่มีข้อความเป้า (กติกาเดียวกับกล่อง funnel) */
 it("แบรนด์ที่ระบบต้นทางไม่เก็บขั้นนั้น (JUNTAKARN: Lead · มัดจำ) = — + เหตุผลเดียว ไม่ใช่ 0", () => {
-  const jt = [{ brand_id: "b_jt", fact_date: "2026-09-01", source: "tmk", gross_revenue: 9000, revenue_new: 9000, inquiries: 30, inquiry_filled: true, qualified_leads: 0, deposits: 0, orders: 5, orders_new: 5 }];
-  render(<WorkspaceTrends v={{ ...v, monthView: true, summary: {}, goals: { byBrand: { b_jt: {} } } }} brandId="b_jt" sales={jt} />);
+  const jt = [{ brand_id: "b_jt", fact_date: "2026-09-01", source: "tmk", gross_revenue: 9000, revenue_new: 9000, inquiries: 30, inquiry_filled: true, qualified_leads: 0, deposits: 0, orders: 5, orders_new: 5 }, { brand_id: "b_jt", fact_date: "2026-09-02", source: "tmk", gross_revenue: 0, revenue_new: 0, inquiries: 0, inquiry_filled: false, orders: 0, orders_new: 0 }];
+  render(<WorkspaceTrends v={{ ...v, brands: [{ id: "b_jt", name: "JUNTAKARN" }], monthView: true, summary: {}, goals: { byBrand: { b_jt: {} } } }} brandId="b_jt" sales={jt} />);
   mode("สะสม");
   for (const tab of ["Lead", "มัดจำ", "ค่าแอดต่อ Lead"]) {
     fireEvent.click(screen.getByRole("button", { name: tab }));
@@ -245,13 +245,14 @@ describe("WorkspaceTrends — สีเส้น", () => {
   const RESERVED = ["#5B93F5", "#1FB59A", "#5FD9BE", "#E8B65A", "#C98D1F", "#E8596B", "#FF8E9A", "#298362", "#477bc0"].map((c) => c.toLowerCase());
   const colorOf = (label) => chart.last.data.datasets.find((d) => d.label === label).borderColor.toLowerCase();
   it("แยกแบรนด์: สีติดตัวแบรนด์ (สลับลำดับแล้วไม่เปลี่ยน) และไม่ใช้สีที่จองไว้ให้แผน/สถานะ", () => {
-    render(<WorkspaceTrends v={v} sales={sales} />);
+    const brands = [v.brands[0], { id: "b_jt", name: "JUNTAKARN" }];
+    render(<WorkspaceTrends v={{ ...v, brands }} sales={sales} />);
     fireEvent.click(screen.getByRole("checkbox"));
     const td = colorOf("TEAMDEE"), jt = colorOf("JUNTAKARN");
     expect(td).not.toBe(jt);
     for (const c of [td, jt]) expect(RESERVED).not.toContain(c);
     cleanup();
-    render(<WorkspaceTrends v={{ ...v, brands: [...v.brands].reverse() }} sales={sales} />);
+    render(<WorkspaceTrends v={{ ...v, brands: [...brands].reverse() }} sales={sales} />);
     fireEvent.click(screen.getByRole("checkbox"));
     expect(colorOf("TEAMDEE")).toBe(td);
   });

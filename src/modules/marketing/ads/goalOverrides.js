@@ -98,6 +98,12 @@ export function mergeGoals(goals = [], overrides = []) {
        ไม่งั้นหน้าที่อ่าน jsonb (กล่องงบอ่าน platform_budgets.meta · การตัดสินแคมเปญอ่าน caps.cpl)
        จะยังใช้ค่าจากระบบขาย ทั้งที่หน้าตั้งค่ากับตารางเป้าโชว์ค่าที่แก้แล้ว — สองหน้าขัดกันเอง */
     if (row.sources.ad_budget === "manual") row.platform_budgets = { ...(row.platform_budgets ?? {}), meta: row.ad_budget };
+    // TMK คำนวณ ROAS จากยอดเป้าหารงบ จึงต้องคำนวณใหม่เมื่อแก้ฐานใดฐานหนึ่ง
+    if (row.brand_id === "b_jt" && row.goal_source === "tmk_month" &&
+      (row.sources.ad_budget === "manual" || row.sources.sales_target === "manual") && row.sources.roas !== "manual") {
+      row.roas = row.ad_budget > 0 && row.sales_target != null ? row.sales_target / row.ad_budget : null;
+      row.sources.roas = row.roas === null ? null : "derived";
+    }
     if (row.sources.cpl === "manual" && row.caps?.cpl != null) row.caps = { ...row.caps, cpl: row.cpl };
     out.set(keyOf(override.brand_id, month), row);
   }

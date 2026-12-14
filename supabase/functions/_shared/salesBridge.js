@@ -197,7 +197,7 @@ export function goalMonthsFor(today, from, to) {
    → ตัวเลขเดือนนั้นค้างผิดถาวรแบบเงียบ จนกว่าจะมีคนสังเกตแล้วสั่ง backfill มือ
    ต้นเดือนยังย้อนอย่างน้อย MIN วัน เพราะท้ายเดือนก่อนก็ยังถูกแก้อยู่ในช่วงสัปดาห์แรก
    days ที่ส่งมาเอง (backfill มือ) ชนะเสมอ */
-export const SALES_MIN_LOOKBACK_DAYS = 14;
+export const SALES_MIN_LOOKBACK_DAYS = 31;
 /** @param {{to?:string, days?:number|null, minDays?:number}} [opts] @returns {string|null} */
 export function salesLookbackFrom({ to, days = null, minDays = SALES_MIN_LOOKBACK_DAYS } = {}) {
   const end = Date.parse(`${to}T00:00:00Z`);

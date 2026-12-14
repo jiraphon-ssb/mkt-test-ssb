@@ -37,19 +37,32 @@ export function buildAccountSpendUrl({ version, accountId, from, to, attribution
   return url.toString();
 }
 
-export async function fetchRemoteSpend(url, opts) {
-  const { rows } = await fetchAllPages(url, opts);
-  return rows.length ? Number(rows[0]?.spend) || 0 : 0;   // ไม่มีแถว = ช่วงนั้นไม่ได้ยิงแอด = 0
+function readSpend(value, code) {
+  if (typeof value !== "number" && (typeof value !== "string" || !value.trim())) throw syncError(code);
+  const amount = Number(value);
+  if (!Number.isFinite(amount)) throw syncError(code);
+  return amount;
 }
 
-/** รวมค่าแอดฝั่งเราแบบแบ่งหน้า — query(offset, limit) คืน [{spend}] ของหน้า */
+export async function fetchRemoteSpend(url, opts) {
+  const { rows } = await fetchAllPages(url, opts);
+  // Account-level aggregate, with no breakdowns. Only an empty list means no delivery.
+  if (rows.length > 1) throw syncError("META_RESPONSE_INVALID");
+  return rows.length ? readSpend(rows[0]?.spend, "META_RESPONSE_INVALID") : 0;
+}
+
+/** PostgREST can cap a page below the requested limit. Verify the total throughout the read. */
 export async function sumLocalSpend(query, page = 1000) {
-  let total = 0;
-  for (let offset = 0; offset < 500_000; offset += page) {
-    const rows = await query(offset, page);
-    for (const row of rows ?? []) total += Number(row?.spend) || 0;
-    if (!rows || rows.length < page) break;
-  }
+  let total = 0, expected, offset = 0;
+  do {
+    const { data, count } = await query(offset, page);
+    if (!Number.isSafeInteger(count) || count < 0 || count > 500_000 || !Array.isArray(data) ||
+        (expected !== undefined && count !== expected) || offset + data.length > count ||
+        (offset < count && !data.length)) throw syncError("RECONCILE_FAILED");
+    expected = count;
+    for (const row of data) total += readSpend(row?.spend, "RECONCILE_FAILED");
+    offset += data.length;
+  } while (offset < expected);
   return Math.round(total * 10_000) / 10_000;
 }
 
@@ -57,8 +70,11 @@ export async function sumLocalSpend(query, page = 1000) {
 export function compareSpend(localSpend, remoteSpend, tolerance) {
   if (!Number.isFinite(localSpend) || !Number.isFinite(remoteSpend)) return { localSpend, remoteSpend, diffPct: null, status: "failed" };
   if (remoteSpend === 0) return { localSpend, remoteSpend, diffPct: localSpend === 0 ? 0 : null, status: localSpend === 0 ? "passed" : "failed" };
-  const diffPct = Math.round(Math.abs(localSpend - remoteSpend) / Math.abs(remoteSpend) * 10_000) / 100;
-  return { localSpend, remoteSpend, diffPct, status: diffPct <= tolerance ? "passed" : "failed" };
+  const delta = Math.abs(localSpend - remoteSpend);
+  const diffPct = Math.round(delta / Math.abs(remoteSpend) * 10_000) / 100;
+  const allowed = Math.abs(remoteSpend) * tolerance / 100;
+  const epsilon = tolerance > 0 ? Number.EPSILON * Math.max(Math.abs(localSpend), Math.abs(remoteSpend)) : 0;
+  return { localSpend, remoteSpend, diffPct, status: delta <= allowed + epsilon ? "passed" : "failed" };
 }
 
 export function buildReconcileSummary({ windows, tolerance, results }) {

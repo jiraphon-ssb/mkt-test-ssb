@@ -1,4 +1,5 @@
 import { ADS_PROVIDERS, DEFAULT_SOURCE_CONFIG, validateAdsConnection } from "./adsConnectorContract.js";
+import { DAILY_RUN_LABEL, DAILY_DEADLINE_LABEL, dayIn } from "../../../../supabase/functions/_shared/dailySchedule.js";
 import { agoHours } from "./syncOverview.js";
 
 const HOURS = 3_600_000;
@@ -136,7 +137,7 @@ export function normalizeSyncRuns(runs = []) {
 }
 
 /* ── ประวัติตัวดึงอัตโนมัติ (ad_cron_ticks) ── */
-const CRON_STALE_MS = 26 * 3_600_000;   // cron วิ่งแค่ช่วงเช้า 09:00–09:50 — เงียบเกิน 26 ชม. = พลาดรอบเช้าไปแล้ว
+const CRON_STALE_MS = 26 * 3_600_000;   // cron วิ่งแค่ช่วงเช้า 07:30–08:20 — เงียบเกิน 26 ชม. = พลาดรอบเช้าไปแล้ว
 const STUCK_TICK_MS = 10 * 60_000;      // Edge Function ถูกตัดก่อน 10 นาทีเสมอ — ค้างเกินนี้คือ crash
 
 const TICK_CODE = /^[A-Z0-9_]{1,64}$/;
@@ -145,13 +146,20 @@ function tickDetail(detail) {
   const d = detail && typeof detail === "object" ? detail : {};
   const job = (value) => value && typeof value === "object" ? { ok: value.ok === true, rows: Number.isFinite(Number(value.rows)) && value.rows !== null ? Number(value.rows) : null } : null;
   const creatives = Array.isArray(d.creatives) ? d.creatives : [];
+  const accountJobs = ["sync", "reconcile", "creatives"].flatMap((type) =>
+    (Array.isArray(d[type]) ? d[type] : []).filter((item) => item?.connectionId).map((item) => ({
+      key: [type, item.connectionId, item.from, item.to].join("|"), ok: item.ok === true,
+    })));
   const notes = new Set();
-  for (const item of [d.sales, d.inventory, ...creatives, ...(Array.isArray(d.sync) ? d.sync : []), ...(Array.isArray(d.reconcile) ? d.reconcile : [])]) {
+  for (const item of [d.sales, d.inventory, d.billing, ...creatives, ...(Array.isArray(d.sync) ? d.sync : []), ...(Array.isArray(d.reconcile) ? d.reconcile : [])]) {
     for (const code of [item?.code, item?.note]) if (TICK_CODE.test(String(code ?? ""))) notes.add(code);
   }
   return {
     sales: job(d.sales),
     inventory: job(d.inventory),
+    billing: job(d.billing),
+    pending: Math.max(0, Number(d.pending) || 0),
+    accountJobs,
     creatives: creatives.length ? { total: creatives.length, ok: creatives.filter((item) => item?.ok).length } : null,
     notes: [...notes].sort(),
   };
@@ -183,13 +191,39 @@ export function normalizeCronTicks(ticks = []) {
 
 /** ตัวดึงอัตโนมัติยังวิ่งอยู่ไหม — ดูจากรอบล่าสุด ไม่ใช่จากค่าที่ตั้งไว้ */
 export function cronHealth(ticks = [], now = Date.now()) {
-  const latest = [...(ticks ?? [])].filter(Boolean).sort((a, b) => new Date(b.startedAt ?? 0) - new Date(a.startedAt ?? 0))[0];
+  const ordered = [...(ticks ?? [])].filter((r) => r && r.auto !== false && r.source !== "manual")
+    .sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
+  const latest = ordered[0];
   if (!latest) return { state: "idle", label: "ยังไม่เริ่มทำงาน", at: null };
   const at = latest.startedAt ?? null;
   const age = now - Date.parse(at ?? "");
+  const day = dayIn(now);
+  const start = Date.parse(day + "T" + DAILY_RUN_LABEL + ":00+07:00");
+  const deadline = Date.parse(day + "T" + DAILY_DEADLINE_LABEL + ":00+07:00");
+  if (now >= deadline && !(Date.parse(at) >= start)) {
+    return { state: "stale", label: "เลยกำหนดรอบเช้า " + DAILY_DEADLINE_LABEL + " น.", at };
+  }
   if (latest.status === "failed") return { state: "error", label: "รอบล่าสุดไม่สำเร็จ", at };
   // ค้างสถานะ "กำลังทำงาน" นานเกินกว่าที่ Edge Function จะรันได้ = ตายกลางทาง ไม่ใช่กำลังทำงานอยู่จริง
   if (latest.status === "running" && Number.isFinite(age) && age > STUCK_TICK_MS) return { state: "error", label: "รอบล่าสุดค้างกลางทาง", at };
   if (!Number.isFinite(age) || age > CRON_STALE_MS) return { state: "stale", label: "เงียบเกินกำหนด", at };
+  const morning = ordered.filter((r) => Date.parse(r.startedAt) >= start);
+  // A later idle tick cannot clear a failure from a different job or account.
+  const jobs = new Map();
+  for (const row of morning) {
+    for (const item of row.accountJobs ?? []) if (!jobs.has(item.key)) jobs.set(item.key, item.ok);
+  }
+  const outstanding = [...jobs.values()].includes(false) ||
+    ["sales", "inventory", "billing"].some((key) => morning.find((r) => r[key])?.[key]?.ok === false);
+  if (latest.pending > 0 && now >= deadline) {
+    return { state: "error", label: `งานค้างหลัง ${DAILY_DEADLINE_LABEL} น. อีก ${latest.pending} งาน`, at };
+  }
+  if (latest.status === "partial" || latest.failed > 0 || outstanding) {
+    return { state: "error", label: "มีงานที่ยังไม่สำเร็จ", at };
+  }
+  if (now >= deadline && latest.status === "running" && !morning.some((r) => r.status === "success")) {
+    return { state: "stale", label: "รอบเช้ายังไม่เสร็จ", at };
+  }
+  if (latest.pending > 0) return { state: "running", label: `รอรอบถัดไป ${latest.pending} งาน`, at };
   return { state: "healthy", label: "ทำงานปกติ", at };
 }

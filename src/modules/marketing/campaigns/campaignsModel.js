@@ -1,7 +1,8 @@
 /* ตัวเลขทั้งหน้าแคมเปญจากข้อมูล + ตัวกรอง — logic ล้วน (แยกจาก component ให้เทสได้) */
+import { scopeFreshness } from "../ads/adsFreshness.js";
 import { analyticsCards } from "../mktAnalytics.js";
 import { adChannelsByBrand, adsChannelList, filterByChannel, revenueBasisCards } from "../adsOverview.js";
-import { campaignKeyOf, campaignRows, campaignDecision, campaignsByBrand, latestSpendDay, withSpendShare } from "../adsCampaigns.js";
+import { campaignGroupKey, campaignRows, campaignDecision, campaignsByBrand, latestSpendDay, withSpendShare } from "../adsCampaigns.js";
 import { latestBudgets } from "../optimize/optimizeModel.js";
 import { demoMetaBudgets } from "../optimize/demoBudgets.js";
 import { campaignDeliveryOf, statusSnapshotNote } from "../creatives/creativeStatus.js";
@@ -10,6 +11,9 @@ import { combineTargets, normalizeTargets, periodForTargets, plansFromTargets } 
 import { campaignSalesSummary, combineGoalTargets, goalTargetsByBrand, plansFromSalesGoals } from "../ads/salesOverview.js";
 import { SALES_BRAND_IDS } from "../ads/syncSources.js";
 import { campaignRuleOpts, normalizeOptimizeRules } from "../optimize/optimizeRules.js";
+
+export const campaignBudgetIndex = (snapshots) =>
+  latestBudgets(snapshots, (row) => row.connection_id && row.campaign_id ? campaignGroupKey(row) : row.campaign_id);
 
 /* เป้ารวมจากระบบขาย: แบรนด์ที่เลือก หรือถ่วงรวมแบรนด์ที่มีแหล่งยอดขาย (แบรนด์รอเชื่อมไม่ดึงเป้ารวมเป็น null) */
 function realGoalTargets(brands, selectedBrand, salesTargets, salesGoals, goalMonth) {
@@ -34,13 +38,15 @@ export function buildCampaignsModel({ data, ads, inBrandScope, brandFilter, filt
     const scopedAll = revenueBasisCards(analyticsCards(ads.cards).filter(inBrandScope), "total", { mockFallback: ads.mockFallback });
     const scoped = filterByChannel(scopedAll, channel);
     // วันล่าสุดที่มีค่าแอดทั้งระบบ (ไม่ขึ้นกับแบรนด์/ช่องทางที่กรอง) — ตัดช่วง "ล่าสุด/นี้" (ตรวจรอบ 28 ก.ย.) และตัดสิน "หยุดใช้เงินแล้ว"
-    const dataThrough = (ads.source === "meta_pilot" ? syncedThrough(ads.pilot?.summary?.lastSuccessAt) : null) ?? latestSpendDay(analyticsCards(ads.cards));
-    const cutoff = ads.source === "meta_pilot" ? dataCutoff(todayLocal, dataThrough) : null;
-    const range = periodRange(period, customFrom, customTo, new Date(), cutoff);
+    const freshness = scopeFreshness(ads.pilot?.summary, inBrandScope, brandSel);
+    const dataThrough = freshness ? freshness.through : (ads.source === "meta_pilot" ? syncedThrough(ads.pilot?.summary?.lastSuccessAt) : null) ?? latestSpendDay(analyticsCards(ads.cards));
+    const cutoff = freshness ? dataThrough : ads.source === "meta_pilot" ? dataCutoff(todayLocal, dataThrough) : null;
+    const now = new Date(todayLocal + "T12:00:00+07:00");
+    const range = periodRange(period, customFrom, customTo, now, cutoff);
     const before = compareRange(period, range, compare);
     const brands = (data.brands ?? []).filter((b) => b.active !== false && (brandFilter === "all" || b.id === brandFilter || (brandFilter === "multi" && inBrandScope({brand_id:b.id}))));
     const selectedBrand = brandSel === "all" || brands.some((b) => b.id === brandSel) ? brandSel : "all";
-    const month = isoDay(new Date()).slice(0, 7);
+    const month = todayLocal.slice(0, 7);
     const shownFrom = isoDay(new Date(range.start)), shownTo = range.end > range.start ? isoDay(new Date(new Date(range.end).getTime() - 1)) : shownFrom;
     const dataTo = range.end > range.start ? shownTo : isoDay(new Date(new Date(range.start).getTime() - 86_400_000));   // ช่วงว่าง = ไม่มีข้อมูล (shownTo ไว้ทำป้าย)
     /* ข้อมูลจริง = เป้าและงบ Meta จากระบบขายของพี่ทัช (แท็บเป้าของเราถอดแล้ว) · ข้อมูลจำลอง = ค่าที่เคยบันทึกไว้ในตั้งค่า (สาธิตอย่างเดียว) */
@@ -50,10 +56,10 @@ export function buildCampaignsModel({ data, ads, inBrandScope, brandFilter, filt
     const targets = real ? Object.fromEntries(salesTargets) : data.settings?.ads_control?.targets ?? {};
     const { adBudgets } = real
       ? plansFromSalesGoals({ goals: ads.salesGoals, month })
-      : plansFromTargets({ targets, adBudgets: data.ad_budgets ?? [], month, channelsByBrand: adChannelsByBrand(scopedAll, periodRange("mtd", null, null)) });
+      : plansFromTargets({ targets, adBudgets: data.ad_budgets ?? [], month, channelsByBrand: adChannelsByBrand(scopedAll, periodRange("mtd", null, null, now)) });
     const all = campaignRows(scoped, range, {
       brands, adBudgets, campaignBudgets: data.campaign_budgets ?? [],
-      today: isoDay(new Date()), prevRange: before, roasFromMeta: !real, dataThrough,
+      today: todayLocal, prevRange: before, roasFromMeta: !real, dataThrough,
     });
     const q = query.trim().toLowerCase();
     const filtered = all.filter((r) =>
@@ -71,10 +77,17 @@ export function buildCampaignsModel({ data, ads, inBrandScope, brandFilter, filt
     const brandSums = campaignsByBrand(all);
     /* หน้าแคมเปญเจาะ 3 ชั้น (สเปก 2026-12-11-campaign-drilldown): งบ Meta ล่าสุดต่อแคมเปญ
        ข้อมูลจริง = snapshot จาก ads-sync · ข้อมูลตัวอย่าง = งบจำลองชุดเดียวกับหน้า Optimize · ไม่มี = null */
-    const budgets = latestBudgets(real ? (ads.metaBudgets ?? []) : demoMetaBudgets(scoped, range, todayLocal));
+    const budgets = real ? campaignBudgetIndex(ads.metaBudgets) : latestBudgets(demoMetaBudgets(scoped, range, todayLocal));
+    const legacyIds = new Map();
+    for (const card of scoped) {
+      if (!card.campaign_id || (real && (card.connection_id || card.account_id))) continue;
+      const key = campaignGroupKey(card);
+      if (!legacyIds.has(key)) legacyIds.set(key, card.campaign_id);
+    }
     const budgetFor = (row) => {
-      const id = scoped.find((c) => c.campaign_id && campaignKeyOf(c) === row.key)?.campaign_id;
-      return (id && budgets.get(id)) || budgets.get(row.key) || null;
+      if (budgets.has(row.key)) return budgets.get(row.key);
+      const id = legacyIds.get(row.key);
+      return id ? budgets.get(id) ?? null : null;
     };
     return {
       rows, rules, brands, selectedBrand, byBrand: brandSums.byBrand, cards: scoped, prevRange: before, budgetFor,
@@ -88,7 +101,8 @@ export function buildCampaignsModel({ data, ads, inBrandScope, brandFilter, filt
         names: Object.fromEntries(brands.map((b) => [b.id, b.name])),
         spendByBrand: Object.fromEntries(brands.map((b) => [b.id, filtered.filter((r) => r.brandId === b.id).reduce((n, r) => n + (r.spend ?? 0), 0)])),
       }) : null,
-      channelList: adsChannelList(scopedAll), scopeEmpty: all.length === 0, range, dataThrough, cutoff,
+      channelList: adsChannelList(scopedAll), scopeEmpty: all.length === 0, dataThrough, cutoff,
+      range: dataTo >= todayLocal ? { ...range, provisional: true } : range,
       statuses: ["active", "paused"].filter((k) => all.some((r) => deliveryFilterKey(r) === k)),
       loading: real && ["idle", "loading"].includes(ads.pilot?.status),
       loadError: real && ads.pilot?.status === "error",   // ชุด A ข้อ 5 — ห้ามบอกว่าไม่มีข้อมูลแคมเปญ

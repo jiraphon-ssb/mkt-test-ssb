@@ -2,14 +2,16 @@
    สิทธิ์: service role (ads-cron วันละครั้ง) หรือหัวหน้าทีม (ปุ่มในหน้า Sync) · ฝั่งขายอ่านด้วย secret key (SALES_API_KEY)
    ทุกรอบดึงและรอบสำรวจบันทึกลง data_pipeline_runs (โหมดตรวจการเชื่อมต่อไม่บันทึก)
    แหล่ง: RPC sale_dashboard_facts (นิยามเดียวกับแดชบอร์ดขาย) + ตาราง sale_goal / sale_target
-   ดึงย้อนหลัง 14 วันทุกครั้ง เพราะยอดแก้ย้อนหลังได้ (ถอนยืนยัน/ยกเลิก) แล้วทับทั้งช่องวัน×แบรนด์ด้วย external_record_id
+   ดึงย้อนหลัง 31 วันตามค่าเริ่มต้น เพราะยอดแก้ย้อนหลังได้ (ถอนยืนยัน/ยกเลิก) แล้วทับทั้งช่องวัน×แบรนด์ด้วย external_record_id
    ข้อมูลลูกค้าไม่ข้ามมา: ขอ facts แค่ FACT_COLUMNS (ตัดรหัสลูกค้า/ดีล/เซล/ข้อความเหตุผลตั้งแต่ฝั่งขาย) และตรวจซ้ำก่อนเขียน
    แบรนด์: TD · JD · TA เท่านั้น — JK ข้อมูลจริงอยู่อีกโปรเจกต์ (ดู SALES_SOURCE_BRANDS) */
 import { adminClient, corsHeaders, isServiceRole, json, requireTeamLead } from "../_shared/adsOAuth.ts";
 import { finishRun, runCode, startRun } from "../_shared/pipelineRuns.ts";
 import { runTriggerOf } from "../_shared/serviceAuth.js";
 import { SALES_SOURCE_BRANDS, factWindows, factsToDailyRows, goalRowsToSalesGoals } from "../_shared/salesFacts.js";
-import { jkCoveredDays, jkExtraColumns, jkRowsToDailyFacts } from "../_shared/jkFacts.js";
+import { SALES_TASKS, salesTasks } from "../_shared/salesJobs.js";
+import { exactCount, salesControl } from "../_shared/salesWindow.js";
+import { jkExtraColumns, jkRowsToDailyFacts, jkWindowComplete } from "../_shared/jkFacts.js";
 import { jkFactsUrl, jkGoalUrl, jkWindows } from "../_shared/jkBridge.js";
 import { jkGoalExtraColumns, jkGoalRows } from "../_shared/jkGoals.js";
 import {
@@ -22,7 +24,6 @@ import {
   summarizeGoalInventory, summarizePctTargets, summarizeSpendInventory, summarizeTargetInventory,
 } from "../_shared/salesInventory.js";
 
-const LOOKBACK_DAYS = 14;
 const MAX_DAYS = 400;
 const MANUAL_MAX_DAYS = 93;   // ดึงย้อนหลังจากปุ่ม: ครั้งละไม่เกิน ~3 เดือน ให้จบในเพดานเวลาของ function (หน้าจอแบ่งเป็นรายเดือนให้)
 const WINDOW_DAYS = 3;        // 7 วันจริงได้ ~680 แถว → ก้อนละ 3 วัน ~300 แถว เผื่อวันพีคให้ห่างเพดาน 1,000
@@ -156,12 +157,13 @@ Deno.serve(async (request) => {
     };
     const doors = [goals, targets, spend, pct, ap, pl, versions, lines, pipeline, insight];
     const opened = doors.filter((door) => door.state === "open").length;
+    const status = opened === doors.length ? "success" : opened ? "partial" : "failed";
     await finishRun(db, inventoryRun, {
-      status: opened === doors.length ? "success" : opened ? "partial" : "failed",
+      status,
       rowsRead: null, rowsWritten: 0, summary: report,
       errorCode: opened ? null : "SALES_INVENTORY_FAILED",
     });
-    return json(request, report);
+    return json(request, { ...report, status });
   }
 
   // ยังไม่ได้ตั้งค่า = ไม่ใช่ความผิดพลาด — บอกให้รู้แล้วจบ
@@ -169,46 +171,62 @@ Deno.serve(async (request) => {
 
   const today = todayInTimeZone(new Date(), "Asia/Bangkok");
   const to = typeof body?.to === "string" && ISO.test(body.to) ? body.to : today;
-  /* ช่วงเริ่มต้น: ครอบตั้งแต่ต้นเดือนเสมอ (ไม่ใช่ 14 วันตายตัว) — ยอดวันที่ 1-2 ที่ทีมขายแก้
-     กลางเดือนต้องถูกดึงมาทับ ไม่งั้นตัวเลขเดือนนั้นค้างผิดเงียบๆ (แก้ 22 ก.ย. 69) */
+  // ดึงข้ามเดือนได้เพื่อรับยอดที่แก้ย้อนหลัง
   const askedDays = Number(body?.days) > 0 ? Math.min(MAX_DAYS, Number(body.days)) : null;
   const from = typeof body?.from === "string" && ISO.test(body.from) ? body.from
-    : (salesLookbackFrom({ to, days: askedDays, minDays: LOOKBACK_DAYS }) ?? to);
+    : (salesLookbackFrom({ to, days: askedDays }) ?? to);
   if (from > to) return json(request, { error: "SALES_RANGE_INVALID" }, 400);
   const rangeDays = Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
   if (!Number.isFinite(rangeDays) || rangeDays > (trigger === "manual" ? MANUAL_MAX_DAYS : MAX_DAYS)) {
     return json(request, { error: "SALES_RANGE_TOO_LONG", maxDays: trigger === "manual" ? MANUAL_MAX_DAYS : MAX_DAYS }, 400);
   }
 
+  const tasks = salesTasks(auth.user ? null : body?.tasks);
+  const retry = tasks.length < SALES_TASKS.length;
   const runId = await startRun(db, { pipeline: "sales", trigger, userId, rangeFrom: from, rangeTo: to });
   /* ยอด JUNTAKARN ดึงแยกจากยอดพี่ทัช — ผลของมันต้องติดไปกับรอบเสมอ แม้เฟสของพี่ทัชจะล้ม
      (ก่อนหน้านี้เฟสพี่ทัชล้ม = return ก่อนถึงเฟส JK → ยอด JK ไม่อัปเดตเลยทั้งที่ระบบ TMK ปกติ) */
   let jk: { read: number; written: number; error: string | null } = { read: 0, written: 0, error: null };
   let jkGoals: { read: number; written: number; error: string | null; skipped?: string } = { read: 0, written: 0, error: null };
   const failRun = async (code: string, status: number, extra: Record<string, unknown> = {}) => {
-    await finishRun(db, runId, { status: "failed", errorCode: code, summary: { ...extra, jk, jkGoals } });
-    return json(request, { error: code, runId, jk, jkGoals, ...extra }, status);
+    const retryTasks = tasks.filter((task) => task === "jk" ? !!jk.error : task === "jkGoals" ? !!jkGoals.error : true);
+    await finishRun(db, runId, { status: "failed", errorCode: code, summary: { ...extra, jk, jkGoals, tasks, retryTasks } });
+    return json(request, { error: code, runId, jk, jkGoals, retryTasks, ...extra }, status);
   };
 
   const headers = { apikey: key, authorization: `Bearer ${key}`, "content-type": "application/json" };
-  const call = async (target: string, init: RequestInit = {}) => {
-    const response = await fetch(target, { ...init, headers, signal: AbortSignal.timeout(60_000) });
+  const call = async (target: string, init: RequestInit = {}, count?: (total: number | null) => void) => {
+    const response = await fetch(target, { ...init, headers: count ? { ...headers, Prefer: "count=exact" } : headers, signal: AbortSignal.timeout(60_000) });
     const payload = await response.json().catch(() => null);
     if (!response.ok) {
       const code = (payload as { code?: string } | null)?.code ?? null;
       throw fail("SALES_READ_FAILED", { status: response.status, state: doorState(response.status, code) });
     }
     if (!Array.isArray(payload)) throw fail("SALES_RESPONSE_INVALID");
+    if (count) count(exactCount(response.headers?.get("content-range")));
     return payload as Record<string, unknown>[];
   };
 
   /** facts ของช่วงหนึ่ง — ได้ครบเพดานพอดีแปลว่าอาจถูกตัด: แตกเป็นรายวันแล้วขอใหม่ · วันเดียวยังชนเพดาน = หยุด ไม่เขียนข้อมูลขาด */
+  const confirmedEmpty = new Set<string>();
   const factsFor = async (range: { from: string; to: string }): Promise<Record<string, unknown>[]> => {
-    const rows = await call(factsProbeUrl(url), {
+    const init = {
       method: "POST",
       body: JSON.stringify({ p_from: range.from, p_to: range.to, p_brands: SALES_SOURCE_BRANDS, p_scope: "all" }),
-    });
-    if (rows.length < PAGE_LIMIT) return rows;
+    };
+    let count: number | null = null;
+    const rows = await call(factsProbeUrl(url), init, (n) => { count = n; });
+    if (rows.length < PAGE_LIMIT) {
+      if (!rows.length && range.from === from && range.to === to) throw fail("SALES_EMPTY_RESULT");
+      if (count !== rows.length) throw fail("SALES_PARTIAL_RESULT");
+      const check = salesControl(rows, range);
+      const target = new URL(factsProbeUrl(url));
+      target.searchParams.set("or", check.filter);
+      let controlCount: number | null = null;
+      const control = await call(target.toString(), init, (n) => { controlCount = n; });
+      for (const key of check.confirm(control, controlCount)) confirmedEmpty.add(key);
+      return rows;
+    }
     if (range.from === range.to) throw fail("SALES_PAGE_LIMIT", { day: range.from });
     const out: Record<string, unknown>[] = [];
     for (const single of factWindows(range.from, range.to, 1)) out.push(...await factsFor(single));
@@ -221,7 +239,7 @@ Deno.serve(async (request) => {
   const runJk = async (): Promise<{ read: number; written: number; error: string | null }> => {
     const jkUrl = Deno.env.get("JK_API_URL")?.trim();
     const jkKey = Deno.env.get("JK_API_KEY")?.trim();
-    if (!jkUrl || !jkKey) return { read: 0, written: 0, error: null };
+    if (!jkUrl || !jkKey) return { read: 0, written: 0, error: retry ? "JK_NOT_CONFIGURED" : null };
     try {
       const jkRows: Record<string, unknown>[] = [];
       for (const window of jkWindows(from, to)) {
@@ -233,12 +251,11 @@ Deno.serve(async (request) => {
         });
         const payload = await response.json().catch(() => null);
         if (!response.ok) throw fail(`JK_${doorState(response.status, (payload as { code?: string } | null)?.code).toUpperCase()}`);
-        if (Array.isArray(payload)) jkRows.push(...payload);
+        if (!Array.isArray(payload)) throw fail("JK_EMPTY_RESULT");
+        if (jkExtraColumns(payload).length) throw fail("JK_COLUMN_LEAK");
+        if (!jkWindowComplete(payload, window)) throw fail("JK_EMPTY_RESULT");
+        jkRows.push(...payload);
       }
-      if (jkExtraColumns(jkRows).length) throw fail("JK_COLUMN_LEAK");
-      /* RPC การันตี 1 แถวต่อวัน (generate_series) — ได้วันไม่ครบแปลว่าบางก้อนหลุด
-         ถ้าเขียนต่อจะทับวันที่หายเป็นศูนย์ทับยอดจริง (ยอดขายคือตัวตั้งของ ROAS) */
-      if (jkCoveredDays(jkRows, { from, to }) < rangeDays) throw fail("JK_EMPTY_RESULT");
       const jkOut = jkRowsToDailyFacts(jkRows, { from, to }).map((row) => ({ ...row, source_updated_at: new Date().toISOString() }));
       const { error } = await db.from("business_daily_facts").upsert(jkOut, { onConflict: "source,external_record_id" });
       if (error) throw fail("JK_WRITE_FAILED", { detail: error.message });
@@ -258,7 +275,7 @@ Deno.serve(async (request) => {
     const jkUrl = Deno.env.get("JK_API_URL")?.trim();
     const jkKey = Deno.env.get("JK_API_KEY")?.trim();
     // ยังไม่ได้ตั้งคีย์ = ยังไม่เคยยิงไปหา TMK เลย — ต้องแยกจาก "ยิงแล้วเดือนนี้ไม่มีใครตั้งเป้า"
-    if (!jkUrl || !jkKey) return { read: 0, written: 0, error: null, skipped: "JK_NOT_CONFIGURED" };
+    if (!jkUrl || !jkKey) return { read: 0, written: 0, error: retry ? "JK_NOT_CONFIGURED" : null, skipped: "JK_NOT_CONFIGURED" };
     if (!months.length) return { read: 0, written: 0, error: null, skipped: "NO_MONTHS" };
     try {
       const response = await fetch(jkGoalUrl(jkUrl), {
@@ -284,39 +301,48 @@ Deno.serve(async (request) => {
   };
 
   try {
-    jk = await runJk();
+    if (tasks.includes("jk")) jk = await runJk();
     // เป้าตามช่วงที่ดึงยอด — ดึงย้อนหลังแล้วเป้าเดือนนั้นมาด้วย (10 พ.ย. 69)
     const goalMonths = goalMonthsFor(today, from, to);
-    jkGoals = await runJkGoals(goalMonths);
+    if (tasks.includes("jkGoals")) jkGoals = await runJkGoals(goalMonths);
     const facts: Record<string, unknown>[] = [];
-    try {
-      for (const range of factWindows(from, to, WINDOW_DAYS)) facts.push(...await factsFor(range));
-    } catch (error) {
-      const detail = error as { code?: string; status?: number; state?: string; day?: string };
-      console.error("[sales-sync] facts", detail.code, detail.status ?? "", detail.state ?? "", detail.day ?? "");
-      return await failRun(runCode(detail.code, "SALES_READ_FAILED"), 502, { status: detail.status ?? null, state: detail.state ?? null });
-    }
+    let written = 0;
+    if (tasks.includes("crm")) {
+      try {
+        for (const range of factWindows(from, to, WINDOW_DAYS)) facts.push(...await factsFor(range));
+        // ถ้าทั้งแบรนด์หายไปตลอดช่วง ให้ถามเฉพาะแบรนด์นั้นอีกครั้งก่อนเขียนทับทุกวัน
+        const absent = SALES_SOURCE_BRANDS.filter((brand) => !facts.some((f) => f.brand === brand));
+        if (facts.length && absent.length) {
+          let emptyCount: number | null = null;
+          const check = await call(factsProbeUrl(url), {
+            method: "POST", body: JSON.stringify({ p_from: from, p_to: to, p_brands: absent, p_scope: "all" }),
+          }, (n) => { emptyCount = n; });
+          if (check.length || emptyCount !== 0) throw fail("SALES_PARTIAL_RESULT");
+        }
+      } catch (error) {
+        const detail = error as { code?: string; status?: number; state?: string; day?: string };
+        console.error("[sales-sync] facts", detail.code, detail.status ?? "", detail.state ?? "", detail.day ?? "");
+        return await failRun(runCode(detail.code, "SALES_READ_FAILED"), 502, { status: detail.status ?? null, state: detail.state ?? null });
+      }
 
-    // ด่านสุดท้ายก่อนเขียน: ฝั่งขายต้องไม่ส่งคอลัมน์เกินที่ขอ (เช่นถ้ามีคนแก้ฟังก์ชันจนไม่สน select)
-    const { extraColumns } = summarizeFacts(facts);
-    if (extraColumns.length) {
-      console.error("[sales-sync] column leak", extraColumns.join(","));
-      return await failRun("SALES_COLUMN_LEAK", 502);
-    }
-    // ช่วงทั้งหมดไม่มีเหตุการณ์เลย — น่าจะเป็นด่านสิทธิ์ของฝั่งขายคืนชุดว่าง ห้ามเขียนศูนย์ทับของจริง
-    if (!facts.length) return await failRun("SALES_EMPTY_RESULT", 502, { from, to });
+      // ช่วงทั้งหมดไม่มีเหตุการณ์เลย — น่าจะเป็นด่านสิทธิ์ของฝั่งขายคืนชุดว่าง ห้ามเขียนศูนย์ทับของจริง
+      if (!facts.length) return await failRun("SALES_EMPTY_RESULT", 502, { from, to });
 
-    const rows = factsToDailyRows(facts, { from, to }).map((row) => ({ ...row, source_updated_at: new Date().toISOString() }));
-    const { error: writeError } = await db.from("business_daily_facts").upsert(rows, { onConflict: "source,external_record_id" });
-    if (writeError) {
-      console.error("[sales-sync] write", writeError.message);
-      return await failRun("SALES_WRITE_FAILED", 502);
-    }
+      const updated = new Date().toISOString();
+      const rows = factsToDailyRows(facts, { from, to, confirmedEmpty }).map((row) => ({ ...row, source_updated_at: updated }));
+      if (rows.length !== rangeDays * SALES_SOURCE_BRANDS.length) return await failRun("SALES_PARTIAL_RESULT", 502);
+      const { error: writeError } = await db.from("business_daily_facts").upsert(rows, { onConflict: "source,external_record_id" });
+      if (writeError) {
+        console.error("[sales-sync] write", writeError.message);
+        return await failRun("SALES_WRITE_FAILED", 502);
+      }
 
+      written = rows.length;
+    }
     /* เป้า — พังได้โดยไม่ทำให้ยอดขายที่เขียนสำเร็จแล้วพังตาม แต่ต้องบอกในผลลัพธ์ ไม่เงียบ */
     const months = goalMonths;
     let goals: { written: number; bySource: Record<string, number>; error: string | null } = { written: 0, bySource: {}, error: null };
-    try {
+    if (tasks.includes("goals")) try {
       const [goalRows, targetRows] = await Promise.all([call(goalsUrl(url, months)), call(targetsUrl(url, months))]);
       const goalOut = goalRowsToSalesGoals({ goals: goalRows, targets: targetRows });
       if (goalOut.length) {
@@ -333,14 +359,16 @@ Deno.serve(async (request) => {
       goals = { written: 0, bySource: {}, error: runCode(detail.code, "SALES_GOALS_FAILED") };
     }
 
+    const retryTasks = [goals.error && "goals", jk.error && "jk", jkGoals.error && "jkGoals"].filter(Boolean);
+    const status = !retryTasks.length ? "success" : retryTasks.length === tasks.length ? "failed" : "partial";
     await finishRun(db, runId, {
-      status: goals.error || jk.error || jkGoals.error ? "partial" : "success",
-      rowsRead: facts.length + jk.read, rowsWritten: rows.length + jk.written + jkGoals.written,
-      summary: { brands: SALES_SOURCE_BRANDS, goals, months, jk, jkGoals, ssb: { read: facts.length, written: rows.length } },
+      status,
+      rowsRead: facts.length + jk.read, rowsWritten: written + jk.written + jkGoals.written,
+      summary: { brands: SALES_SOURCE_BRANDS, goals, months, jk, jkGoals, tasks, retryTasks, ssb: { read: facts.length, written, confirmedEmpty: confirmedEmpty.size } },
       errorCode: goals.error ?? jk.error ?? jkGoals.error,
     });
-    console.log(`[sales-sync] ${trigger} ${from}→${to} facts=${facts.length} rows=${rows.length} goals=${goals.written} jk=${jk.written}${goals.error ? ` goalsError=${goals.error}` : ""}${jk.error ? ` jkError=${jk.error}` : ""} jkGoals=${jkGoals.written}${jkGoals.error ? ` jkGoalsError=${jkGoals.error}` : ""}`);
-    return json(request, { runId, from, to, read: facts.length, written: rows.length, brands: SALES_SOURCE_BRANDS, goals, jk, jkGoals });
+    console.log(`[sales-sync] ${trigger} ${from}→${to} facts=${facts.length} rows=${written} goals=${goals.written} jk=${jk.written}${goals.error ? ` goalsError=${goals.error}` : ""}${jk.error ? ` jkError=${jk.error}` : ""} jkGoals=${jkGoals.written}${jkGoals.error ? ` jkGoalsError=${jkGoals.error}` : ""}`);
+    return json(request, { runId, status, retryTasks, from, to, read: facts.length, written, brands: SALES_SOURCE_BRANDS, goals, jk, jkGoals });
   } catch (error) {
     // พังนอกเหนือที่คาดไว้ — ปิดรอบให้เป็น failed ไม่ให้ค้าง running ในหน้า Sync
     console.error("[sales-sync] crash", error instanceof Error ? error.message : error);

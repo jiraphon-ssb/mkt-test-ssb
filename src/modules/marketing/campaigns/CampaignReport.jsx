@@ -3,6 +3,7 @@ import { metricText, resultName } from "./campaignInsights.js";
 import { costPerNoun } from "../ads/glossary.js";
 import { fmtInt, fmtNum, fmtPct } from "../dash/charts/theme.js";
 import { reportForNode } from "./campaignExplorer.js";
+import { coverageText } from "./comparisonCoverage.js";
 
 const int = (n) => n == null ? "—" : fmtInt(n);
 const times = (n) => n == null ? "—" : `${fmtNum(n, 2)}×`;
@@ -17,7 +18,7 @@ export function CampaignReport({ node, v, controls, pending, onSelect }) {
     v.prevRange,
   ]);
   const noun = report?.resultLabel || resultName(node);
-  const money = (n) => metricText("spend", n, node.currency);
+  const money = (n, currency = report?.currency) => metricText("spend", n, currency);
   const cplLabel = costPerNoun(noun);
   return (
     <>
@@ -31,6 +32,12 @@ export function CampaignReport({ node, v, controls, pending, onSelect }) {
         )
         : (
           <>
+            {report.coverage?.issue && (
+              <p className="cx-settings-note" role="status">
+                {report.coverage.issue} · {coverageText(report.coverage)} · แสดงยอดเฉพาะวันที่มีข้อมูล
+              </p>
+            )}
+            {report.resultIssue && <p className="cx-settings-note" role="status">{report.resultIssue}</p>}
             <dl className="cx-metrics">
               {[["ใช้ไป", money(report.spend), report.delta.spend], [noun, int(report.leads), report.delta.leads], [
                 cplLabel,
@@ -72,9 +79,12 @@ export function CampaignReport({ node, v, controls, pending, onSelect }) {
                               {child.name}
                             </button>
                           </td>
-                          <td>{money(r?.spend)}</td>
-                          <td>{int(r?.leads)}</td>
-                          <td>{money(r?.cpl)}</td>
+                          <td>{money(r?.spend, r?.currency)}</td>
+                          <td>
+                            {int(r?.leads)}
+                            {r?.eventLabel && r.eventLabel !== noun && <small> {r.eventLabel}</small>}
+                          </td>
+                          <td>{money(r?.cpl, r?.currency)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -125,7 +135,12 @@ export function CampaignReport({ node, v, controls, pending, onSelect }) {
                       <tr key={d}>
                         <td>{day(d)}</td>
                         <td>{money(report.series.spend[i])}</td>
-                        <td>{int(report.series.leads[i])}</td>
+                        <td>
+                          {int(report.series.leads[i])}
+                          {report.series.eventLabels[i] && report.series.eventLabels[i] !== noun && (
+                            <small> {report.series.eventLabels[i]}</small>
+                          )}
+                        </td>
                         <td>{money(report.series.cpl[i])}</td>
                         <td>{times(report.series.frequency[i])}</td>
                         <td>{pct(report.series.ctr[i])}</td>

@@ -1,98 +1,44 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ChevronLeft, ChevronRight, LayoutGrid, RefreshCw, Search, X } from "lucide-react";
-import { apiClient } from "../../../foundation/data/apiClient.js";
+import { ArrowLeft, Check, ChevronLeft, ChevronRight, Undo2 } from "lucide-react";
 import { useApp } from "../useMkt.jsx";
-import { useAdsData } from "../ads/useAdsData.js";
-import { useReportFilters } from "../ui/useReportFilters.js";
 import { useMediaQuery } from "../ui/useMediaQuery.js";
 import { PlatformIcon } from "../ads/PlatformIcon.jsx";
 import {
   addDays,
   analyze,
-  bangkok,
   campaignFacts,
   cash,
   channels,
-  googleDaily,
-  googleMatch,
   groups,
   num,
   percent,
 } from "./optimizeAnalysis.js";
 import { dayOf } from "./optimizeFormat.js";
 import { DetailPanel } from "./OptimizeDetailPanel.jsx";
-import { DateRangePicker } from "../ui/DateRangePicker.jsx";
-import { useCampaignSnapshots } from "../campaigns/useCampaignSnapshots.js";
-import { exampleSettings } from "../campaigns/campaignExamples.js";
-import { applyChanges, reportWindow, trackChanges } from "./changeTracking.js";
-import "../ads/adsWorkspace.css";
+import { applyChanges, trackChanges } from "./changeTracking.js";
 import { BrandMark } from "../ads/BrandMark.jsx";
 import { Dropdown } from "../ui/Dropdown.jsx";
-import "../campaigns/campaignExplorer.css";
-import "../campaigns/campaignLedger.css";
-import "../campaigns/campaignDesk.css";
+import { campaignScope, inChannel, queueRows } from "./campaignQueue.js";
+import { LEVELS, lowVolumeSignal, SIGNALS } from "../campaigns/campaignInsights.js";
 import "./workbench.css";
 
-const dayLabel = (from, to) => from === to ? dayOf(from) : dayOf(from) + " – " + dayOf(to);
-const options = {
-  span: { default: "", allowed: ["7", "14", "28"] },
-  network: { default: "all", allowed: ["all", ...Object.keys(channels)] },
-};
-function useReport(id, w, retry) {
-  const [record, setRecord] = useState(null);
-  const key = id && [id, w.end, w.days, retry].join("/");
-  useEffect(() => {
-    if (!key) return;
-    let stopped = false;
-    const timer = setTimeout(() =>
-      apiClient.ads.googleReports(w.days, true, w.end).then((data) => {
-        if (!stopped) setRecord({ key, data });
-      }).catch(() => {
-        if (!stopped) setRecord({ key, data: null });
-      }), 120);
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-    };
-  }, [key, w.days, w.end]);
-  return { report: key && record?.key === key ? record.data : null, loading: Boolean(key && record?.key !== key) };
+const pendingRule = (row) => !row.done && row.signals.length > 0;
+function ruleSummary(list) {
+  const campaigns = list.filter(pendingRule);
+  const signals = campaigns.reduce((count, row) => count + row.signals.length, 0);
+  return campaigns.length + " แคมเปญ · " + signals + " สัญญาณ";
 }
-function useCoverage(id, retry) {
-  const [result, setResult] = useState(null);
-  useEffect(() => {
-    if (!id) return;
-    let cancelled = false;
-    apiClient.ads.syncCoverage().then((runs) => {
-      if (!cancelled) setResult({ id, retry, runs });
-    }).catch(() => {
-      if (!cancelled) setResult(null);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [id, retry]);
-  return result && result.id === id && result.retry === retry ? result.runs : undefined;
-}
-function Channel({ t, active, onClick, w }) {
-  const spend = t.currency ? cash(t.spend, t.currency) : t.count ? "หลายสกุลเงิน" : "—";
-  const result = t.unit ? num(t.results) + " " + t.unit : !t.count ? "ไม่มีข้อมูล" : t.partial ? "บางวันมีแค่ยอดบัญชี" : "แยกชนิดผล";
-  const warning = t.stale ? "ตรวจการซิงก์" : t.count && t.count < w.days ? t.count + "/" + w.days + " วัน" : null;
+
+function QueueSignals({ row }) {
+  const lowBase = row.comparable && Math.min(row.now.results, row.prev.results) < 10;
+  const warning = lowBase && row.group === "watch" ? "ฐานน้อย"
+    : row.signals.some(lowVolumeSignal) ? "ฐานน้อยในบางรายการ" : "";
+  const info = [row.signals.length && row.signals.length + " สัญญาณ", warning].filter(Boolean).join(" · ");
   return (
-    <button
-      className="ox-channel"
-      aria-label={channels[t.provider] + " " + t.countRows + " แคมเปญ · " + spend + " · " + result}
-      aria-pressed={active}
-      onClick={onClick}
-    >
-      <span className="ox-provider">
-        <PlatformIcon channel={channels[t.provider]} size={16} />
-        <span className="cw-ch-long">{channels[t.provider]}</span>
-        <span className="cw-ch-short">{channels[t.provider].replace(/ Ads$/, "")}</span>
-      </span>
-      <strong>{spend}</strong>
-      <small>{result}</small>
-      {warning && <small className="ox-warning">{warning}</small>}
-    </button>
+    <>
+      {(row.group === "check" || row.group === "waiting") && <small className="cd-hit">{row.title}</small>}
+      {info && <small className="cd-hit">{info}</small>}
+    </>
   );
 }
 
@@ -140,10 +86,11 @@ function Queue({ list, selected, open, brands, single }) {
                 <b className="cw-entry-what" title={r.name}>{r.name}</b>
                 {single && <span className="ox-badge">{groups[r.group]}</span>}
               </span>
+                {r.accountId && <small>บัญชี {r.accountId}</small>}
               <small className="cw-entry-top">
-                {r.noDelivery
-                  ? "ยังไม่มียอดรายวัน"
-                  : cash(r.now.spend, r.currency) + " · " + num(r.now.results) + " " + (r.unit || "ผล")}
+                {r.mixed ? (r.currency ? cash(r.now.spend, r.currency) + " · " : "") + "คนละหน่วยวัด"
+                  : r.noDelivery ? "ยังไม่มียอดรายวัน" : cash(r.now.spend, r.currency) +
+                  (r.comparable ? "" : " · " + num(r.now.results) + " " + (r.unit || "ผล"))}
                 <span>
                   {r.intervention
                     ? "ปรับ " + dayOf(r.intervention.day)
@@ -152,6 +99,14 @@ function Queue({ list, selected, open, brands, single }) {
                     : r.now.count + " วัน"}
                 </span>
               </small>
+              {r.comparable && (
+                <small className="cw-entry-top">
+                  {num(r.prev.results)} → {num(r.now.results)} {r.unit}
+                  <span>{cash(r.now.cost, r.currency)} / ผล</span>
+                </small>
+              )}
+              <QueueSignals row={r} />
+              {r.done && <small>ตรวจแล้ว</small>}
             </span>
           </button>
         ))}
@@ -167,66 +122,58 @@ function readTests(key) {
     return [];
   }
 }
-export function OptimizeView() {
-  const { currentUser } = useApp();
-  const [filters, update] = useReportFilters(options);
-  const today = bangkok();
-  const w = useMemo(() => reportWindow(filters, today), [filters, today]);
-  const needFrom = [w.before, addDays(w.followFrom, -7)].sort()[0];
-  const ads = useAdsData({ needFrom, media: false });
-  const key = "ssb:optimize:tests:" + [currentUser?.id ?? "demo", ads.source].join(":");
-  return <Workspace key={key + ":" + filters.brand} storageKey={key} ads={ads} filters={filters} update={update} w={w} />;
-}
 
-function Workspace({ storageKey, ads, w, filters, update }) {
-  const { data, inBrandScope } = useApp();
+const rowId = (row) => row.node?.id ?? row.key;
+const sortOptions = [["priority", "ตามลำดับตรวจ"], ["spend", "ใช้เงินมากสุด"], ["name", "ตามชื่อ"]];
+export function OptimizeView(
+  {
+    route,
+    update,
+    go,
+    onOpen,
+    periods,
+    pairs,
+    w,
+    filters,
+    ads,
+    sources,
+    snapshot,
+    examples,
+    scoped,
+    stamp,
+    seen,
+    setSeen,
+    changeScope,
+    showTools,
+    brands,
+    rules,
+    renderRules,
+  },
+) {
+  const { currentUser } = useApp();
+  const storageKey = "ssb:optimize:tests:" + [currentUser?.id ?? "demo", ads.source].join(":");
   const scroll = useRef(0);
   const [tests, setTests] = useState(() => readTests(storageKey));
-  const [error, setError] = useState(false), [retry, setRetry] = useState(0);
-  const [search, setSearch] = useState(""), [group, setGroup] = useState("all"), [chosen, choose] = useState(null);
+  const [error, setError] = useState(false);
+  const [last, remember] = useState(null);
   const narrow = useMediaQuery("(max-width: 950px)");
   const today = w.today, demo = ads.source === "mock";
-  const brands = useMemo(
-    () => (data.brands ?? []).filter((b) => b.active !== false && inBrandScope({ brand_id: b.id })),
-    [data.brands, inBrandScope],
-  );
-  const brand = brands.some((b) => b.id === filters.brand) ? filters.brand : "all";
+  const { brand, channel, fc, fs, tab, status, q } = filters;
+  const selection = useMemo(() => campaignScope(scoped, demo), [scoped, demo]);
+  const restrict = !!(fc || fs || tab || status !== "all");
   const scope = useMemo(() => brands.filter((b) => brand === "all" || b.id === brand), [brands, brand]);
-  const brandMap = useMemo(() => new Map(brands.map((b) => [b.id, b])), [brands]);
-  // Keep old Optimize links readable. New choices use the same channel as the other reports.
-  const network = filters.network !== "all"
-    ? filters.network
-    : Object.keys(channels).find((p) => channels[p] === filters.channel) ?? "all";
-  const linked = useMemo(
-    () =>
-      !demo && scope.some((b) => b.id === "b_td")
-        ? (ads.connections ?? []).filter((c) => c.provider === "google" && c.brand_id === "b_td" && c.status !== "disabled")
-        : [],
-    [demo, scope, ads.connections],
-  );
-  const { report, loading } = useReport(!w.invalid && w.days > 0 && linked.map((c) => c.id).join(","), w, retry);
-  const google = linked.find((c) => c.id === report?.connection?.id);
-  const coverage = useCoverage(
-    !demo && ads.connections?.find((c) => c.provider === "openai" && scope.some((b) => b.id === c.brand_id))?.id,
-    retry,
-  );
-  const matched = googleMatch(report, google, w);
-  const live = useMemo(() => googleDaily(report, google, w), [report, google, w]);
+  const brandMap = useMemo(() => new Map(scope.map((b) => [b.id, b])), [scope]);
+  const { report, loading, google, linked, matched, retry, cards, only, available, conflicts } = sources;
   const { rows: base, totals } = useMemo(() => {
-    const cards = ads.cards ?? [];
-    return analyze({
-      cards: live ? [...cards.filter((c) => c.connection_id !== google.id), ...live] : cards,
-      connections: ads.connections,
-      snapshots: ads.metaBudgets,
-      brands: scope,
-      w,
-      demo,
-      coverage,
+    const options = { connections: ads.connections, snapshots: ads.metaBudgets, brands: scope, w, demo };
+    const saved = analyze({
+      ...options, cards: cards.filter((c) => inChannel(c, channel) && (!restrict || selection.cards.has(c))),
     });
-  }, [live, google, ads.cards, ads.connections, ads.metaBudgets, scope, w, demo, coverage]);
-  const visible = (r) => network === "all" || r.provider === network;
-  const snapshot = useCampaignSnapshots(ads, today, scope, addDays(today, -200));
-  const examples = useMemo(() => demo ? exampleSettings(today) : null, [demo, today]);
+    // Live-only campaigns have no drillable ad facts. Keep them out of the account rollup and follow-up.
+    if (restrict || !only.length || !["all", "Google Ads"].includes(channel)) return saved;
+    const extra = analyze({ ...options, cards: only }).rows;
+    return { ...saved, rows: [...saved.rows, ...extra] };
+  }, [cards, only, channel, restrict, selection, ads.connections, ads.metaBudgets, scope, w, demo]);
   const tracked = useMemo(() =>
     trackChanges({
       snapshots: examples?.rows ?? snapshot.rows,
@@ -234,46 +181,68 @@ function Workspace({ storageKey, ads, w, filters, update }) {
       brands: scope,
       budgets: ads.metaBudgets,
     }), [examples, snapshot.rows, ads.connections, ads.metaBudgets, scope]);
-  const inRange = (t) => t.day >= w.from && t.day <= w.to;
-  const notes = tests.filter((t) => visible(t) && inRange(t) && scope.some((b) => b.id === t.brandId));
-  const events = tracked.events.filter((t) => t.day >= w.followFrom && t.day <= w.followTo);
-  const monitored = [...tracked.coverage.entries()].filter(([provider]) => network === "all" || provider === network)
-    .reduce((total, [, { count }]) => total + count, 0);
-  // The observation filter selects changes, not the days allowed into their before/after measurement.
-  const campaigns = useMemo(() => {
-    if (!events.length) return [];
-    const cards = ads.cards ?? [];
-    return campaignFacts({
-      cards: live
-        ? [...cards.filter((c) => c.connection_id !== google.id || c.fact_date < w.before || c.fact_date > w.end), ...live]
-        : cards,
+
+  const visible = (r) => channel === "all" || channels[r.provider] === channel;
+  const notes = tests.filter((t) =>
+    visible(t) && t.day >= w.from && t.day <= w.to && brandMap.has(t.brandId) &&
+    !restrict && (!q || t.name?.toLowerCase().includes(q.toLowerCase()))
+  );
+  const events = tracked.events.filter((t) =>
+    visible(t) && t.day >= w.followFrom && t.day <= w.followTo &&
+    (!tab || t.changes.some((c) => selection.objects.has(JSON.stringify([t.account, c.level, String(c.objectId)]))))
+  );
+  const campaigns = useMemo(() =>
+    !events.length ? [] : campaignFacts({
+      cards,
       connections: ads.connections,
       brands: scope,
       demo,
-      coverage,
       w: { ...w, before: addDays(w.followFrom, -7), end: [addDays(w.to, 7), addDays(today, -1)].sort()[0] },
-    }).all;
-  }, [events.length, ads.cards, live, google, ads.connections, scope, demo, coverage, w, today]);
+    }).all, [events.length, cards, ads.connections, scope, demo, w, today]);
   const rows = applyChanges(base, events, campaigns, brandMap, w);
-  const list = rows.filter((r) =>
-    visible(r) && [r.name, r.brand, r.id].join(" ").toLowerCase().includes(search.trim().toLowerCase())
+  const queue = { rows, scope: selection, pairs, filters, route, w };
+  const list = queueRows({ ...queue, rules, seen });
+  const bucket = ["done", "rules", ...Object.keys(groups)].includes(route.bucket) ? route.bucket : "all";
+  const match = (r, k) =>
+    k === "all" || (k === "done" ? r.done : k === "rules" ? pendingRule(r) : !r.done && r.group === k);
+  const buckets = Object.entries({ all: "ทั้งหมด", rules: "เข้าเกณฑ์ทีม", ...groups, done: "ตรวจแล้ว" })
+    .map(([k, label]) => [k, label, list.filter((r) => match(r, k)).length]).filter(([k, , n]) =>
+      n || k === bucket || k === "all"
+    );
+  const filtered = list.filter((r) => match(r, bucket));
+  if (route.sort === "name") filtered.sort((a, b) => a.name.localeCompare(b.name, "th"));
+  if (route.sort === "spend") filtered.sort((a, b) => a.currency?.localeCompare(b.currency) || b.now.spend - a.now.spend);
+  const selected = route.item ? filtered.find((r) => rowId(r) === route.item) : !narrow && filtered[0];
+  const index = filtered.indexOf(selected);
+  const reading = narrow && route.detail && !!route.item;
+  const reset = (fields) => update({ item: "", detail: false, stage: "", ...fields });
+  const open = (r) => {
+    if (narrow && !reading) scroll.current = window.scrollY;
+    update({ item: rowId(r), detail: true, stage: "" });
+    if (narrow) window.scrollTo(0, 0);
+  };
+  const back = () => {
+    reset({});
+    if (narrow) requestAnimationFrame(() => window.scrollTo(0, scroll.current));
+  };
+  const reviewed = last && last.stamp === stamp && list.find((r) =>
+    r.done && r.reviewId === last.reviewId && r.signature === last.signature
   );
-  const [sort, setSort] = useState("priority");
-  const filtered = list.filter((r) => group === "all" || r.group === group);
-  if (sort === "name") filtered.sort((a, b) => a.name.localeCompare(b.name, "th"));
-  if (sort === "spend") {
-    filtered.sort((a, b) => a.currency.localeCompare(b.currency) || (b.now.spend ?? -1) - (a.now.spend ?? -1));
-  }
-  const selected = filtered.find((r) => r.key === chosen) ?? (!narrow && filtered[0]);
-  const reset = () => {
-    choose(null);
-    setGroup("all");
-    setSearch("");
+  const review = (r) => {
+    const next = [...filtered.slice(index + 1), ...filtered.slice(0, index)].find((x) => !x.done);
+    setSeen({ ...seen, [r.reviewId]: [r.signature] });
+    remember({ stamp, reviewId: r.reviewId, signature: r.signature });
+    reset(next ? { item: rowId(next), detail: true } : {});
+    if (narrow) requestAnimationFrame(() => window.scrollTo(0, next ? 0 : scroll.current));
   };
-  const change = ({ network }) => {
-    reset();
-    update({ channel: channels[network] ?? "all", network: "all" });
+  const undo = (r) => {
+    const map = { ...seen };
+    delete map[r.reviewId];
+    setSeen(map);
+    reset({ item: rowId(r), detail: true, bucket: match({ ...r, done: false }, bucket) ? bucket : "all" });
+    remember(null);
   };
+  const partial = !q && !restrict && totals.filter((t) => visible(t) && t.partial);
   const persist = (next) => {
     try {
       localStorage.setItem(storageKey, JSON.stringify(next));
@@ -283,334 +252,213 @@ function Workspace({ storageKey, ads, w, filters, update }) {
       setError(true);
     }
   };
-  const failed = !demo && ads.pilot?.status === "error",
-    busy = !demo && ["idle", "loading"].includes(ads.pilot?.status);
-  const refresh = () => {
-    setRetry((v) => v + 1);
-    ads.reload?.();
-  };
-  const open = (r) => {
-    choose(r.key);
-    if (narrow) {
-      scroll.current = window.scrollY;
-      window.scrollTo(0, 0);
-    }
-  };
-  const back = () => {
-    choose(null);
-    requestAnimationFrame(() => window.scrollTo(0, scroll.current));
-  };
-  const move = (i) => {
-    if (!filtered[i]) return;
-    choose(filtered[i].key);
-    if (narrow) window.scrollTo(0, 0);
-  };
-  const index = filtered.indexOf(selected);
-  const reading = narrow && selected && !failed && !busy;
+
+  if (w.invalid) {
+    return (
+      <div className="cx-empty" role="alert">
+        {reading && <button className="cw-link" onClick={back}>กลับรายการ</button>}
+        <p>เลือกไม่เกิน 90 วัน โดยรวมช่วงเทียบแล้วต้องอยู่ใน 200 วันล่าสุด</p>
+        <button className="cw-btn" onClick={() => changeScope({ period: "7d", from: "", to: "" })}>วิเคราะห์ 7 วันล่าสุด</button>
+      </div>
+    );
+  }
   return (
-    <main className="aw cx ox">
+    <>
+      {renderRules?.((draft) => ruleSummary(queueRows({ ...queue, ...draft })))}
       {!reading && (
-        <header className="cx-topbar">
-          <div>
-            <div className="cw-row">
-              <h1>Optimize แอด</h1>
-              {brands.length > 1 && (
-                <Dropdown
-                  ariaLabel="กรองแบรนด์"
-                  value={brand}
-                  options={[["all", "ทุกแบรนด์"], ...brands.map((b) => [b.id, b.name])]}
-                  onChange={(brand) => update({ brand })}
-                  display={brand !== "all"
-                    ? (
-                      <span className="ox-provider">
-                        <BrandMark brand={brandMap.get(brand)} size={20} />
-                        {brandMap.get(brand).name}
-                      </span>
-                    )
-                    : undefined}
-                />
-              )}
-              {brands.length === 1 && (
-                <span className="ox-provider">
-                  <BrandMark brand={brands[0]} size={20} />
-                  {brands[0].name}
-                </span>
-              )}
-            </div>
-            <p className="cx-sub">
-              {demo && <strong>ข้อมูลตัวอย่าง ·</strong>}
-              {w.invalid
-                ? "ช่วงวันที่อยู่นอกขอบเขตรายงาน"
-                : !w.days
-                ? "วันนี้ยังไม่จบ · แสดงเฉพาะแคมเปญที่เพิ่งปรับ"
-                : <>{dayLabel(w.start, w.end)} เทียบกับ {dayLabel(w.before, w.until)}{w.to === today && " · ไม่รวมวันนี้"}</>}
-            </p>
-          </div>
-          <div className="cx-period">
-            <DateRangePicker
-              period={w.period}
-              from={w.from}
-              to={w.to}
-              max={today}
-              rollingThrough={addDays(today, -1)}
-              onChange={(range) => {
-                reset();
-                update({ ...range, span: "" });
-              }}
-            />
-            <button className="cw-icon" onClick={refresh} aria-label="โหลดข้อมูลใหม่" title="โหลดข้อมูลใหม่" disabled={busy}>
-              <RefreshCw size={16} />
-            </button>
-          </div>
-        </header>
-      )}
-      {demo && reading && <p className="cx-sub">ข้อมูลตัวอย่าง</p>}
-      {error && <p role="alert">เขียนบันทึกไม่ได้ ตรวจพื้นที่เก็บข้อมูลในเบราว์เซอร์</p>}
-      {w.invalid ? <p role="alert">เลือกได้สูงสุด 90 วัน โดยช่วงที่เลือกและช่วงเทียบต้องอยู่ใน 200 วันล่าสุด</p> : failed
-        ? (
-          <p role="alert">
-            โหลดข้อมูลโฆษณาไม่สำเร็จ <button className="cw-btn" onClick={refresh}>ลองใหม่</button>
-          </p>
-        )
-        : busy
-        ? <p role="status" className="cw-caption">กำลังโหลดค่าแอดและผลรายวัน…</p>
-        : (
-          <>
-            {!reading && (
-              <section className="cg-page-controls" aria-label="ตัวกรองแคมเปญ">
-                <div className="cw-platforms" role="group" aria-label="ช่องทางโฆษณา">
-                  <button
-                    aria-label="ทุกช่องทาง"
-                    aria-pressed={network === "all"}
-                    onClick={() => change({ network: "all" })}
-                  >
-                    <LayoutGrid size={15} />
-                    <span className="cw-ch-long">ทุกช่องทาง</span>
-                    <span className="cw-ch-short">ทั้งหมด</span>
-                  </button>
-                  {["meta", "google", "openai"].map((provider) => (
-                    !w.days
-                      ? (
-                        <button
-                          key={provider}
-                          aria-pressed={network === provider}
-                          onClick={() => change({ network: provider })}
-                        >
-                          <PlatformIcon channel={channels[provider]} size={16} />
-                          {channels[provider].replace(/ Ads$/, "")} · {rows.filter((e) => e.provider === provider).length}
-                        </button>
-                      )
-                      : (
-                        <Channel
-                          key={provider}
-                          t={{
-                            ...totals.find((t) => t.provider === provider),
-                            countRows: rows.filter((r) => r.provider === provider).length,
-                          }}
-                          w={w}
-                          active={network === provider}
-                          onClick={() => change({ network: provider })}
-                        />
-                      )
-                  ))}
-                </div>
-                <div className="cg-page-filters ox-filters">
-                  <Dropdown
-                    ariaLabel="เรียงแคมเปญ"
-                    label="เรียง"
-                    options={[["priority", "ลำดับตรวจ"], ["spend", "ค่าแอดสูงสุด"], ["name", "ชื่อแคมเปญ"]]}
-                    value={sort}
-                    onChange={(value) => {
-                      choose(null);
-                      setSort(value);
-                    }}
-                  />
-                  <label className="cx-search cg-search">
-                    <Search size={15} aria-hidden="true" />
-                    <input
-                      type="search"
-                      aria-label="ค้นหาแคมเปญ"
-                      placeholder="ค้นหาชื่อหรือ ID"
-                      value={search}
-                      onChange={(e) => {
-                        choose(null);
-                        setSearch(e.target.value);
-                      }}
-                    />
-                    {search && (
-                      <button
-                        aria-label="ล้างคำค้น"
-                        onClick={() => {
-                          choose(null);
-                          setSearch("");
-                        }}
-                      >
-                        <X size={14} />
-                      </button>
-                    )}
-                  </label>
-                </div>
-              </section>
-            )}
-            <div className="cw-between ox-ribbon">
-              {!reading && (
-                <nav className="cw-tabs" aria-label="สถานะการวิเคราะห์">
-                  {Object.entries({ all: "ทั้งหมด", ...groups }).map(([key, label]) => {
-                    const count = key === "all" ? list.length : list.filter((r) => r.group === key).length;
-                    if (!count && key !== group && key !== "all") return null;
-                    return (
-                      <button
-                        key={key}
-                        className={"ox-" + key}
-                        aria-pressed={group === key}
-                        onClick={() => {
-                          choose(null);
-                          setGroup(key);
-                        }}
-                      >
-                        {label} <b>{count}</b>
-                      </button>
-                    );
-                  })}
-                </nav>
-              )}
-              {w.days > 0 && linked.length > 0 && (!reading || selected?.provider === "google") && (
-                <div role="status" className={"ox-sync" + (!loading && !live ? " ox-warn" : "")}>
-                  {loading ? "กำลังอ่าน Google Ads…" : live ? "Google Ads · รายวันจาก API" : (
-                    <>
-                      Google API ไม่พร้อม · ใช้ข้อมูลที่ซิงก์ไว้{" "}
-                      <button
-                        className="cw-link"
-                        onClick={() =>
-                          setRetry((v) => v + 1)}
-                      >
-                        ลองใหม่
-                      </button>
-                    </>
-                  )}
-                </div>
-              )}
-            </div>
-            {snapshot.failed && (
-              <p role="alert">
-                โหลดประวัติการปรับไม่ได้ <button className="cw-link" onClick={snapshot.retry}>ลองใหม่</button>
-              </p>
-            )}
-            {snapshot.pending && <p role="status" className="cw-caption">กำลังตรวจการตั้งค่าล่าสุด…</p>}
-            {!filtered.length
-              ? (
-                <div className="cx-empty">
-                  <h3>
-                    {!w.days
-                      ? snapshot.failed ? "ยังยืนยันการเปลี่ยนแปลงไม่ได้" : snapshot.pending ? "กำลังตรวจสอบ" : "ยังไม่พบแคมเปญที่ปรับวันนี้"
-                      : "ไม่พบแคมเปญในช่วงนี้"}
-                  </h3>
-                  {!w.days && !snapshot.failed && !snapshot.pending && (
-                    <p>
-                      {monitored
-                        ? "มีข้อมูลตั้งค่า " + num(monitored) + " รายการ · การซิงก์ครั้งแรกเป็นค่าเริ่มต้น"
-                        : "ยังไม่มีประวัติการตั้งค่าในขอบเขตนี้"}
-                    </p>
-                  )}
-                  {(network !== "all" || group !== "all" || search) && (
-                    <button
-                      className="cw-btn"
-                      onClick={() => change({ network: "all" })}
-                    >
-                      ล้างตัวกรอง
-                    </button>
-                  )}
-                  {!w.days && (
-                    <button className="cw-btn" onClick={() => update({ period: "7d", span: "" })}>วิเคราะห์ 7 วันล่าสุด</button>
-                  )}
-                </div>
-              )
-              : (
-                <div className={"cw-split" + (reading ? " is-reading" : "")}>
-                  {!reading && (
-                    <Queue
-                      key={network + group + brand + w.start}
-                      list={filtered}
-                      selected={selected}
-                      open={open}
-                      brands={brandMap}
-                      single={scope.length === 1}
-                    />
-                  )}
-                  {selected
-                    ? (
-                      <article className="ox-pane">
-                        <div className="ox-pager">
-                          {narrow
-                            ? (
-                              <button className="cw-link" onClick={back}>
-                                <ArrowLeft size={16} />กลับรายการ
-                              </button>
-                            )
-                            : (
-                              <div className="ox-provider">
-                                <BrandMark brand={brandMap.get(selected.brandId)} size={20} />
-                                {selected.brand}
-                                <PlatformIcon channel={channels[selected.provider]} size={16} />
-                                {channels[selected.provider]}
-                              </div>
-                            )}
-                          {narrow && <small>{dayLabel(w.from, w.to)}</small>}
-                          <span aria-live="polite">{index + 1} / {filtered.length}</span>
-                          <button
-                            className="cw-icon"
-                            aria-label="แคมเปญก่อนหน้า"
-                            disabled={index <= 0}
-                            onClick={() => move(index - 1)}
-                          >
-                            <ChevronLeft size={18} />
-                          </button>
-                          <button
-                            className="cw-icon"
-                            aria-label="แคมเปญถัดไป"
-                            disabled={index >= filtered.length - 1}
-                            onClick={() => move(index + 1)}
-                          >
-                            <ChevronRight size={18} />
-                          </button>
-                        </div>
-                        <DetailPanel
-                          key={selected.key + w.start + w.end}
-                          r={selected}
-                          narrow={narrow}
-                          w={w}
-                          ads={ads}
-                          report={matched ? report.result : null}
-                          loading={loading}
-                          rows={rows}
-                        />
-                      </article>
-                    )
-                    : null}
-                </div>
-              )}
-            {notes.length > 0 && (
-              <details className="ox-archive">
-                <summary>บันทึกเดิมในเบราว์เซอร์นี้ ({notes.length})</summary>
-                {notes.map((t) => (
-                  <p key={t.key + t.day}>
-                    {t.day} · {t.name} · {t.note} · ก่อนทดลอง {cash(t.baseline.spend, t.currency)} · {num(t.baseline.results)}
-                    {" "}
-                    {t.unit}{" "}
+        <>
+          <div className="cd-summary">
+            <span>
+              {w.days ? periods.label + " เทียบ " + periods.previous + " · เฉพาะวันเต็ม" : "วันนี้ · ตรวจการเปลี่ยนแปลง รอผลเมื่อจบวัน"}
+            </span>
+            {linked.length > 0 && w.days > 0 && ["all", "Google Ads"].includes(channel) && (
+              <span role="status" className={"ox-sync" + (!loading && (!available || conflicts) ? " ox-warn" : "")}>
+                {loading ? "กำลังตรวจ Google…" : available ? (
+                  conflicts ? "Google Ads · ยอดต่างกัน " + conflicts + " แคมเปญ · ใช้ยอดซิงก์"
+                    : only.length ? "Google Ads · บางแคมเปญมีเฉพาะรายงานล่าสุด" : "Google Ads · ใช้ยอดที่ซิงก์ไว้"
+                ) : (
+                  <>
+                    Google API ไม่พร้อม · ใช้ข้อมูลที่ซิงก์ไว้{" "}
                     <button
                       className="cw-link"
-                      onClick={() => {
-                        if (window.confirm("ลบบันทึกเดิมนี้จากเบราว์เซอร์หรือไม่")) persist(tests.filter((x) => x !== t));
-                      }}
+                      onClick={retry}
                     >
-                      ลบบันทึก
+                      ลองใหม่
                     </button>
-                  </p>
-                ))}
-              </details>
+                  </>
+                )}
+              </span>
             )}
-          </>
-        )}
-    </main>
+            {showTools && (
+              <>
+                <Dropdown
+                  ariaLabel="ระดับที่เข้าเกณฑ์"
+                  options={[["", "ทุกระดับ"], ...Object.entries(LEVELS)]}
+                  value={route.level || ""}
+                  onChange={(level) => reset({ level, bucket: level ? "rules" : "all" })}
+                />
+                <Dropdown
+                  ariaLabel="เหตุผลที่เข้าเกณฑ์"
+                  options={[["", "ทุกเหตุผล"], ...Object.entries(SIGNALS)]}
+                  value={route.reason || ""}
+                  onChange={(reason) => reset({ reason, bucket: reason ? "rules" : "all" })}
+                />
+                <Dropdown
+                  ariaLabel="เรียงแคมเปญ"
+                  options={sortOptions}
+                  value={route.sort || "priority"}
+                  onChange={(sort) => reset({ sort })}
+                />
+              </>
+            )}
+          </div>
+          {partial &&
+            partial.map((t) => (
+              <p key={t.provider} className="cw-caption">
+                {channels[t.provider]} · ยอดรวม {cash(t.spend, t.currency)} · บางวันมีแค่ยอดบัญชี จึงแยกเป็นแคมเปญไม่ได้
+              </p>
+            ))}
+          <div className="ox-ribbon">
+            <div className="cw-tabs" role="group" aria-label="กรองรายการวิเคราะห์">
+              {buckets.map(([k, label, count]) => (
+                <button
+                  key={k}
+                  aria-pressed={bucket === k}
+                  onClick={() => reset({ bucket: k })}
+                >
+                  {label} {k === "rules" ? ruleSummary(list) : count}
+                </button>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
+      {reviewed && (
+        <div role="status" className="cd-reviewed">
+          ตรวจแล้ว · {reviewed.name}
+          <button className="cw-link" onClick={() => undo(reviewed)}>
+            <Undo2 size={14} />เลิกทำ
+          </button>
+        </div>
+      )}
+      {(!filtered.length || (route.item && !selected)) && (
+        <div className="cx-empty">
+          <h3>
+            {route.item
+              ? "แคมเปญนี้ไม่อยู่ในรายการที่เลือก"
+              : !w.days
+              ? snapshot.failed ? "ยังยืนยันการเปลี่ยนแปลงไม่ได้" : snapshot.pending ? "กำลังตรวจสอบ" : "ยังไม่พบแคมเปญที่ปรับวันนี้"
+              : bucket !== "all"
+              ? "ไม่มีรายการในกลุ่มนี้"
+              : "ไม่พบแคมเปญในช่วงนี้"}
+          </h3>
+          {reading || route.item ? <button className="cw-btn" onClick={back}>กลับรายการ</button> : (
+            <>
+              {(route.level || route.reason || bucket !== "all") && (
+                <button
+                  className="cw-btn"
+                  onClick={() => reset({ bucket: "", level: "", reason: "" })}
+                >
+                  ดูทุกรายการ
+                </button>
+              )}
+              {channel !== "all" && (
+                <button className="cw-btn" onClick={() => changeScope({ channel: "all" })}>ดูทุกช่องทาง</button>
+              )}
+              {!!q && <button className="cw-btn" onClick={() => changeScope({ q: "" })}>ล้างคำค้น</button>}
+              {!w.days && (
+                <button className="cw-btn" onClick={() => changeScope({ period: "7d", from: "", to: "" })}>
+                  วิเคราะห์ 7 วันล่าสุด
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      )}
+      {filtered.length > 0 && (!route.item || selected) && (
+        <div className={"cw-split" + (reading ? " is-reading" : "")}>
+          {!reading && (
+            <Queue list={filtered} selected={selected} open={open} brands={brandMap} single={scope.length === 1} />
+          )}
+          {selected && (!narrow || reading) && (
+            <article className="ox-pane">
+              <div className="ox-pager">
+                {narrow
+                  ? (
+                    <button className="cw-link" onClick={back}>
+                      <ArrowLeft size={16} />กลับรายการ
+                    </button>
+                  )
+                  : (
+                    <div className="ox-provider">
+                      <BrandMark brand={brandMap.get(selected.brandId)} size={20} />
+                      {selected.brand}
+                      <PlatformIcon channel={channels[selected.provider]} size={16} />
+                      {channels[selected.provider]}
+                    </div>
+                  )}
+                {narrow && <small>{w.days ? periods.label : dayOf(w.from)}</small>}
+                <span aria-live="polite">{index + 1} / {filtered.length}</span>
+                <button
+                  className="cw-icon"
+                  aria-label="แคมเปญก่อนหน้า"
+                  disabled={index === 0}
+                  onClick={() => open(filtered[index - 1])}
+                >
+                  <ChevronLeft size={16} />
+                </button>
+                <button
+                  className="cw-icon"
+                  aria-label="แคมเปญถัดไป"
+                  disabled={index === filtered.length - 1}
+                  onClick={() => open(filtered[index + 1])}
+                >
+                  <ChevronRight size={16} />
+                </button>
+              </div>
+              <DetailPanel
+                key={selected.key}
+                {...{ r: selected, narrow, w, ads, loading, rows: base, go, onOpen, route, update }}
+                report={matched && selected.brandId === google.brand_id &&
+                    (selected.provider !== "google" || selected.account === google.id)
+                  ? report.result
+                  : null}
+              />
+              <div className="cd-review">
+                <small>สถานะการตรวจเก็บในเบราว์เซอร์นี้</small>
+                <button className="cw-btn primary" disabled={loading && selected.provider === "google"} onClick={() => selected.done ? undo(selected) : review(selected)}>
+                  <Check size={15} />
+                  {selected.done
+                    ? "ยกเลิกตรวจแล้ว"
+                    : filtered.some((r) => r !== selected && !r.done)
+                    ? "ตรวจแล้ว ดูรายการถัดไป"
+                    : "ตรวจแล้ว"}
+                </button>
+              </div>
+            </article>
+          )}
+        </div>
+      )}
+      {error && <p role="alert">บันทึกในเบราว์เซอร์ไม่ได้</p>}
+      {notes.length > 0 && (
+        <details className="ox-archive">
+          <summary>บันทึกเดิมในเบราว์เซอร์นี้ ({notes.length})</summary>
+          {notes.map((t) => (
+            <p key={t.key + t.day}>
+              {t.day} · {t.name} · {t.note} · ก่อนทดลอง {cash(t.baseline.spend, t.currency)} · {num(t.baseline.results)}{" "}
+              {t.unit}{" "}
+              <button
+                className="cw-link"
+                onClick={() => {
+                  if (window.confirm("ลบบันทึกเดิมนี้จากเบราว์เซอร์หรือไม่")) persist(tests.filter((x) => x !== t));
+                }}
+              >
+                ลบบันทึก
+              </button>
+            </p>
+          ))}
+        </details>
+      )}
+    </>
   );
 }

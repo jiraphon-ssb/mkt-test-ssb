@@ -109,7 +109,7 @@ export function printable(key, value, currency) {
   if (
     ["daily_budget", "lifetime_budget", "bid_amount", "cost_goal", "adset_min", "adset_max", "budget_remaining"].includes(key) &&
     Number.isFinite(+value)
-  ) return metricText("spend", +value, currency);
+  ) return currency === null ? String(+value) + " (ไม่ระบุสกุลเงิน)" : metricText("spend", +value, currency);
   if (["start_time", "end_time"].includes(key) && /(?:Z|[+-]\d\d:?\d\d)$/.test(value) && Number.isFinite(Date.parse(value))) {
     return new Date(value).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Bangkok" });
   }
@@ -155,7 +155,7 @@ export function settingChanges(inventory, budgets = []) {
     else if (node.kind === "campaign") {
       const rows = budgets.filter((r) =>
         r.campaign_id && r.campaign_id === (node.externalId || node.c) &&
-        (!node.connectionId || node.connectionId === r.connection_id) && Number.isFinite(Date.parse(r.observed_at))
+        (node.connectionId || null) === (r.connection_id || null) && Number.isFinite(Date.parse(r.observed_at))
       );
       collect(
         node,

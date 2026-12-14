@@ -5,6 +5,9 @@
    ============================================================ */
 import { fmtNum, fmtMoney, fmtPct, trunc2 } from "./dash/charts/theme.js";
 import { DECISION_LABEL, FATIGUE_LABEL } from "./ads/glossary.js";
+import { cardAnchorISO } from "./mktAnalytics.js";
+import { isoDay, periodRange } from "./adsScope.js";
+import { snapshotKey } from "./campaigns/campaignProfiles.js";
 import {
   ACTION_RULES, adFactRows, adPlatformOf, adsCreativeRows, brandCplIndex, cplKey, adsDailySeries, fillDailySeries, budgetOf, budgetPace,
   change, decideAction, deliveryOf, normalizeAdPlatform, roasOf, share,
@@ -14,8 +17,23 @@ export const NO_CAMPAIGN = "ไม่ระบุแคมเปญ";
 const DAY_MS = 86_400_000;
 
 const campaignOf = (c) => c.campaign ?? c.brief?.campaign ?? NO_CAMPAIGN;
-/** คีย์แคมเปญเดียวกับแถว campaignRows (แบรนด์ × แพลตฟอร์ม × ชื่อ) — ใช้กรองการ์ดของแคมเปญที่ผ่านตัวกรองไปทำมุมกลุ่มเป้าหมาย */
-export const campaignKeyOf = (c) => `${c.brand_id}|${adPlatformOf(c)}|${campaignOf(c)}`;
+/** ลิงก์เดิมระบุเพียงแบรนด์ ช่องทาง และชื่อ จึงใช้ได้เมื่อชี้ไปยังรายการเดียวเท่านั้น */
+export const campaignNameKey = (c) => `${c.brand_id}|${adPlatformOf(c)}|${campaignOf(c)}`;
+export function campaignKeyOf(c) {
+  if (c.campaign_id || !(c.connection_id || c.account_id)) return campaignNameKey(c);
+  // Files can contain daily account totals, or named rows without a campaign ID.
+  // Neither may borrow measurements from another connection or account.
+  return JSON.stringify([
+    c.brand_id, adPlatformOf(c), c.connection_id || null, c.account_id || null,
+    c.account_level ? "account" : "name", c.account_level ? null : campaignOf(c),
+  ]);
+}
+/** คีย์เดียวกันสำหรับแถวรายงาน ตารางเจาะระดับ และงบจากบัญชีที่เชื่อมต่อ */
+export function campaignGroupKey(c) {
+  if (c.campaign_id && c.connection_id) return snapshotKey(c.connection_id, "campaign", c.campaign_id);
+  if (c.campaign_id && c.account_id) return JSON.stringify([c.brand_id, adPlatformOf(c), c.account_id, String(c.campaign_id)]);
+  return campaignKeyOf(c);
+}
 
 /** ผลรวมดิบของกลุ่มการ์ด — ค่าแอดหรือผลลัพธ์ขาดใบเดียว = complete:false (ห้ามเดา)
     รายได้ไม่รู้ไม่นับว่าไม่ครบ (ตรวจรอบละเอียด 26 ก.ย.): บัญชีที่ไม่วัดมูลค่าการซื้อ/มุมยอดใหม่ ทำให้ทุกแคมเปญ "รอข้อมูล" ถาวร
@@ -39,10 +57,10 @@ export function campaignRows(cards, range, { brands = [], adBudgets = [], campai
   const month = today.slice(0, 7);
   /* จังหวะงบต้องคิดจากค่าแอด "เดือนนี้" เสมอ (1 ของเดือน → วันนี้) ไม่ใช่ค่าแอดของช่วงที่เลือกบนจอ
      ไม่งั้นเลือกช่วงสั้น (เช่น 7 วัน) แล้วจังหวะจะเพี้ยนเทียบกับงบเต็มเดือน — เหมือนที่ Overview ทำ */
-  const monthRange = { start: new Date(`${month}-01T00:00:00`).toISOString(), end: new Date(new Date(`${today}T00:00:00`).getTime() + DAY_MS).toISOString() };
+  const monthRange = periodRange("custom", `${month}-01`, today);
   const brandName = new Map(brands.map((b) => [b.id, b.name]));
   const groups = new Map();
-  const groupKey = campaignKeyOf;
+  const groupKey = campaignGroupKey;
   for (const c of adFactRows(cards, range)) {
     const key = groupKey(c);
     if (!groups.has(key)) groups.set(key, { key, brandId: c.brand_id, brand: brandName.get(c.brand_id) ?? c.brand_id, platform: adPlatformOf(c), name: campaignOf(c), cards: [] });
@@ -86,7 +104,7 @@ export function campaignRows(cards, range, { brands = [], adBudgets = [], campai
     };
   }).sort((a, b) => b.spend - a.spend);
   /* CPL เทียบค่าเฉลี่ยแบรนด์ (ก่อนค้นหา/กรองในหน้า) · แคมเปญที่ไม่รู้ผลลัพธ์ครบ = ไม่มีอัตราเทียบ (ห้ามเดา) */
-  return withIdleDays(rows, lastSpendIndex(cards, campaignKeyOf), dataThrough).map((r) => {
+  return withIdleDays(rows, lastSpendIndex(cards, groupKey), dataThrough).map((r) => {
     const avg = brandCpl.get(cplKey(r.brandId, r.platform)) ?? null;
     return { ...r, brandCpl: avg, cplRatio: r.complete && r.cpl != null && avg ? r.cpl / avg : null };
   });
@@ -117,11 +135,10 @@ function lastSpendIndex(cards, keyOf) {
   const byKey = new Map();
   for (const c of adFactRows(cards, ALL_TIME)) {
     if (!((c.metrics?.spend ?? 0) > 0)) continue;
-    const k = keyOf(c);
-    if (!byKey.has(k)) byKey.set(k, []);
-    byKey.get(k).push(c);
+    const k = keyOf(c), day = isoDay(cardAnchorISO(c));
+    if (!byKey.has(k) || day > byKey.get(k)) byKey.set(k, day);
   }
-  return new Map([...byKey].map(([k, list]) => [k, lastSpendOf(adsDailySeries(list, ALL_TIME))]));
+  return byKey;
 }
 /** วันล่าสุดที่มีค่าแอดในการ์ดทั้งหมด (ส่งการ์ดทั้งระบบ ไม่ใช่ที่กรองแล้ว) — ใช้เป็น dataThrough ของ campaignRows/audienceRows */
 export const latestSpendDay = (cards) => [...lastSpendIndex(cards, () => "all").values()][0] ?? null;

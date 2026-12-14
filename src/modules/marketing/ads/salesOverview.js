@@ -12,6 +12,7 @@ const num = (value) => {
   const n = Number(value);
   return Number.isFinite(n) ? n : null;
 };
+const nonNegative = (value) => { const n = num(value); return n != null && n >= 0 ? n : null; };
 const positive = (value) => { const n = num(value); return n !== null && n > 0 ? n : null; };
 
 /* %Ads หารยอดลูกค้าใหม่ (นิยามหน้าเป้าหมายของพี่ทัช) — ยกเว้นแบรนด์ในชุดนี้ที่หารยอดรวม
@@ -35,33 +36,33 @@ export function revenueOf(x, basis = "total") {
 /** เป้ายอดตามฐาน · เป้าลูกค้าเก่า = เป้ารวม − เป้าลูกค้าใหม่ (ไม่มีเป้าใหม่ หรือเหลือ ≤ 0 = ไม่มีเป้า) */
 export function targetOf(goal, basis = "total") {
   if (!goal) return null;
-  if (basis === "new") return positive(goal.sales_new_target);
+  if (basis === "new") return nonNegative(goal.sales_new_target);
   if (basis === "old") {
-    const all = positive(goal.sales_target), fresh = positive(goal.sales_new_target);
+    const all = nonNegative(goal.sales_target), fresh = nonNegative(goal.sales_new_target);
     return all == null || fresh == null ? null : positive(all - fresh);
   }
-  return positive(goal.sales_target);
+  return nonNegative(goal.sales_target);
 }
 const dateLabel = (iso) => {
-  try { return new Intl.DateTimeFormat("th-TH", { day: "numeric", month: "short" }).format(new Date(`${iso}T00:00:00Z`)); }
+  try { return new Intl.DateTimeFormat("th-TH", { day: "numeric", month: "short", timeZone: "Asia/Bangkok" }).format(new Date(`${iso}T00:00:00Z`)); }
   catch { return iso; }
 };
 
 /** เป้าระบบขายของเดือนนั้น → เป้าที่ goalsFor ใช้ (หน่วยเดียวกับ normalizeTargets: pctAds เป็นสัดส่วน 0–1)
     CPL ใช้เพดาน (caps.cpl) ก่อน เพราะเป็นเส้นที่หน้าเป้าหมายของพี่ทัชบอกว่า "ต้องคุม" · ไม่มีค่อยใช้ CPL ที่ต้องทำได้ */
-const ratioOf = (a, b) => { const x = positive(a), y = positive(b); return x == null || y == null ? null : x / y; };
+const ratioOf = (a, b) => { const x = nonNegative(a), y = positive(b); return x == null || y == null ? null : x / y; };
 export function goalTargetsByBrand(goalRows = [], month) {
   const out = new Map();
   for (const goal of goalRows ?? []) {
     if (!goal?.brand_id || String(goal.month ?? "").slice(0, 10) !== month) continue;
     out.set(goal.brand_id, {
-      roas: positive(goal.roas),
-      pctAds: positive(goal.pct_ads_new) ?? (pctAdsOnTotal(goal.brand_id) ? ratioOf(goal.ad_budget, goal.sales_target) : null),
-      cpl: positive(goal.caps?.cpl) ?? positive(goal.cpl),
-      inquiries: positive(goal.inquiry_target),
-      qualified: positive(goal.leads_target),
-      deposits: positive(goal.deposits_target),
-      closed: positive(goal.orders_target),
+      roas: nonNegative(goal.roas),
+      pctAds: nonNegative(goal.pct_ads_new) ?? (pctAdsOnTotal(goal.brand_id) ? ratioOf(goal.ad_budget, goal.sales_target) : null),
+      cpl: nonNegative(goal.caps?.cpl) ?? nonNegative(goal.cpl),
+      inquiries: nonNegative(goal.inquiry_target),
+      qualified: nonNegative(goal.leads_target),
+      deposits: nonNegative(goal.deposits_target),
+      closed: nonNegative(goal.orders_target),
     });
   }
   return out;
@@ -74,8 +75,8 @@ const RATIO_WEIGHT = { roas: "budget", pctAds: "revenue", cpl: "inquiries" };
     แบรนด์ที่ "ยังไม่ตั้งเป้าเลย" ไม่นับเป็นตัวถ่วง (JUNTAKARN ยังไม่มีแถวใน ad_sales_goals — ถ้านับด้วยเป้ารวมจะหายทั้งกระดาน)
     แต่แบรนด์ที่ตั้งเป้าแล้วขาดบางตัว เป้ารวมตัวนั้นยังเป็น null (รวมบางแบรนด์แล้วเรียกว่าภาพรวมจะหลอกตา)
     ผู้เรียกต้องบอกบนจอว่าเป้ารวมไม่รวมแบรนด์ไหน (summary.targetExcluded) */
-export function combineGoalTargets(all = []) {
-  const list = (all ?? []).filter((item) => item?.targets && Object.values(item.targets).some((value) => value != null));
+export function combineGoalTargets(all = [], { requireAll = false } = {}) {
+  const list = requireAll ? all : (all ?? []).filter((item) => item?.targets && Object.values(item.targets).some((value) => value != null));
   const out = {};
   for (const key of COUNT_KEYS) {
     out[key] = list.length && list.every((item) => item.targets?.[key] != null) ? list.reduce((n, item) => n + item.targets[key], 0) : null;
@@ -107,11 +108,14 @@ export function plansFromSalesGoals({ goals = [], month, basis = "total" } = {})
     for (const [key, channel] of GOAL_PLATFORMS) {
       if (done.has(channel)) continue;
       const pct = num(goal.platform_pct?.[key]);
-      const amount = positive(goal.platform_budgets?.[key])
-        ?? (positive(goal.ad_budget) != null && pct != null ? positive(goal.ad_budget * pct / 100) : null);   // ไม่ปัด
-      if (amount == null) continue;
+      const amount = nonNegative(goal.platform_budgets?.[key])
+        ?? (nonNegative(goal.ad_budget) != null && pct != null ? nonNegative(goal.ad_budget * pct / 100) : null);   // ไม่ปัด
+      if (amount == null || (amount === 0 && !(key === "meta" && goal.sources?.ad_budget === "manual"))) continue;
       done.add(channel);
       adBudgets.push({ brand_id: goal.brand_id, channel, month, amount });
+    }
+    if (!done.size && nonNegative(goal.ad_budget) != null && !Object.keys(goal.platform_budgets ?? {}).length && !Object.keys(goal.platform_pct ?? {}).length) {
+      adBudgets.push({ brand_id: goal.brand_id, channel: "Meta Ads", month, amount: num(goal.ad_budget) });
     }
     const target = targetOf(goal, basis);
     if (target != null) salesTargets.push({ brand_id: goal.brand_id, month, amount: target });
@@ -120,8 +124,10 @@ export function plansFromSalesGoals({ goals = [], month, basis = "total" } = {})
 }
 
 /** ยอดจริงรายแบรนด์ในช่วงวัน (from–to รวมหัวท้าย) — แบรนด์ที่ไม่มีแถวเลย = ไม่มีคีย์ */
-export function salesFactsByBrand(facts = [], { from, to, today = null } = {}) {
+export function salesFactsByBrand(facts = [], { from, to, today = null, requireComplete = false } = {}) {
   const out = new Map();
+  const dates = new Map();
+  const invalid = new Set();
   /* วันนี้และเมื่อวานที่ทีมยังไม่กรอก ไม่นับเป็นวันขาด — วันนี้ยังไม่จบ · ทีมกรอกของเมื่อวานตอนเช้า
      (รีวิวโค้ด 28 ก.ย.: เกณฑ์เดียวกับหน้าสถานะ Sync · เดิมหน้าภาพรวมขึ้น "ทีมกรอก 26/27" ขณะหน้า Sync ขึ้นครบ) */
   const [ty, tm, td] = String(today ?? "").split("-").map(Number);
@@ -130,6 +136,14 @@ export function salesFactsByBrand(facts = [], { from, to, today = null } = {}) {
   for (const fact of facts ?? []) {
     const day = fact?.fact_date;
     if (!fact?.brand_id || !ISO.test(String(day ?? "")) || (from && day < from) || (to && day > to)) continue;
+    if (requireComplete) {
+      const id = fact.brand_id;
+      if (fact.source && fact.source !== (id === "b_jt" ? "tmk" : "crm")) continue;
+      const seen = dates.get(id) ?? new Set();
+      if (seen.has(day) || num(fact.gross_revenue) == null || num(fact.revenue_new) == null) invalid.add(id);
+      seen.add(day);
+      dates.set(id, seen);
+    }
     const s = out.get(fact.brand_id) ?? { revenue: 0, revenueNew: 0, adsBase: 0, orders: 0, ordersNew: 0, leads: 0, leadsNew: 0, inquiries: 0, inquiryFilledDays: 0, days: 0, deposits: 0, depositValue: 0, cash: 0, cancelled: 0, cancelledValue: 0, refunds: 0, cashTracked: false };
     s.revenue += num(fact.gross_revenue) ?? 0;
     s.revenueNew += num(fact.revenue_new) ?? 0;
@@ -162,6 +176,11 @@ export function salesFactsByBrand(facts = [], { from, to, today = null } = {}) {
     out.set(fact.brand_id, s);
   }
   // Lead ช่วงที่มีวันก่อนระบบขายเก็บจริง = ไม่รู้ (ยอดจาก sheet ที่ย้ายเข้ามาไม่ตรงวัน)
+  if (requireComplete) {
+    // จำนวนวันของคนทักมีช่วงผ่อนผัน จึงใช้วันที่ขายจริงตรวจความครบแยกกัน
+    const expected = (Date.parse(to) - Date.parse(from)) / 86400000 + 1;
+    for (const [id, seen] of dates) if (invalid.has(id) || seen.size !== expected) out.delete(id);
+  }
   for (const s of out.values()) if (s.leadsBeforeTracked) { s.leads = null; s.leadsNew = null; }
   return out;
 }
@@ -206,31 +225,31 @@ export function applySalesToBrands(rows = [], { sales = new Map(), prevSales = n
 
 /** ภาพรวม: รวมเฉพาะแบรนด์ที่มียอดจริง และบอกว่าไม่รวมใคร (ไม่ปล่อยทั้งหน้าเป็น — เพราะแบรนด์เดียวยังไม่มีแหล่ง) */
 export function applySalesToSummary(summary = {}, rows = [], asOf) {
-  const included = rows.filter((row) => row.salesSource === "sales");
-  const allOrNull = (pick) => included.length && included.every((row) => pick(row) != null) ? included.reduce((n, row) => n + pick(row), 0) : null;
-  /* เป้าและงบ: บวกเฉพาะแบรนด์ที่ตั้งไว้ แล้วบอกชื่อแบรนด์ที่ไม่รวมบนจอ
-     (ถ้าใช้ all-or-null แบรนด์เดียวที่ยังไม่ตั้งเป้าจะทำให้เป้ารวมหายทั้งแถว — เจอตอนต่อ JUNTAKARN 18 ก.ย.) */
-  const sumSome = (pick) => { const values = included.map(pick).filter((value) => value != null); return values.length ? values.reduce((a, b) => a + b, 0) : null; };
-  const missing = (pick) => included.filter((row) => pick(row) == null).map((row) => row.name);
-  const revenue = included.length ? included.reduce((n, row) => n + row.revenue, 0) : null;
-  const revTarget = sumSome((row) => row.revTarget);
-  const budget = sumSome((row) => row.budget);
-  // ยอดเดือนก่อน: ห้ามบวกบางแบรนด์ — ตัวตั้งกับตัวเทียบจะคนละฐาน (%เทียบเดือนก่อนจะเพี้ยน) → ขาดแบรนด์ไหนก็เทียบไม่ได้
-  const prevRevenue = allOrNull((row) => row.prevRevenue);
-  const includedSpend = included.reduce((n, row) => n + (row.spend ?? 0), 0);
+  const connected = rows.filter((row) => row.salesSource !== "waiting");
+  const incomplete = connected.some((row) => row.salesSource !== "sales");
+  const total = (group, pick) => group.length && group.every((row) => pick(row) != null)
+    ? group.reduce((sum, row) => sum + pick(row), 0) : null;
+  const missing = (pick) => connected.filter((row) => pick(row) == null).map((row) => row.name);
+  const revenue = incomplete ? null : total(connected, (row) => row.revenue);
+  const revTarget = total(connected, (row) => row.revTarget);
+  const prevRevenue = total(connected, (row) => row.prevRevenue);
+  const includedSpend = total(connected, (row) => row.spend);
+  // งบรวมเทียบค่าแอดทุกแบรนด์ ส่วนผลตอบแทนใช้เฉพาะแบรนด์ที่เชื่อมยอดขาย
+  const budget = total(rows, (row) => row.budget);
+  const spend = total(rows, (row) => row.spend);
   const revPace = budgetPace(revenue, revTarget, asOf);
   return {
     ...summary,
-    revenue, revTarget, budget, prevRevenue,
+    revenue, revTarget, budget, prevRevenue, includedSpend, incomplete, spend,
+    spendChangePct: change(spend, summary.prevSpend),
     revPct: share(revenue, revTarget),
     revPace,
     revPctOfExpected: share(revenue, revPace.expectedSpend),
     revChangePct: change(revenue, prevRevenue),
-    // กล่องงบ Meta ใช้ค่าแอดทุกแบรนด์ (อาร์ตยืนยัน 17 ก.ย.) — งบคงเหลือ/เฉลี่ย/คาดใช้ ต้องคิดจากยอดเดียวกับหัวกล่อง
-    pace: budgetPace(summary.spend ?? includedSpend, budget, asOf),
-    pctAds: included.length ? share(includedSpend, included.reduce((n, row) => n + (adsBaseOf(row) ?? 0), 0)) : null,
+    pace: budgetPace(spend, budget, asOf),
+    pctAds: incomplete ? null : share(includedSpend, total(connected, adsBaseOf)),
     targetExcluded: missing((row) => row.revTarget),
-    budgetExcluded: missing((row) => row.budget),
+    budgetExcluded: rows.filter((row) => row.budget == null).map((row) => row.name),
     prevExcluded: missing((row) => row.prevRevenue),
     excluded: rows.filter((row) => row.salesSource !== "sales").map((row) => row.name),
     excludedWaiting: rows.filter((row) => row.salesSource === "waiting").map((row) => row.name),
@@ -285,7 +304,7 @@ export function salesPipeline({ sales = null, prevSales = null, metaInquiries = 
   const rated = stageItems.filter((stage) => stage.conv != null);
   // มีขั้นที่คิด % ได้แค่ขั้นเดียว (ระบบขาย 2 ขั้นอย่าง JUNTAKARN) = ไม่มี "หล่นแรงสุด" ให้เทียบ
   const worstKey = rated.length > 1 ? rated.reduce((a, b) => (b.conv < a.conv ? b : a)).key : null;
-  const metaNote = "คิดจากค่าแอด Meta";
+  const metaNote = "คิดจากค่าแอดทุกช่องทาง";
 
   return {
     estimated: false,
@@ -294,7 +313,7 @@ export function salesPipeline({ sales = null, prevSales = null, metaInquiries = 
       ...stageItems,
       { key: "roas", label: "ROAS", value: roasOf(revenueAt(sales), spend), before: roasOf(revenueAt(prevSales), prevSpend), sense: "higher", fmt: "roas", sub: sales ? metaNote : none },
       { key: "pctAds", label: "%Ads", value: share(spend, adsBaseOf(sales)), before: share(prevSpend, adsBaseOf(prevSales)), sense: "lower", fmt: "pct1", sub: sales ? `ต่อยอดลูกค้าใหม่ (JUNTAKARN ต่อยอดรวม) · ${metaNote}` : none },
-      { key: "cpl", label: "CPL", value: share(spend, leads), before: has("qualified") ? share(prevSpend, prevSales?.leads ?? null) : null, sense: "lower", fmt: "money",
+      { key: "cpl", label: "CPL ฝ่ายขาย", value: share(spend, leads), before: has("qualified") ? share(prevSpend, prevSales?.leads ?? null) : null, sense: "lower", fmt: "money",
         sub: !has("qualified") ? MISSING_STAGE : sales ? `ต่อ Lead ในระบบขาย · ${metaNote}` : none },
       { key: "cac", label: "CAC", value: share(spend, sales?.ordersNew ?? null), before: share(prevSpend, prevSales?.ordersNew ?? null), sense: "lower", fmt: "money", sub: sales ? `ต่อลูกค้าใหม่ · ${metaNote}` : none },
     ],
@@ -333,11 +352,11 @@ export const SPEND_TREND_KEYS = ["roas", "cpl", "cac", "pctAds"];
     คนทักนับเฉพาะวันที่ทีมกรอก · มัดจำก่อนวันแรกที่ระบบขายมีข้อมูล = null (ไม่มีประวัติสเตจ ไม่ใช่ 0)
     ไม่มีแถว = null (วันที่ยังไม่ sync ไม่ใช่ยอด 0) · key อื่น = undefined ให้ผู้เรียกใช้ของ Meta
     coverage = ผลของ metricCoverage(sales) ส่งมาได้เพื่อไม่ต้องคิดซ้ำทุกจุดบนกราฟ */
-export function salesTrendValue({ sales = [], key, brandIds = [], spend = null, basis = "total", from, to, coverage = null } = {}) {
+export function salesTrendValue({ sales = [], key, brandIds = [], spend = null, basis = "total", from, to, coverage = null, requireComplete = false } = {}) {
   if (!SALES_TREND_KEYS.includes(key)) return undefined;
-  const byBrand = salesFactsByBrand(sales, { from, to });
+  const byBrand = salesFactsByBrand(sales, { from, to, requireComplete });
   const ids = brandIds.filter((id) => byBrand.has(id));
-  if (!ids.length) return null;
+  if (!ids.length || ids.length !== brandIds.length) return null;
   const rows = ids.map((id) => byBrand.get(id));
   const sum = (pick) => rows.reduce((n, row) => n + (pick(row) ?? 0), 0);
   const revenue = sum((row) => revenueOf(row, basis));

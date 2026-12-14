@@ -1,14 +1,18 @@
 /* ตารางสามระดับ + ป๊อปอัปการตั้งค่าตาม mockup · ตารางคงอยู่ขณะดูรายละเอียด */
 import { useLocation } from "react-router-dom";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { exampleSettings } from "./campaignExamples.js";
 import { useCampaignSnapshots } from "./useCampaignSnapshots.js";
+import { useCampaignResults, useCampaignSources } from "./useCampaignSources.js";
 import { CampaignDesk } from "./CampaignDesk.jsx";
 import { CompareControl } from "../ui/CompareControl.jsx";
 import { useApp } from "../useMkt.jsx";
+import { addDays, bangkok } from "../optimize/optimizeAnalysis.js";
+import { reportWindow } from "../optimize/changeTracking.js";
+import { panelFields, panelFilters } from "./campaignNavigation.js";
 import { factsNeedFrom, isoDay, periodRange, rangeLabel, shiftDay } from "../adsScope.js";
 import { DataPending, isDataPending } from "../ads/DataPending.jsx";
-import { buildCampaignsModel } from "./campaignsModel.js";
+import { buildCampaignsModel, campaignBudgetIndex } from "./campaignsModel.js";
 import { useReportFilters } from "../ui/useReportFilters.js";
 import { DateRangePicker } from "../ui/DateRangePicker.jsx";
 import { useAdsData } from "../ads/useAdsData.js";
@@ -22,6 +26,8 @@ import "./campaignLedger.css";
 import "./campaignDesk.css";
 
 const CAMPAIGN_FILTERS = {
+  ...panelFilters,
+  span: { default: "", allowed: ["7", "14", "28"] },
   c: { default: "" },
   s: { default: "" },
   a: { default: "" },
@@ -39,17 +45,28 @@ const closedDetail = { c: "", s: "", a: "", open: "", view: "settings" };
 
 export function CampaignsView() {
   const { data, inBrandScope, brandFilter, brandIds, currentUser } = useApp();
-  const todayLocal = isoDay(new Date());
+  const todayLocal = bangkok();
   const [filters, setFilters] = useReportFilters(CAMPAIGN_FILTERS);
   const { state } = useLocation();
-  const [observation] = useState(() => state?.observation);
-  const [includeHistory, setIncludeHistory] = useState(Boolean(observation));
-  const observedFrom = observation && Number.isFinite(Date.parse(observation.at))
-    ? shiftDay(isoDay(new Date(observation.at)), -8) : todayLocal;
-  const ads = useAdsData({
-    needFrom: [observedFrom, factsNeedFrom(filters, todayLocal), shiftDay(todayLocal, includeHistory ? -75 : -31)].sort()[0],
+  const observation = state?.observation;
+  useEffect(() => {
+    if (observation) setFilters(panelFields({ page: "history", days: 7, detail: true, observation }), { state: null });
+  }, [observation, setFilters]);
+  const analysis = filters.panel === "optimize" || filters.panel === "breakdown";
+  const includeHistory = filters.panel === "history" || !!observation;
+  const need = reportWindow(filters, todayLocal);
+  useEffect(() => {
+    if (filters.span) setFilters({ span: "", period: "custom", from: need.from, to: need.to });
+  }, [filters.span, need.from, need.to, setFilters]);
+  const loaded = useAdsData({
+    needFrom: [
+      factsNeedFrom(filters, todayLocal),
+      shiftDay(todayLocal, includeHistory ? -75 : -31),
+      ...(analysis || includeHistory ? [need.before, addDays(need.followFrom, -14)] : []),
+    ].sort()[0],
     media: true,
   });
+  const ads = { ...loaded, cards: useCampaignResults(loaded) };
   const reportFilters = useMemo(
     () => ({
       period: filters.period,
@@ -71,7 +88,7 @@ export function CampaignsView() {
       ads.metaBudgets,
       ads.mockFallback,
       ads.source,
-      ads.pilot?.summary?.lastSuccessAt,
+      ads.pilot?.summary,
       ads.pilot?.status,
       ads.sales,
       ads.salesGoals,
@@ -83,17 +100,19 @@ export function CampaignsView() {
   );
   // ข้อมูลงบล่าสุดไม่เปลี่ยนตามวันที่ดูผลงาน · โหมดตัวอย่างใช้เดือนปัจจุบันคงที่
   const budgets = useMemo(
-    () =>
-      latestBudgets(
-        ads.source === "meta_pilot" ? ads.metaBudgets ?? [] : demoMetaBudgets(v.cards, periodRange("mtd", null, null), todayLocal),
-      ),
+    () => ads.source === "meta_pilot"
+      ? campaignBudgetIndex(ads.metaBudgets)
+      : latestBudgets(demoMetaBudgets(v.cards, periodRange("mtd", null, null), todayLocal)),
     [ads.source, ads.metaBudgets, v.cards, todayLocal],
   );
-  const snapshot = useCampaignSnapshots(ads, todayLocal, v.brands, observation ? shiftDay(todayLocal, -200) : undefined);
+  const w = useMemo(() => reportWindow(reportFilters, todayLocal, v.cutoff), [reportFilters, todayLocal, v.cutoff]);
+  const sources = useCampaignSources(ads, v, filters, w);
+  const since = [shiftDay(todayLocal, -60), shiftDay(w.followFrom, -15)].sort()[0];
+  const snapshot = useCampaignSnapshots(ads, todayLocal, v.brands, includeHistory ? shiftDay(todayLocal, -200) : since);
   const examples = useMemo(() => ads.source === "mock" ? exampleSettings(todayLocal) : null, [ads.source, todayLocal]);
   const inventory = useMemo(
     () =>
-      buildCampaignInventory(v.cards, {
+      buildCampaignInventory(sources.cards, {
         brands: v.brands,
         selectedBrand: v.selectedBrand,
         campaignBudgets: budgets,
@@ -102,18 +121,30 @@ export function CampaignsView() {
         channel: filters.channel,
         demoDay: ads.source === "mock" ? todayLocal : null,
       }),
-    [v.cards, v.brands, v.selectedBrand, budgets, examples, snapshot.rows, ads.connections, filters.channel, ads.source, todayLocal],
+    [
+      sources.cards,
+      v.brands,
+      v.selectedBrand,
+      budgets,
+      examples,
+      snapshot.rows,
+      ads.connections,
+      filters.channel,
+      ads.source,
+      todayLocal,
+    ],
   );
   const budgetFor = useCallback((node) => {
-    const value = budgets.get(node.externalId) ?? budgets.get(node.c);
-    return value && (!node.connectionId || value.connection_id === node.connectionId) ? value : null;
-  }, [budgets]);
+    if (ads.source === "meta_pilot" && (node.connectionId || node.accountId)) return budgets.get(node.c) ?? null;
+    return budgets.get(node.externalId) ?? budgets.get(node.c) ?? null;
+  }, [budgets, ads.source]);
   const campaignMetaFor = useCallback(
     (node) =>
       ads.source === "meta_pilot"
         ? null
         : (data.campaign_budgets ?? []).find((r) =>
-          r.brand_id === node.brandId && r.channel === node.platform && r.campaign === node.name && r.month === todayLocal.slice(0, 7)
+          r.brand_id === node.brandId && r.channel === node.platform && r.campaign === node.name &&
+          r.month === todayLocal.slice(0, 7)
         ),
     [ads.source, data.campaign_budgets, todayLocal],
   );
@@ -122,10 +153,10 @@ export function CampaignsView() {
   useEffect(() => {
     if (openKey) setFilters({ c: openKey, s: "", a: "", view: "settings", open: "" });
   }, [openKey, setFilters]);
-  const effectiveFilters = inventory.aliases.get(filters.fc) ? { ...filters, fc: inventory.aliases.get(filters.fc) } : filters;
+  const effectiveFilters = inventory.aliases.get(filters.fc)
+    ? { ...filters, fc: inventory.aliases.get(filters.fc) }
+    : filters;
   const selected = filters.open && !openKey ? null : findInventoryNode(inventory, filters);
-  const onSelect = (node) => setFilters({ c: node.c, s: node.s, a: node.a, view: "settings", open: "" }, { push: true });
-  const onClose = () => setFilters(closedDetail);
   const detailOpen = Boolean(filters.c || filters.open) && !v.loading && !v.loadError;
   const shownFrom = isoDay(new Date(v.range.start));
   const shownTo = v.range.end > v.range.start ? isoDay(new Date(new Date(v.range.end).getTime() - 1)) : shownFrom;
@@ -133,19 +164,23 @@ export function CampaignsView() {
     isDataPending({ real: ads.source === "meta_pilot", range: v.range, dataThrough: v.dataThrough, hasData: !v.scopeEmpty })
       ? <DataPending label={rangeLabel(shownFrom, shownTo)} through={v.dataThrough} />
       : null;
-  const reportControls = (
-    <>
-      <CompareControl period={filters.period} value={filters.compare} onChange={(compare) => setFilters({ compare })} />
-      <DateRangePicker
-        period={filters.period}
-        from={shownFrom}
-        to={shownTo}
-        max={todayLocal}
-        through={v.cutoff}
-        onChange={({ period, from, to }) => setFilters({ period, from, to })}
-      />
-    </>
-  );
+  const renderReportControls = (fullDays) => {
+    const reportTo = !fullDays ? shownTo : w.invalid || !w.days ? w.to : w.end;
+    return (
+      <>
+        <CompareControl period={filters.period} value={filters.compare} onChange={(compare) => setFilters({ compare })} />
+        <DateRangePicker
+          period={filters.period}
+          from={fullDays ? w.from : shownFrom}
+          to={fullDays && filters.period === "custom" ? w.to : reportTo}
+          displayTo={reportTo}
+          max={todayLocal}
+          through={v.cutoff ?? (fullDays ? shiftDay(todayLocal, -1) : null)}
+          onChange={({ period, from, to }) => setFilters({ period, from, to })}
+        />
+      </>
+    );
+  };
   const storeKey = JSON.stringify([
     "ssb.campaigns.workspace.v1",
     currentUser?.id,
@@ -159,7 +194,9 @@ export function CampaignsView() {
         storeKey,
         snapshot,
         inventory,
-        setIncludeHistory,
+        sources,
+        w,
+        examples,
         observation,
         v,
         filters: effectiveFilters,
@@ -167,13 +204,11 @@ export function CampaignsView() {
         ads,
         budgetFor,
         campaignMetaFor,
-        reportControls,
+        renderReportControls,
         pendingReport,
         todayLocal,
         selected,
         detailOpen,
-        onSelect,
-        onClose,
         closedDetail,
       }}
     />

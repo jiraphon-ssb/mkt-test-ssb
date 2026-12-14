@@ -11,12 +11,13 @@
 
 import { sampleCashflow, buildMonthly, consolidate } from "./sampleData.js";
 import { supabase, requireSupabase } from "./supabaseClient.js";
-import { allPages } from "./paging.js";
+import { allPages, reportPages } from "./paging.js";
 import { AR_MAIN_STAGES, arEligible, buildForecast, buildAging, arKpis } from "./arModel.js";
 /* เดโม marketing — วันต่อ Supabase จริง 2 บรรทัดนี้จะถูกแทนด้วย db.from/db.rpc */
 import { store as mktStore } from "../../modules/marketing/data/DataStore.js";
 import { functionErrorCode } from "../../modules/marketing/ads/adsSyncMessages.js";
 import { chargeWindow } from "../../modules/marketing/ads/chargeMatch.js";
+import { attachFactEvents, markRejectedFacts } from "../../modules/marketing/ads/factEvents.js";
 import { hoursWaitingInReview as mktHoursWaiting } from "../../modules/marketing/mktRules.js";
 
 /* AP (เงินออก) data surface — spec §17. All AP reads/writes go through here;
@@ -2391,6 +2392,8 @@ const budget = {
    ผัง RPC ที่ต้องเขียนวันย้ายจริงอยู่ใน INTEGRATION.md
    ══════════════════════════════════════════════════════════════════════════════ */
 const marketing = {
+  boot: (owner) => mktStore.boot(owner),
+  clear: () => mktStore.clear(),
   load: () => mktStore.load(),
   save: (data) => mktStore.save(data),
   reset: () => mktStore.reset(),
@@ -2484,12 +2487,35 @@ const adsData = {
     const db = requireSupabase();
     const page = 1000;
     const query = (offset, opts = {}) => db.from("ad_daily_facts")
-      .select("connection_id,fact_date,level,campaign_id,campaign_name,ad_group_id,ad_group_name,ad_id,ad_name,spend,reach,impressions,clicks,link_clicks,leads,attributed_conversions,attributed_value,attribution_window,import_batch_id", opts)
+      .select("connection_id,fact_date,level,campaign_id,campaign_name,ad_group_id,ad_group_name,ad_id,ad_name,spend,reach,impressions,clicks,link_clicks,leads,attributed_conversions,attributed_value,attribution_window,import_batch_id,source_updated_at", opts)
       /* Meta เขียนเฉพาะ level='ad' · ค่าแอดที่นำเข้าจากไฟล์ (Google/ChatGPT) เขียน level='account'
          → รับทั้งสองได้โดยไม่นับซ้ำ เพราะไม่มี provider ไหนเขียนทั้งสองระดับ */
       .in("level", ["ad", "account"]).gte("fact_date", from).lte("fact_date", to)
       .order("fact_date").order("id").range(offset, offset + page - 1);
-    return allPages(query, { page });
+    // A later successful batch on another date can clear the connection error.
+    // Read rejected attempts for this window alongside the facts, including older pages.
+    const rejectedRuns = async () => {
+      const runs = [];
+      for (let offset = 0; ; offset += page) {
+        const { data, error } = await db.from("ad_sync_runs")
+          .select("connection_id,range_from,range_to,started_at")
+          .eq("status", "failed").in("mode", ["backfill", "incremental"])
+          .in("error_code", ["SYNC_EMPTY_RESULT", "SYNC_PARTIAL_RESULT"])
+          .gte("range_to", from).lte("range_from", to)
+          .order("started_at", { ascending: false }).order("id").range(offset, offset + page - 1);
+        if (error) throw error;
+        runs.push(...(data ?? []));
+        if (!data || data.length < page) return runs;
+      }
+    };
+    const [rows, rejected] = await Promise.all([allPages(query, { page }), rejectedRuns().catch(() => null)]);
+    return attachFactEvents(markRejectedFacts(rows, rejected), async (times) => {
+      const { data, error } = await db.from("ad_sync_runs")
+        .select("connection_id,finished_at,range_from,range_to,lead_event:summary->>leadEvent")
+        .eq("status", "success").in("mode", ["backfill", "incremental"]).in("finished_at", times);
+      if (error) throw error;
+      return data ?? [];
+    });
   },
   /** ประวัติการตั้งค่าเฉพาะหน้าแคมเปญ รวมค่าที่เก็บมานานแต่ยังพบในรอบล่าสุด */
   async settingSnapshots({ since, connectionIds }) {
@@ -2615,14 +2641,19 @@ const adsData = {
     return data ?? [];
   },
 
-  /** run ดึงยอดที่สำเร็จ (range_from/range_to) — ใช้หาช่องว่างวันที่ (planSyncJobs / missingDaysOf)
-      lead_event = เหตุการณ์ผลลัพธ์ที่ run นั้นใช้ (ChatGPT Ads) · เปลี่ยนเหตุการณ์แล้วช่วงเดิมนับเป็นช่องว่าง (runsCovering) */
-  async syncCoverage() {
+  /** การวางแผนดึงใหม่ต้องเห็นช่วงที่ถูกปฏิเสธด้วย ส่วนการยืนยันชนิดผลใช้เฉพาะรอบที่เขียนสำเร็จ */
+  async syncCoverage({ includeRejected = false, from = null } = {}) {
     const db = requireSupabase();
     const rows = [];
-    for (let offset = 0; offset < 20000; offset += 1000) {
-      const { data, error } = await db.from("ad_sync_runs").select("connection_id,mode,status,range_from,range_to,lead_event:summary->>leadEvent")
-        .eq("status", "success").in("mode", ["backfill", "incremental"]).order("started_at", { ascending: false }).range(offset, offset + 999);
+    for (let offset = 0; ; offset += 1000) {
+      const query = db.from("ad_sync_runs")
+        .select("connection_id,mode,status,range_from,range_to,started_at,finished_at,error_code,lead_event:summary->>leadEvent")
+        .in("mode", ["backfill", "incremental"]);
+      if (from) query.gte("range_to", from);
+      const filtered = includeRejected
+        ? query.or("status.eq.success,and(status.eq.failed,error_code.in.(SYNC_EMPTY_RESULT,SYNC_PARTIAL_RESULT))")
+        : query.eq("status", "success");
+      const { data, error } = await filtered.order("started_at", { ascending: false }).order("id").range(offset, offset + 999);
       if (error) throw error;
       rows.push(...(data ?? []));
       if (!data || data.length < 1000) break;
@@ -2666,29 +2697,29 @@ const adsData = {
       ค่าเริ่มต้นยังเป็น crm เท่านั้น — หน้าไหนต้องการยอด JK ต้องขอ 'tmk' เอง (ไม่งั้นตัวเลขรวมของหน้าเดิมจะเปลี่ยนโดยไม่ตั้งใจ) */
   async businessFacts({ from, to, sources = ["crm"] } = {}) {
     const db = requireSupabase();
-    let query = db.from("business_daily_facts").select([
-      "brand_id,fact_date,source",
-      "inquiries,inquiries_by_channel,inquiry_filled,channel_funnel",
-      "qualified_leads,leads_new,deposits,deposit_value",
-      "orders,orders_new,gross_revenue,revenue_new,refunds,net_revenue,cash_received,cancelled,cancelled_value",
-      "source_updated_at",
-    ].join(",")).in("source", sources);
-    if (from) query = query.gte("fact_date", from);
-    if (to) query = query.lte("fact_date", to);
-    const { data, error } = await query.order("fact_date", { ascending: false }).limit(2000);
-    if (error) throw error;
-    return data ?? [];
+    return reportPages((opts) => {
+      let query = db.from("business_daily_facts").select([
+        "brand_id,fact_date,source",
+        "inquiries,inquiries_by_channel,inquiry_filled,channel_funnel",
+        "qualified_leads,leads_new,deposits,deposit_value",
+        "orders,orders_new,gross_revenue,revenue_new,refunds,net_revenue,cash_received,cancelled,cancelled_value",
+        "source_updated_at",
+      ].join(","), opts).in("source", sources);
+      if (from) query = query.gte("fact_date", from);
+      if (to) query = query.lte("fact_date", to);
+      return query.order("fact_date", { ascending: false }).order("id");
+    });
   },
   /* ── เป้าที่คนแก้เองในหน้าตั้งค่า (ad_sales_goal_overrides) ──
      ชนะค่าที่ดึงมาทีละช่อง (ดู goalOverrides.js) · อ่านได้ทุกคนที่ล็อกอิน เขียนได้เฉพาะหัวหน้าทีมตาม RLS
      ตารางนี้ท่อ sync ไม่แตะเลย — ค่าที่ตั้งไว้จึงไม่หายตอนดึงรอบใหม่ */
   async goalOverrides({ months = null } = {}) {
     const db = requireSupabase();
-    let query = db.from("ad_sales_goal_overrides").select(GOAL_OVERRIDE_COLUMNS);
-    if (months?.length) query = query.in("month", months);
-    const { data, error } = await query.order("month", { ascending: false }).limit(500);
-    if (error) throw error;
-    return data ?? [];
+    return reportPages((opts) => {
+      let query = db.from("ad_sales_goal_overrides").select(GOAL_OVERRIDE_COLUMNS, opts);
+      if (months?.length) query = query.in("month", months);
+      return query.order("month", { ascending: false }).order("brand_id");
+    });
   },
   /** values = ช่องที่ตั้งไว้ (null = ล้างช่องนั้นให้กลับไปใช้ค่าจากระบบขาย)
       รับเฉพาะช่องเป้าที่รู้จัก และวาง brand_id/month ท้ายสุด — values ที่มีคีย์ชื่อซ้ำจะทับคีย์แถวไม่ได้
@@ -2712,15 +2743,15 @@ const adsData = {
   /** เป้ารายเดือนจากหน้าเป้าหมายของระบบขาย (sale_goal → sale_target) — อ่านอย่างเดียว */
   async salesGoals(month) {
     const db = requireSupabase();
-    let query = db.from("ad_sales_goals").select([
-      "brand_id,month,version,goal_source,synced_at",
-      "sales_target,sales_new_target,sales_old_target,orders_target,deposits_target,leads_target,inquiry_target",
-      "ad_budget,platform_budgets,platform_pct,other_cost,cpl,cac,roas,pct_ads_new,cpi,i2l,caps,assumptions,share_new",
-    ].join(","));
-    if (month) query = query.eq("month", month);
-    const { data, error } = await query.order("month", { ascending: false }).limit(100);
-    if (error) throw error;
-    return data ?? [];
+    return reportPages((opts) => {
+      let query = db.from("ad_sales_goals").select([
+        "brand_id,month,version,goal_source,synced_at",
+        "sales_target,sales_new_target,sales_old_target,orders_target,deposits_target,leads_target,inquiry_target",
+        "ad_budget,platform_budgets,platform_pct,other_cost,cpl,cac,roas,pct_ads_new,cpi,i2l,caps,assumptions,share_new",
+      ].join(","), opts);
+      if (month) query = query.eq("month", month);
+      return query.order("month", { ascending: false }).order("brand_id");
+    });
   },
   /** ประวัติรอบดึงข้อมูลนอก Meta insights: sales · creatives · inventory (หน้า Sync) */
   async pipelineRuns({ pipeline = null, limit = 30 } = {}) {
@@ -2732,7 +2763,7 @@ const adsData = {
     if (error) throw error;
     return data ?? [];
   },
-  /** สั่งดึงยอดขายจากระบบขายตอนนี้ (หัวหน้าทีม) — ไม่ส่งช่วง = 14 วันล่าสุด · ครั้งละไม่เกิน 93 วัน */
+  /** ดึงยอดขายโดยใช้ระยะย้อนหลังเริ่มต้นของ sales-sync หรือระบุช่วงเองไม่เกิน 93 วัน */
   async salesSync({ from = null, to = null } = {}) {
     const db = requireSupabase();
     const { data, error } = await db.functions.invoke("sales-sync", { body: from && to ? { from, to } : {} });
@@ -2762,12 +2793,12 @@ const adsData = {
 };
 
 /* อ่าน ad_creatives ทุกแถว — ยิงหน้าพร้อมกัน (allPages · เดิมทีละหน้า ~0.7 วิ/หน้า)
-   เรียงด้วยคีย์ไม่ซ้ำ (external_ad_id + connection_id) ให้แบ่งหน้าคงที่ · กันเกิน 20k แถวเหมือนเดิม */
-async function creativePages(columns, page = 1000, cap = 20000) {
+   เรียงตามคีย์ครบสามคอลัมน์ของ ad_creatives ให้แบ่งหน้าคงที่ */
+async function creativePages(columns, page = 1000) {
   const db = requireSupabase();
   const query = (offset, opts = {}) => db.from("ad_creatives").select(columns, opts)
-    .order("external_ad_id").order("connection_id").range(offset, offset + page - 1);
-  return allPages(query, { page, cap });
+    .order("external_ad_id").order("connection_id").order("external_creative_id").range(offset, offset + page - 1);
+  return allPages(query, { page });
 }
 
 export const apiClient = {

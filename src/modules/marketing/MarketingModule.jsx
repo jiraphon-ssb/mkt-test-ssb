@@ -11,21 +11,21 @@ const AdsView = lazy(() => import("./ads/AdsView.jsx").then((m) => ({ default: m
 const CampaignsView = lazy(() => import("./campaigns/CampaignsView.jsx").then((m) => ({ default: m.CampaignsView })));
 const CreativeLibraryView = lazy(() => import("./creatives/CreativeLibraryView.jsx").then((m) => ({ default: m.CreativeLibraryView })));
 const SyncStatusView = lazy(() => import("./ads/SyncStatusView.jsx").then((m) => ({ default: m.SyncStatusView })));
-const OptimizeView = lazy(() => import("./optimize/OptimizeView.jsx").then((m) => ({ default: m.OptimizeView })));
 const BillingView = lazy(() => import("./ads/BillingView.jsx").then((m) => ({ default: m.BillingView })));
 
 export default function MarketingModule({ view = "ads" }) {
-  const { toastState } = useApp();
+  const { toastState, demo, readOnly } = useApp();
   const { search } = useLocation();
   const settingsOpen = view === "ads" && new URLSearchParams(search).get("panel") === "settings";
   return (
     <div className="mkt-root">
       <MktStyles />
-      <div className={settingsOpen ? "" : "ads-suite"}>
+      {demo && <div role="note" className="ads-demo-banner">โหมดตัวอย่าง · ข้อมูลจำลอง · การแก้ไขอยู่ในหน้านี้เท่านั้น</div>}
+      {readOnly ? <div className="empty">ยังโหลดข้อมูลการตลาดไม่ได้ กรุณาลองเชื่อมต่อใหม่</div> : <div className={settingsOpen ? "" : "ads-suite"}>
         <Suspense fallback={<div className="empty">กำลังโหลด…</div>}>
-          {view === "google" ? <GoogleView /> : view === "campaigns" ? <CampaignsView /> : view === "optimize" ? <OptimizeView /> : view === "creatives" ? <CreativeLibraryView /> : view === "sync" ? <SyncStatusView /> : view === "billing" ? <BillingView /> : <AdsView />}
+          {view === "google" ? <GoogleView /> : view === "campaigns" ? <CampaignsView /> : view === "creatives" ? <CreativeLibraryView /> : view === "sync" ? <SyncStatusView /> : view === "billing" ? <BillingView /> : <AdsView />}
         </Suspense>
-      </div>
+      </div>}
       <Toaster />
       {toastState && <div className={`toast on ${toastState.kind}`} key={toastState.id}>{toastState.msg}</div>}
     </div>

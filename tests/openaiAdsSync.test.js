@@ -86,14 +86,12 @@ describe("collectOpenAiFacts", () => {
     await expect(run(m.fetch)).rejects.toMatchObject({ code: "OPENAI_EVENT_UNKNOWN" });
   });
 
-  it("เหตุการณ์ที่ไม่มีแถว insights ตรงกัน → นับใน unmatchedLeads ไม่ล้ม", async () => {
+  it("เหตุการณ์ที่ไม่มีแถว insights ตรงกันต้องไม่เขียนผลลัพธ์เป็นศูนย์", async () => {
     const m = make({
       insights: () => json(page([r("2026-12-01", "ad_1", 1e6)])),
       events: () => json(events([ev("ad_1", "2026-12-01", 1), ev("ad_1", "2026-12-03", 3), ev("ad_9", "2026-12-02", 2), ev("ad_1", "2026-12-04", 0)])),
     });
-    const { facts, summary } = await run(m.fetch);
-    expect(facts.map((f) => f.leads)).toEqual([1]);
-    expect(summary.unmatchedLeads).toBe(5);
+    await expect(run(m.fetch)).rejects.toMatchObject({ code: "SYNC_PARTIAL_RESULT" });
   });
 
   it("คำตอบเหตุการณ์ 200 แต่ไม่มี data เป็นอาเรย์ = รอบล้ม ไม่เดา leads = 0", async () => {

@@ -593,6 +593,7 @@ describe("AdsControlCenter — บันทึกบัญชี ChatGPT Ads", (
     : { connections: [], errors: [] });
 
   it("บันทึกแล้ว saveConnections ถูกเรียกด้วยอาร์กิวเมนต์ที่สาม \"openai\"", async () => {
+    auth.demo = false;
     connectedOpenAi();
     open();
     await editAndSave();
@@ -668,7 +669,7 @@ describe("AdsControlCenter — รีวิวรอบ 1", () => {
     expect(unhandled).toEqual([]);
     expect(toast).toHaveBeenCalledWith(expect.stringContaining("OpenAI จำกัดจำนวนคำขอชั่วคราว"), "bad");
     const button = document.querySelector(".acc-save");
-    expect(button.textContent).toMatch(/บันทึก$/);
+    expect(button.textContent.trim()).toBe("ลองบันทึกอีกครั้ง");
     expect(button.textContent).not.toMatch(/กำลังผูกบัญชี/);
     expect(button.disabled).toBe(false);
   });
@@ -766,4 +767,36 @@ describe("AdsControlCenter — รีวิวรอบ 1", () => {
     await screen.findByRole("button", { name: "เชื่อมด้วย API key" });
     expect(screen.getByRole("textbox", { name: "รหัสบัญชี TEAMDEE" }).getAttribute("placeholder")).toBe("adacct_…");
   });
+});
+
+it("รอคำตอบเซิร์ฟเวอร์ เก็บแบบร่างเมื่อ 500 แล้วลองใหม่โดยไม่ผูกบัญชีซ้ำ", async () => {
+  auth.demo = false;
+  let rejectFirst;
+  const save = vi.fn().mockImplementationOnce(() => new Promise((_, reject) => { rejectFirst = reject; })).mockResolvedValueOnce({});
+  const toast = vi.fn();
+  const saved = { mappings: { meta: { b_td: { enabled: true, accountId: "act_1", connectionId: "linked" } } } };
+  render(<MemoryRouter><AdsControlCenter brands={brands} saved={saved} onSave={save} toast={toast} /></MemoryRouter>);
+  fireEvent.click(screen.getByRole("tab", { name: /^กฎ/ }));
+  const field = document.querySelector(".acc-rule input");
+  fireEvent.change(field, { target: { value: "33" } });
+  fireEvent.click(screen.getByRole("button", { name: /^บันทึก$/ }));
+  expect(document.querySelector(".acc-save").disabled).toBe(true);
+  expect(toast).not.toHaveBeenCalled();
+  await act(async () => rejectFirst(new Error("HTTP 500")));
+  expect(screen.getByRole("alert").textContent).toContain("ไม่สำเร็จ");
+  expect(field.value).toBe("33");
+  expect(toast.mock.calls.some(([, kind]) => kind === "ok")).toBe(false);
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "ลองบันทึกอีกครั้ง" })));
+  expect(save).toHaveBeenCalledTimes(2);
+  expect(toast).toHaveBeenLastCalledWith("บันทึกการตั้งค่าค่าแอดแล้ว", "ok");
+  expect(saveCalls).toEqual([]);
+});
+
+it("โหมดเดโมบันทึกในหน่วยความจำและไม่ส่งคำขอผูกบัญชี", async () => {
+  const saved = { mappings: { openai: { b_td: { enabled: true, accountId: "demo" } } } };
+  render(<MemoryRouter><AdsControlCenter brands={brands} saved={saved} onSave={() => {}} toast={() => {}} /></MemoryRouter>);
+  fireEvent.click(screen.getByRole("tab", { name: /^กฎ/ }));
+  fireEvent.change(document.querySelector(".acc-rule input"), { target: { value: "33" } });
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: /^บันทึก$/ })));
+  expect(saveCalls).toEqual([]);
 });

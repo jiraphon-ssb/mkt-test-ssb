@@ -11,7 +11,9 @@ import { createClient } from "@supabase/supabase-js";
 const url = import.meta.env.VITE_SUPABASE_URL?.trim();
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim();
 
-export const isSupabaseConfigured = Boolean(url && anonKey);
+// Explicit demo builds never create a client, even on a developer machine with real keys.
+const demoBuild = import.meta.env.MODE === "demo" || (!import.meta.env.PROD && import.meta.env.VITE_AUTH_MODE === "mock");
+export const isSupabaseConfigured = !demoBuild && Boolean(url && anonKey);
 
 export const supabase = isSupabaseConfigured ? createClient(url, anonKey) : null;
 

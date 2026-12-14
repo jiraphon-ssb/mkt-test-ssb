@@ -1,9 +1,9 @@
 /* รายการสำหรับดูการตั้งค่าใช้ทุกแถวที่โหลดไว้ ไม่ผูกกับวันที่รายงาน
    c/s/a ยังคงสัญญาลิงก์เดิม · คีย์ภายในใช้ JSON เพื่อไม่ชนเมื่อชื่อมีตัวคั่น */
 import { ADS_PROVIDERS } from "../ads/adsConnectorContract.js";
-import { currencyOf, dailyMetrics, isAsset, pctChange, summarize } from "./campaignInsights.js";
+import { currencyOf, dailyMetrics, isAsset, periodPair } from "./campaignInsights.js";
 import { demoProfile, profileIndex, snapshotKey } from "./campaignProfiles.js";
-import { campaignKeyOf, NO_CAMPAIGN } from "../adsCampaigns.js";
+import { campaignGroupKey, campaignNameKey, NO_CAMPAIGN } from "../adsCampaigns.js";
 import { adFactRows, adPlatformOf } from "../adsOverview.js";
 import { creativeAssetOf } from "../ads/metaCreativeContract.js";
 import { adStatusOf } from "../creatives/creativeStatus.js";
@@ -15,7 +15,7 @@ const LEVEL_TAB = { campaign: "", adset: "adset", ad: "ad" };
 export const drillFilters = (node) => ({ tab: LEVEL_TAB[node.children[0].kind], fc: node.c, fs: node.kind === "adset" ? node.s : "", q: "" });
 export const nodeWord = (node) =>
   node.kind === "campaign"
-    ? "แคมเปญ"
+    ? node.accountOnly ? "บัญชี" : "แคมเปญ"
     : node.pmax
     ? (node.kind === "adset" ? "กลุ่มชิ้นงาน" : "ชิ้นงาน")
     : node.kind === "adset"
@@ -42,15 +42,18 @@ export function buildCampaignInventory(
 ) {
   const profiles = profileIndex(snapshots);
   const names = new Map(brands.map((b) => [b.id, b.name]));
+  const accounts = new Map(
+    (connections ?? []).filter((c) =>
+      c.status !== "disabled" && names.has(c.brand_id) &&
+      (selectedBrand === "all" || selectedBrand === c.brand_id)
+    ).map((c) => [c.id, c]),
+  );
   const groups = new Map();
-  // Account + provider ID survives renames and separates equal labels across accounts.
-  const campaignId = (card) =>
-    card.connection_id && card.campaign_id ? snapshotKey(card.connection_id, "campaign", card.campaign_id) : campaignKeyOf(card);
   for (const card of [...cards].sort((a, b) => String(observed(b)).localeCompare(String(observed(a))))) {
     if (card.track !== "project" || adPlatformOf(card) == null || String(card.id).startsWith("hist")) continue;
     if (selectedBrand !== "all" && card.brand_id !== selectedBrand) continue;
     if (channel !== "all" && adPlatformOf(card) !== channel) continue;
-    const key = campaignId(card);
+    const key = campaignGroupKey(card);
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(card);
   }
@@ -72,14 +75,15 @@ export function buildCampaignInventory(
       externalId: (kind === "campaign" ? basis.campaign_id : kind === "adset" ? basis.ad_group_id : basis.ad_id || asset?.adId) ||
         null,
       connectionId: basis.connection_id,
-      accountId: basis.account_id,
+      accountId: basis.account_id || accounts.get(basis.connection_id)?.external_account_id,
+      accountOnly: !!basis.account_level,
     };
     node.campaign = campaign ?? node;
     node.currency = currencyOf(rows.length ? rows : [basis]);
     const labels = new Set(rows.map((r) => r.result_label ?? r.metrics?.result_label).filter(Boolean));
     node.resultLabel = labels.size > 1 ? "ผลลัพธ์หลายประเภท" : [...labels][0];
     node.snapshots = node.externalId ? profiles.get(snapshotKey(node.connectionId, kind, node.externalId)) ?? [] : [];
-    if (demoDay && !node.snapshots.length) {
+    if (demoDay && !node.accountOnly && !node.snapshots.length) {
       node.snapshots = demoProfile(node, demoDay, campaignBudgets?.get(node.campaign.externalId || node.c));
     }
     node.profile = node.snapshots[0]?.settings ?? {};
@@ -105,7 +109,10 @@ export function buildCampaignInventory(
     );
   };
   const roots = [...groups].map(([c, rows]) => {
-    const root = make({ c, s: "", a: "" }, "campaign", rows[0].campaign ?? rows[0].brief?.campaign ?? NO_CAMPAIGN, rows, null);
+    const name = rows[0].campaign ?? rows[0].brief?.campaign ?? NO_CAMPAIGN;
+    const accountOnly = rows.every((r) => r.account_level);
+    const root = make({ c, s: "", a: "" }, "campaign", accountOnly ? "ยอดรวมบัญชี" : name, rows, null);
+    if (accountOnly) return root;
     if (rows.some((r) => r.ad_group || r.ad_group_id)) {
       root.children = [...grouped(rows, adsetKeyOf)].map(([s, items]) => {
         const set = make({ c, s, a: "" }, "adset", adsetNameOf(items[0]), items, root, root);
@@ -117,12 +124,6 @@ export function buildCampaignInventory(
   });
   // Add configured objects with no measurements. A descriptor supplies identity only,
   // never a zero-spend fact. Parent paths must match the same scoped connection.
-  const accounts = new Map(
-    (connections ?? []).filter((c) =>
-      c.status !== "disabled" && names.has(c.brand_id) &&
-      (selectedBrand === "all" || selectedBrand === c.brand_id)
-    ).map((c) => [c.id, c]),
-  );
   for (const kind of ["campaign", "adset", "ad"]) {
     for (const [row] of profiles.values()) {
       if (row.level !== kind) continue;
@@ -157,14 +158,14 @@ export function buildCampaignInventory(
   );
   const aliases = new Map();
   for (const root of roots) {
-    for (const key of new Set(root.cards.map(campaignKeyOf))) {
+    for (const key of new Set(root.cards.map(campaignNameKey))) {
       aliases.set(key, aliases.has(key) ? null : root.c);
     }
   }
   for (const node of index.values()) {
     node.status = inventoryStatus(node);
     if (node.kind === "campaign") {
-      const budget = campaignBudgets?.get(node.externalId) ?? campaignBudgets?.get(node.c);
+      const budget = campaignBudgets?.get(node.c) ?? campaignBudgets?.get(node.externalId);
       const direct = adStatusOf(budget?.effective_status ?? budget?.status);
       if (direct.on != null && (!node.connectionId || node.connectionId === budget?.connection_id)) node.status = direct;
     }
@@ -190,7 +191,7 @@ export function filterInventory(roots, query = "", status = "all") {
   const q = query.trim().toLocaleLowerCase();
   const visit = (node, parentMatches = false) => {
     const match = parentMatches || !q ||
-      [node.name, node.externalId, node.brand].filter(Boolean).join(" ").toLocaleLowerCase().includes(q);
+      [node.name, node.externalId, node.brand, node.accountId].filter(Boolean).join(" ").toLocaleLowerCase().includes(q);
     const own = match && (status === "all" || (status === "active" ? node.status.on === true : node.status.on === false));
     const children = node.children.map((n) => visit(n, match)).filter(Boolean);
     return own || children.length ? { ...node, children } : null;
@@ -200,6 +201,7 @@ export function filterInventory(roots, query = "", status = "all") {
 
 export function findInventoryNode(inventory, filters) {
   if (!filters.c) return inventory.roots[0] ?? null;
+  if (inventory.aliases?.get(filters.c) === null) return null;
   const c = inventory.aliases?.get(filters.c) || filters.c;
   const exact = inventory.index.get(explorerId({ ...filters, c }));
   if (exact) return exact;
@@ -216,30 +218,37 @@ export function reportForNode(node, range, prevRange) {
   const report = nodeRows(node.cards, range, prevRange, () => node.id, () => node.name)[0];
   if (!report) return null;
   const facts = adFactRows(node.cards, range);
-  const now = summarize(facts);
-  const before = summarize(prevRange ? adFactRows(node.cards, prevRange) : []);
+  const { now, pct: delta, coverage, resultIssue } = periodPair(node, { range, prevRange });
   const labels = new Set(facts.map((c) => c.result_label ?? c.metrics?.result_label).filter(Boolean));
   const days = report.series.days;
   const daily = days.length ? dailyMetrics(node, days[0], days.at(-1)) : [];
-  const delta = {};
-  for (const key of ["spend", "leads", "cpl", "frequency"]) {
-    const comparable = (key === "leads" || key === "frequency" || before.currency === now.currency) &&
-      (!["leads", "cpl"].includes(key) || now.event === before.event);
-    delta[key] = comparable ? pctChange(now[key], before[key]) : null;
-  }
   return {
     ...report,
     ...now,
     delta,
+    coverage,
+    resultIssue,
     complete: now.leads != null && now.spend != null,
     resultLabel: labels.size === 1 ? [...labels][0] : null,
     series: {
       days,
       spend: daily.map((d) => d.spend),
       leads: daily.map((d) => d.leads),
+      eventLabels: daily.map((d) => d.eventLabel),
       cpl: daily.map((d) => d.cpl),
       frequency: daily.map((d) => d.frequency),
       ctr: daily.map((d) => d.linkCtr),
     },
   };
+}
+
+export function matchesFilters(node, f) {
+  if (f.fc && node.c !== f.fc || f.fs && node.kind !== "campaign" && node.s !== f.fs) return false;
+  if (f.status !== "all" && node.status.on !== (f.status === "active")) return false;
+  const q = f.q.trim().toLocaleLowerCase();
+  if (!q) return true;
+  for (let n = node; n; n = n.parent) {
+    if ([n.name, n.externalId, n.brand, n.platform, n.accountId].filter(Boolean).join(" ").toLocaleLowerCase().includes(q)) return true;
+  }
+  return false;
 }

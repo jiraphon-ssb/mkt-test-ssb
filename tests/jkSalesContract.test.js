@@ -14,7 +14,9 @@ const PLATFORM_READS = [
 const row = { day: "2026-11-02", inquiries: 40, inq_by_channel: { Facebook: 40 }, inquiry_filled: true, orders: 6, orders_new: 4, sales: 12500.5, sales_new: 8000, ord_by_channel: { Facebook: 6 }, cancelled: 1, cancelled_value: 900 };
 
 describe("ยอดขาย JUNTAKARN ที่ SSB PLATFORM อ่าน", () => {
-  const out = jkRowsToDailyFacts([row], { from: "2026-11-01", to: "2026-11-03" });
+  const zero = (day) => ({ day, inquiries: 0, inquiry_filled: false, inq_by_channel: {}, ord_by_channel: {},
+    orders: 0, orders_new: 0, sales: 0, sales_new: 0, cancelled: 0, cancelled_value: 0 });
+  const out = jkRowsToDailyFacts([zero("2026-11-01"), row, zero("2026-11-03")], { from: "2026-11-01", to: "2026-11-03" });
 
   it("แบรนด์และแหล่งที่ platform กรองยังเป็นค่าเดิม", () => {
     expect(JK_BRAND_ID).toBe("b_jt");

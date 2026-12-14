@@ -88,9 +88,19 @@ describe("หน้า Optimize แอด", () => {
      แก้: ต่อบัญชีเอาเวลาล่าสุด แล้วเลือกบัญชีที่เก่าที่สุดในหน้านี้ */
   it("2 บัญชี บัญชีหนึ่งค้างเมื่อวานซืน = หัวหน้าบอกเวลาของบัญชีที่ค้าง ไม่ใช่บัญชีที่สด", () => {
     const old = { ...snapshot(NEWBIE), connection_id: "conn-other", observed_at: "2026-12-09T01:12:00.000Z" };
-    ads = { ...baseAds(), metaBudgets: [...jkSnapshots, old], budgetsAt: "2026-12-11T01:12:00.000Z" };
+    const fixture = baseAds();
+    const cards = fixture.cards.map((c) => c.campaign_id === NEWBIE.id
+      ? { ...c, connection_id: old.connection_id, account_id: "act_2" } : c);
+    ads = { ...fixture, cards, metaBudgets: [...jkSnapshots, old], budgetsAt: "2026-12-11T01:12:00.000Z" };
     view();
     expect(document.querySelector(".op-budget-at").textContent).toBe("งบ ณ 9 ธ.ค. 08:12 — ยังไม่ได้ดึงงบของวันนี้");
+  });
+
+  it("snapshot เก่าที่รหัสแคมเปญตรงกันแต่เป็นอีกบัญชี ไม่เปลี่ยนวันที่งบของบัญชีที่เปิด", () => {
+    const other = { ...snapshot(NEWBIE), connection_id: "conn-other", observed_at: "2026-12-09T01:12:00.000Z" };
+    ads = { ...baseAds(), metaBudgets: [...jkSnapshots, snapshot(NEWBIE), other] };
+    view();
+    expect(document.querySelector(".op-budget-at").textContent).toBe("งบ ณ 11 ธ.ค. 08:12");
   });
 
   it("budgetsAt เก่ากว่าวันนี้ = หัวหน้าบอก 'งบ ณ <วันเวลา>' ตามจริง", () => {

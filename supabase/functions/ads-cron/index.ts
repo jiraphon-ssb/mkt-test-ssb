@@ -1,25 +1,22 @@
-/* ads-cron — pg_cron ยิงเข้ามาช่วงเช้า 09:00–09:50 ไทย ทุก 10 นาที (dailySchedule.js) แล้วสั่งดึง/ตรวจยอดเท่าที่ถึงคิว
-   ทุกแหล่ง (Meta · ยอดขาย SSB/TMK · creative · ยอดค้าง + รายการตัดบัตร) ดึงวันละครั้งตามวันที่ไทย — รอบ 09:10–09:50 เก็บตกงานที่ค้าง
+/* ads-cron — pg_cron ยิงเข้ามาช่วงเช้า 07:30–08:20 ไทย ทุก 10 นาที (dailySchedule.js) แล้วสั่งดึง/ตรวจยอดเท่าที่ถึงคิว
+   ทุกแหล่ง (Meta · ยอดขาย SSB/TMK · creative · ยอดค้าง + รายการตัดบัตร) ดึงตามวันที่ไทย — รอบ 07:40–08:20 เก็บตกงานที่ค้าง
    ปุ่ม "ดึงข้อมูลทั้งหมด" ในหน้า Sync ต้องดึงชุดเดียวกัน (ALL_STEPS ใน src/modules/marketing/ads/syncProgress.js) — เพิ่มแหล่งใหม่ต้องเพิ่มทั้งสองที่
    รอบที่ไม่มีงานเหลือ อ่านแค่ฐานข้อมูลเรา ไม่ยิงออกไปหา Meta / ระบบขาย (23 ก.ย.: ลดภาระเครื่องต้นทาง)
    สิทธิ์: service role เท่านั้น · งาน sync/reconcile ไม่แตะ token เอง ปล่อยให้ ads-sync / ads-reconcile ถอดรหัสตามเดิม
    (ยกเว้นงาน snapshot บัญชี — เบาพอที่จะทำในนี้ตรงๆ: 1 request/รอบ ไม่คุ้มแตกเป็น function ใหม่ · spec 2026-09-22)
-   ทำทีละน้อยต่อรอบ (ดึง ≤4 ก้อน · ตรวจยอด ≤4 บัญชี) เพราะ Edge Function มีเพดานเวลา — ที่เหลือรอบหน้าค่อยทำ
+   แบ่งงานตามจำนวนบัญชีและหยุดรับงานใหม่ก่อนถึงเพดานเวลาของฟังก์ชัน
    ทุกรอบบันทึกลง ad_cron_ticks แม้ไม่มีอะไรต้องทำ เพื่อให้ตอบได้ว่าระบบยังวิ่งอยู่จริง */
 import { activeMemberUserIds, adminClient, corsHeaders, decryptTokenFor, env, graphVersion, isServiceRole, json } from "../_shared/adsOAuth.ts";
-import { planCreativeTargets, planCronJobs, planReconcileTargets, salesDue, summarizeTick, syncNote, tokenWarning } from "../_shared/adsCron.js";
+import { planCreativeTargets, planCronJobs, planReconcileTargets, jobOutcome, planSalesJobs, summarizeTick, syncNote, tokenWarning } from "../_shared/adsCron.js";
 import { hourInTimeZone, todayInTimeZone } from "../_shared/metaInsights.js";
 import { API_SYNC_PROVIDERS } from "../_shared/adsSyncJob.js";
+import { accountDispatcher, creativeHistory, creativeRequest, finalTick, JOB_TIMEOUT_MS, morningCapacity, morningDeadlines, runPool } from "../_shared/morningWorkers.js";
 import { DAILY_TZ, doneToday } from "../_shared/dailySchedule.js";
 import { fetchAccountMonthSpend, fetchAccountSnapshots, monthsToFetch, pickSnapshotAuthorization } from "../_shared/adsAccountSnapshot.js";
 import { syncBillingCharges } from "../_shared/adsBillingCharges.js";
 
 const cronSleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const MAX_SYNC_JOBS = 4;
-const MAX_RECONCILE = 4;
-const MAX_CREATIVE = 1;      // ads-creatives ใช้เวลาได้ถึง 90 วิ/บัญชี — เกินหนึ่งต่อรอบเสี่ยงชนเพดานเวลา
-const JOB_TIMEOUT_MS = 110_000;
 const KEEP_TICK_DAYS = 90;
 
 type JobResult = Record<string, unknown> & { ok: boolean };
@@ -62,13 +59,13 @@ async function runTick(request: Request, db: ReturnType<typeof adminClient>, cra
 
   /** ประวัติ run — PostgREST คืนทีละ ≤1000 แถว ต้องไล่หน้าเอง ไม่งั้นความครอบคลุมจะคำนวณผิดเมื่อประวัติโต
       (ตารางนี้โตได้ถึง ~96 แถว/วันจาก cron) */
-  const loadRuns = async () => {
+  const loadRuns = async (after?: string) => {
     const rows: Record<string, unknown>[] = [];
-    const since = new Date(Date.now() - 200 * 86_400_000).toISOString();
-    for (let page = 0; page < 20; page += 1) {
+    const since = after ?? new Date(Date.now() - 200 * 86_400_000).toISOString();
+    for (let page = 0; ; page += 1) {
       const { data, error } = await db.from("ad_sync_runs")
-        .select("connection_id,mode,status,range_from,range_to,started_at,finished_at")
-        .gte("started_at", since).order("started_at", { ascending: false })
+        .select("connection_id,mode,status,range_from,range_to,started_at,finished_at,error_code,lead_event:summary->>leadEvent")
+        .gte("started_at", since).order("started_at", { ascending: false }).order("id")
         .range(page * 1000, page * 1000 + 999);
       if (error) return { data: null, error };
       rows.push(...(data ?? []));
@@ -101,21 +98,24 @@ async function runTick(request: Request, db: ReturnType<typeof adminClient>, cra
 
   const key = env("SUPABASE_SERVICE_ROLE_KEY");
   const base = `${env("SUPABASE_URL")}/functions/v1`;
+  const deadlines = morningDeadlines(Date.parse(now));
   const call = async (fn: string, payload: unknown): Promise<JobResult> => {
     const started = Date.now();
+    const creative = fn === "ads-creatives" ? creativeRequest(deadlines.finishBy, started) : null;
+    if (fn === "ads-creatives" && !creative) return { ok: false, code: "DEADLINE" };
     try {
       const response = await fetch(`${base}/${fn}`, {
         method: "POST",
         headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
-        body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(JOB_TIMEOUT_MS),
+        body: JSON.stringify(creative ? { ...payload as object, fetchUntil: creative.fetchUntil } : payload),
+        signal: AbortSignal.timeout(creative?.timeout ?? JOB_TIMEOUT_MS),
       });
       const data = await response.json().catch(() => ({}));
       // note = ปัญหาที่ไม่ถึงขั้นล้มงาน (เช่น ขอภาพจาก hash ไม่ได้ / ดึงภาพจากโพสต์ไม่ทัน) — ต้องเห็นในประวัติ ไม่งั้นเงียบหาย
       const note = syncNote(data);
-      return { ok: response.ok, code: response.ok ? null : data?.error ?? String(response.status), rows: data?.rowsWritten ?? data?.saved ?? data?.written ?? null, ms: Date.now() - started, ...(note ? { note } : {}) };
+      return { ...jobOutcome(fn, payload, data, response.status), rows: data?.rowsWritten ?? data?.saved ?? data?.written ?? null, ms: Date.now() - started, ...(note ? { note } : {}) };
     } catch (error) {
-      return { ok: false, code: error instanceof Error ? error.name : "FETCH_FAILED", ms: Date.now() - started };
+      return { ...jobOutcome(fn, payload, null, 502), code: error instanceof Error ? error.name : "FETCH_FAILED", ms: Date.now() - started };
     }
   };
 
@@ -128,129 +128,148 @@ async function runTick(request: Request, db: ReturnType<typeof adminClient>, cra
     const warn = warnByAuth.get(connection.authorization_id);
     if (!warn) continue;
     tokenWarnings[connection.id] = warn.code;
+    if (warn.daysLeft === 0) connection.status = "expired";
     await db.from("ad_connections")
       .update({ last_error_code: warn.code, last_error_at: new Date().toISOString(), ...(warn.daysLeft === 0 ? { status: "expired" } : {}) })
       .eq("id", connection.id);
   }
 
-  const jobs = planCronJobs({ connections, runs, now, maxJobs: MAX_SYNC_JOBS, todayOf });
-  const sync: JobResult[] = [];
-  const stopped = new Set<string>();
-  for (const job of jobs) {
-    // ปัญหาระดับบัญชี (token หมดอายุ/บัญชีถูกปิด) → ข้ามเฉพาะบัญชีนั้นในรอบนี้
-    // ห้าม break ทั้งรอบ ไม่งั้นบัญชีเดียวที่พังจะลากบัญชีที่ดีหยุดตามไปด้วยทุกชั่วโมง
-    if (stopped.has(job.connectionId)) continue;
-    const result: JobResult = { ...job, ...(await call("ads-sync", job)) };
-    sync.push(result);
-    if (!result.ok && ["META_TOKEN_INVALID", "TOKEN_EXPIRED", "AUTHORIZATION_NOT_READY", "CONNECTION_NOT_READY", "META_RATE_LIMIT", "QUOTA_EXCEEDED", "CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION"].includes(String(result.code))) {
-      stopped.add(job.connectionId);
-    }
-  }
+  const capacity = morningCapacity(connections);
+  // Leave room for the last in-flight request and recording this tick.
+  const dispatch = accountDispatcher(connections, deadlines.accounts);
+  const jobs = planCronJobs({ connections, runs, now, maxJobs: connections.length, todayOf });
 
-  // ตรวจยอดหลังดึง: ใช้ประวัติ run ที่รวมผลของรอบนี้แล้ว ไม่งั้นบัญชีที่เพิ่งเติมช่องว่างครบจะถูกมองว่ายังขาด
-  const { data: freshRuns } = await loadRuns();
-  const targets = planReconcileTargets({ connections: metaConnections, runs: freshRuns ?? runs, now, todayOf, hourOf, max: MAX_RECONCILE });
-  const reconcile: JobResult[] = [];
-  for (const connectionId of targets) reconcile.push({ connectionId, ...(await call("ads-reconcile", { connectionId })) });
-
-  /* ยอดขายจริงจากระบบขาย — วันละครั้ง 09:00 ตามเวลาไทย (ใช้รอบก่อนหน้าจาก ad_cron_ticks เป็นตัวจำ)
-     นับเฉพาะรอบที่ "สำเร็จ" ว่าทำแล้ว — ไม่งั้นวันที่ระบบขายล่ม ยอดของวันนั้นจะไม่มีใครดึงอีกเลย
-     จำนวนครั้งที่ลองวันนี้ใช้จำกัดการยิงซ้ำ (≤2 ครั้ง/วัน) ไม่ให้ระบบขายที่ล่มโดนยิงทุกรอบเก็บตก
-     อ่านประวัติ 3 วันแล้วคัดในโค้ด ไม่พึ่ง json filter ของ PostgREST — ถ้า syntax เพี้ยนมันจะคืนว่างเงียบๆ
-     แล้วกลายเป็นยิงทุกชั่วโมงโดยไม่มีใครรู้ */
-  const { data: salesTicks } = await db.from("ad_cron_ticks")
-    .select("started_at,detail").order("started_at", { ascending: false }).limit(72);
-  const salesOf = (row: { detail?: unknown }) => (row?.detail as { sales?: { ok?: boolean } } | null)?.sales ?? null;
-  const salesToday = todayOf("Asia/Bangkok");
-  const lastSalesOk = (salesTicks ?? []).find((row) => salesOf(row)?.ok === true)?.started_at ?? null;
-  // นับเป็นวันตามเวลาไทยให้ตรงกับตัวตัดสิน — ถ้านับเป็นวัน UTC โควตาจะรีเซ็ตเหลื่อมไป 7 ชั่วโมง
-  const salesTries = (salesTicks ?? [])
-    .filter((row) => salesOf(row) && todayInTimeZone(new Date(String(row.started_at)), "Asia/Bangkok") === salesToday).length;
-  let sales: Record<string, unknown> | null = null;
-  let inventory: Record<string, unknown> | null = null;
-  if (salesDue({ lastAt: lastSalesOk, now, hour: hourOf("Asia/Bangkok"), today: salesToday, tries: salesTries })) {
-    sales = await call("sales-sync", {});
-    // สำรวจแหล่งของระบบขายวันละครั้งพร้อมกัน — หน้า Sync ใช้บอกว่าแหล่งไหนมีข้อมูล/ยังไม่มีคนกรอก
-    inventory = await call("sales-sync", { inventory: true });
-  }
-
-  /* รูป/ข้อความโฆษณา — Meta เปลี่ยนได้ตลอดและ URL สื่อหมดอายุ ถ้าไม่รีเฟรชเองหน้า Creative จะค้างที่ครั้งที่กดมือล่าสุด
-     media_refreshed_at ล่าสุดของแต่ละบัญชี = เวลาที่รีเฟรชครั้งก่อน (บัญชีน้อย จึงถามทีละบัญชี แถวเดียว)
-     ขอบเขต: ยิงครั้งเดียวต่อรอบ ไม่ไล่ nextCursor ต่อ — ads-creatives เรียงตามค่าแอดอยู่แล้ว ครั้งเดียวจึงได้ตัวที่คนดูจริง
-     บัญชีใหญ่ที่ไม่จบใน 90 วิ ส่วนที่เหลือยังต้องกดปุ่มรีเฟรชในหน้า Creative เอง */
-  const refreshedAt: Record<string, string | null> = {};
-  for (const connection of metaConnections) {
-    const { data } = await db.from("ad_creatives").select("media_refreshed_at")
-      .eq("connection_id", connection.id).not("media_refreshed_at", "is", null)
-      .order("media_refreshed_at", { ascending: false }).limit(1).maybeSingle();
-    refreshedAt[connection.id] = data?.media_refreshed_at ?? null;
-  }
-  const creativeTargets = planCreativeTargets({ connections: metaConnections, refreshedAt, now, max: MAX_CREATIVE })
-    .filter((connectionId) => !stopped.has(connectionId));
-  const creatives: JobResult[] = [];
-  for (const connectionId of creativeTargets) creatives.push({ connectionId, ...(await call("ads-creatives", { connectionId })) });
-
-  /* snapshot บัญชีแอดทุกตัวที่ token เห็น (หน้า บิล & กระทบยอด — spec 2026-09-22)
-     เลือก token ที่ใช้ได้จริงด้วยเกณฑ์เดียวกับ ads-reconcile (เชื่อมอยู่ · ไม่หมดอายุ · เจ้าของยัง active)
-     — เดิมกรองด้วย status "active" ซึ่งไม่มีจริงในฐาน (ค่าจริงคือ "connected") snapshot จึงไม่เคยทำงาน
-     ในรอบ cron เลยสักครั้ง และเงียบสนิทเพราะ snapAuth เป็น null ก็แค่ข้ามไป · ล้มห้ามล้มรอบ sync */
-  /* วันละครั้งเหมือนแหล่งอื่น — เดิมยิง /me/adaccounts + insights ทุกบัญชีทุกชั่วโมง
-     ปุ่ม "ดึง Snapshot บัญชีแอด" ในหน้า Sync (ads-snapshot) ยังสั่งเก็บเดี๋ยวนี้ได้เหมือนเดิม */
-  const { data: newestSnap } = await db.from("ad_account_snapshots").select("fetched_at")
-    .order("fetched_at", { ascending: false }).limit(1).maybeSingle();
-  const snapshotDue = !doneToday(newestSnap?.fetched_at ?? null, todayOf(DAILY_TZ), DAILY_TZ);
-  if (snapshotDue) try {
-    const { data: snapAuths } = await db.from("ad_provider_authorizations")
-      .select("id,provider,user_id,status,expires_at,token_ciphertext,token_iv").eq("provider", "meta");
-    const snapAuth = pickSnapshotAuthorization(snapAuths ?? [], { activeUsers: await activeMemberUserIds(db), now: Date.parse(now) });
-    if (snapAuth) {
-      const snapToken = await decryptTokenFor(snapAuth, "meta");
-      const snapshots = await fetchAccountSnapshots({ fetch, token: snapToken, sleep: cronSleep, version: graphVersion() });
-      if (snapshots.length) {
-        /* ยอดเดือนต่อบัญชี — หัวใจของ "เงินออกนอกระบบ": บัญชีที่ยังไม่ได้เชื่อมไม่มีแถวใน ad_daily_facts
-           จึงต้องถาม Meta ตรงๆ · เก็บทับเฉพาะเดือนที่ดึงมา ไม่ลบเดือนเก่าในแถวเดิม */
-        const months = monthsToFetch(todayInTimeZone(new Date(now), "Asia/Bangkok"));
-        const monthSpend = await fetchAccountMonthSpend({
-          fetch, token: snapToken, sleep: cronSleep, version: graphVersion(),
-          accountIds: snapshots.map((row) => row.external_account_id), months,
-        });
-        const { data: prior } = await db.from("ad_account_snapshots").select("external_account_id,month_spend");
-        const priorById = new Map((prior ?? []).map((row) => [row.external_account_id, row.month_spend ?? {}]));
-        const fetchedAt = new Date().toISOString();
-        const { error: snapError } = await db.from("ad_account_snapshots")
-          .upsert(snapshots.map((row) => ({
-            ...row, fetched_at: fetchedAt,
-            month_spend: { ...(priorById.get(row.external_account_id) ?? {}), ...(monthSpend[row.external_account_id] ?? {}) },
-          })), { onConflict: "external_account_id" });
-        if (snapError) console.error("[ads-cron] snapshot upsert", snapError.message);
-        /* รายการตัดบัตรจริงของ Meta (29 ก.ย.) — ทุกบัญชีที่ token เห็น รวมบัญชีนอกระบบ · ล้มไม่กระทบ snapshot/รอบ sync */
-        try {
-          const charges = await syncBillingCharges({
-            db, fetch, token: snapToken, sleep: cronSleep, version: graphVersion(),
-            accountIds: snapshots.map((row) => row.external_account_id), today: todayInTimeZone(new Date(now), "Asia/Bangkok"),
-          });
-          if (charges.error || charges.failed.length) console.error("[ads-cron] billing charges", charges.error ?? "", charges.failed.length ? `failed ${charges.failed.length} accounts` : "");
-        } catch (error) {
-          console.error("[ads-cron] billing charges", error instanceof Error ? error.message : error);
-        }
+  // Sales and billing do not depend on the ad refresh. They must not wait
+  // behind a long queue of accounts.
+  const { data: salesTicks, error: salesHistoryError } = await db.from("ad_cron_ticks")
+    .select("started_at,source,detail").order("started_at", { ascending: false }).limit(72);
+  const plannedSales = planSalesJobs(salesTicks, now, hourOf(DAILY_TZ));
+  const runSales = async (): Promise<{ sales: JobResult | null; inventory: JobResult | null }> => {
+    let sales: JobResult | null = null;
+    let inventory: JobResult | null = null;
+    if (salesHistoryError) {
+      sales = { ok: false, code: "CRON_LOAD_FAILED" };
+    } else {
+      for (const job of plannedSales) {
+        const result = await call("sales-sync", job.payload);
+        if (job.name === "sales") sales = result;
+        else inventory = result;
       }
     }
-  } catch (error) {
-    console.error("[ads-cron] snapshot", error instanceof Error ? error.message : error);
-  }
 
-  const summary = summarizeTick({
-    planned: jobs.length + targets.length + creativeTargets.length, sync, reconcile,
-    extra: [...(sales ? [sales as JobResult] : []), ...(inventory ? [inventory as JobResult] : []), ...creatives],
+    /* รูป/ข้อความโฆษณา — Meta เปลี่ยนได้ตลอดและ URL สื่อหมดอายุ ถ้าไม่รีเฟรชเองหน้า Creative จะค้างที่ครั้งที่กดมือล่าสุด
+       media_refreshed_at ล่าสุดของแต่ละบัญชี = เวลาที่รีเฟรชครั้งก่อน (บัญชีน้อย จึงถามทีละบัญชี แถวเดียว)
+       ขอบเขต: ยิงครั้งเดียวต่อรอบ ไม่ไล่ nextCursor ต่อ — ads-creatives เรียงตามค่าแอดอยู่แล้ว ครั้งเดียวจึงได้ตัวที่คนดูจริง
+       บัญชีใหญ่ที่ไม่จบใน 90 วิ ส่วนที่เหลือยังต้องกดปุ่มรีเฟรชในหน้า Creative เอง */
+    return { sales, inventory };
+  };
+  const runBilling = async (): Promise<JobResult | null> => {
+    const { data: newestSnap, error: snapReadError } = await db.from("ad_account_snapshots").select("fetched_at")
+      .order("fetched_at", { ascending: false }).limit(1).maybeSingle();
+    if (snapReadError) return { ok: false, code: "SNAPSHOT_READ_FAILED" };
+    const snapshotDue = !doneToday(newestSnap?.fetched_at ?? null, todayOf(DAILY_TZ), DAILY_TZ);
+    if (!snapshotDue) return null;
+    try {
+      const { data: snapAuths } = await db.from("ad_provider_authorizations")
+        .select("id,provider,user_id,status,expires_at,token_ciphertext,token_iv").eq("provider", "meta");
+      const snapAuth = pickSnapshotAuthorization(snapAuths ?? [], { activeUsers: await activeMemberUserIds(db), now: Date.parse(now) });
+      if (snapAuth) {
+        const snapToken = await decryptTokenFor(snapAuth, "meta");
+        const snapshots = await fetchAccountSnapshots({ fetch, token: snapToken, sleep: cronSleep, version: graphVersion() });
+        if (snapshots.length) {
+          /* ยอดเดือนต่อบัญชี — หัวใจของ "เงินออกนอกระบบ": บัญชีที่ยังไม่ได้เชื่อมไม่มีแถวใน ad_daily_facts
+             จึงต้องถาม Meta ตรงๆ · เก็บทับเฉพาะเดือนที่ดึงมา ไม่ลบเดือนเก่าในแถวเดิม */
+          const months = monthsToFetch(todayInTimeZone(new Date(now), "Asia/Bangkok"));
+          const monthSpend = await fetchAccountMonthSpend({
+            fetch, token: snapToken, sleep: cronSleep, version: graphVersion(),
+            accountIds: snapshots.map((row) => row.external_account_id), months,
+          });
+          const { data: prior, error: priorError } = await db.from("ad_account_snapshots").select("external_account_id,month_spend");
+          if (priorError) return { ok: false, code: "SNAPSHOT_READ_FAILED" };
+          const priorById = new Map((prior ?? []).map((row) => [row.external_account_id, row.month_spend ?? {}]));
+          const fetchedAt = new Date().toISOString();
+          const { error: snapError } = await db.from("ad_account_snapshots")
+            .upsert(snapshots.map((row) => ({
+              ...row, fetched_at: fetchedAt,
+              month_spend: { ...(priorById.get(row.external_account_id) ?? {}), ...(monthSpend[row.external_account_id] ?? {}) },
+            })), { onConflict: "external_account_id" });
+          if (snapError) return { ok: false, code: "SNAPSHOT_WRITE_FAILED" };
+          /* รายการตัดบัตรจริงของ Meta (29 ก.ย.) — ทุกบัญชีที่ token เห็น รวมบัญชีนอกระบบ · ล้มไม่กระทบ snapshot/รอบ sync */
+          try {
+            const charges = await syncBillingCharges({
+              db, fetch, token: snapToken, sleep: cronSleep, version: graphVersion(),
+              accountIds: snapshots.map((row) => row.external_account_id), today: todayInTimeZone(new Date(now), "Asia/Bangkok"),
+            });
+            if (charges.error || charges.failed.length) return { ok: false, code: "BILLING_CHARGES_FAILED" };
+          } catch (error) {
+            console.error("[ads-cron] billing charges", error instanceof Error ? error.message : error);
+            return { ok: false, code: "BILLING_CHARGES_FAILED" };
+          }
+        }
+      }
+    } catch (error) {
+      console.error("[ads-cron] snapshot", error instanceof Error ? error.message : error);
+      return { ok: false, code: "SNAPSHOT_FAILED" };
+    }
+    return null;
+  };
+  const readCreativeTimes = () => runPool(metaConnections, async (connection) => {
+    const { data, error } = await db.from("ad_creatives").select("media_refreshed_at")
+      .eq("connection_id", connection.id).not("media_refreshed_at", "is", null)
+      .order("media_refreshed_at", { ascending: false }).limit(1).maybeSingle();
+    return { id: connection.id, at: data?.media_refreshed_at ?? null, error };
   });
+
+  const runAccounts = async () => {
+    const batch = await dispatch(jobs, capacity.sync, (job: unknown) => call("ads-sync", job));
+    const sync: JobResult[] = batch.done;
+    const { data: recent, error } = sync.length ? await loadRuns(now) : { data: [], error: null };
+    const freshRuns = [...runs, ...(recent ?? [])];
+    // Reconciliation must wait for the account's pending sync.
+    const waiting = new Set(jobs.map((j) => j.connectionId));
+    for (const result of sync) if (result.ok) waiting.delete(String(result.connectionId));
+    const targets = error ? [] : planReconcileTargets({
+      connections: metaConnections.filter((c) => !waiting.has(c.id)), runs: freshRuns, now, todayOf, hourOf, max: metaConnections.length,
+      retryHours: 10 / 60,
+    });
+    const check = await dispatch(targets.map((connectionId) => ({ connectionId })), capacity.reconcile,
+      (job: unknown) => call("ads-reconcile", job));
+    const remaining = finalTick(now) && !error
+      ? planCronJobs({ connections, runs: freshRuns, now, todayOf, maxJobs: connections.length }).length
+      : batch.deferred;
+    return { sync, reconcile: check.done as JobResult[], pending: remaining + check.deferred, waiting, error };
+  };
+  const runAdJobs = async () => {
+    const [accounts, times] = await Promise.all([runAccounts(), readCreativeTimes()]);
+    const refreshedAt = creativeHistory(salesTicks, Object.fromEntries(times.map((t) => [t.id, t.at])), now);
+    const creativeTargets = planCreativeTargets({ connections: metaConnections, refreshedAt, now, max: metaConnections.length });
+    // Creative ranks ads using today's synced spend. A deferred account must
+    // not be marked as scanned on the strength of yesterday's facts.
+    const ready = creativeTargets.filter((id) => !accounts.waiting.has(id));
+    const batch = await dispatch(ready.map((connectionId) => ({ connectionId })), capacity.creatives,
+      (job: unknown) => call("ads-creatives", job), deadlines.creatives);
+    return {
+      ...accounts, creatives: batch.done as JobResult[], pending: accounts.pending + creativeTargets.length - batch.done.length,
+      historyFailed: accounts.error || times.some((t) => t.error),
+    };
+  };
+  const [adJobs, { sales, inventory }, billing] = await Promise.all([runAdJobs(), runSales(), runBilling()]);
+  const { sync, reconcile, creatives, pending, historyFailed } = adJobs;
+  const extra: JobResult[] = [...creatives];
+  if (sales) extra.push(sales);
+  if (inventory) extra.push(inventory);
+  if (billing) extra.push(billing);
+  if (historyFailed) extra.push({ ok: false, code: "CRON_LOAD_FAILED" });
+  const summary = summarizeTick({ planned: sync.length + reconcile.length + extra.length + pending, sync, reconcile, extra });
+  if (pending && finalTick(now) && summary.status === "success") summary.status = "partial";
   await finish({
     status: summary.status, planned: summary.planned, synced: summary.synced, reconciled: summary.reconciled,
     failed: summary.failed, rows_written: summary.rowsWritten, sync_every_hours: syncEveryHours,
     detail: {
-      sync, reconcile, ...(sales ? { sales } : {}), ...(inventory ? { inventory } : {}), ...(creatives.length ? { creatives } : {}),
+      sync, reconcile, pending, ...(billing ? { billing } : {}), ...(sales ? { sales } : {}), ...(inventory ? { inventory } : {}), ...(creatives.length ? { creatives } : {}),
       ...(Object.keys(tokenWarnings).length ? { tokenWarnings } : {}),
     },
   });
   console.log(`[ads-cron] planned=${summary.planned} synced=${summary.synced} reconciled=${summary.reconciled} failed=${summary.failed}`);
-  return json(request, { at: now, tickId, syncEveryHours, ...summary, sync, reconcile, sales, inventory, creatives });
+  return json(request, { at: now, tickId, syncEveryHours, ...summary, sync, reconcile, pending, sales, inventory, creatives, billing });
 }

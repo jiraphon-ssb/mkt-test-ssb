@@ -87,7 +87,7 @@ describe("normalizeInsightRow", () => {
       fact_date: "2026-09-10", level: "ad",
       campaign_id: "c1", campaign_name: "Sofa Sale", ad_group_id: "s1", ad_group_name: "BKK 25-44", ad_id: "a1", ad_name: "Video A",
       spend: 1520.35, impressions: 40210, reach: 30100, clicks: 812, link_clicks: 640,
-      leads: 37, attributed_conversions: null, attributed_value: null, attribution_window: "platform_default",
+      lead_event: "messaging_conversation_started_7d", leads: 37, attributed_conversions: null, attributed_value: null, attribution_window: "platform_default",
     });
   });
   it("lead event เลือกตามตั้งค่า · ชื่อแบบมี prefix onsite_conversion ก็นับ", () => {

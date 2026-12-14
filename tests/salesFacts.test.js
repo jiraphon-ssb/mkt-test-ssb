@@ -39,8 +39,14 @@ describe("factsToDailyRows — facts ของระบบขาย → แถ�
     fact("book", { amount: 40000, is_new: true }), fact("book", { amount: 15000.25, is_new: false }),
     fact("pay", { amount: 20000 }), fact("pay", { amount: -3000 }),
     fact("canc", { amount: 9000 }), fact("lost"), fact("nosale"),
-  ], WINDOW);
+  ], { ...WINDOW, confirmedEmpty: new Set(["JD|2026-09-10", "TA|2026-09-10", "TD|2026-09-11", "JD|2026-09-11", "TA|2026-09-11"]) });
   const td10 = rows.find((r) => r.external_record_id === "TD|2026-09-10");
+  it("ไม่มีหลักฐานว่าวันว่าง ไม่สร้างแถวศูนย์", () => {
+    expect(factsToDailyRows([], WINDOW)).toEqual([]);
+    expect(factsToDailyRows([fact("book", { amount: 9000 })], WINDOW)).toMatchObject([
+      { external_record_id: "TD|2026-09-10", gross_revenue: 9000 },
+    ]);
+  });
 
   it("ครบทุกวัน×แบรนด์ในช่วง แม้วันนั้นไม่มีเหตุการณ์ (ทับค่าเก่าที่ถูกยกเลิกย้อนหลังได้)", () => {
     expect(rows).toHaveLength(2 * 3);
@@ -93,7 +99,7 @@ describe("factsToDailyRows — facts ของระบบขาย → แถ�
     });
   });
   it("วันไม่มีเหตุการณ์ = funnel ว่าง {} ไม่ใช่ศูนย์ทุกช่องทาง", () => {
-    expect(factsToDailyRows([], { from: "2026-09-10", to: "2026-09-10" })[0].channel_funnel).toEqual({});
+    expect(factsToDailyRows([], { from: "2026-09-10", to: "2026-09-10", confirmedEmpty: new Set(["TD|2026-09-10"]) })[0].channel_funnel).toEqual({});
   });
   it("ปัดเศษเงินเป็นสตางค์ ไม่สะสมทศนิยมลอย", () => {
     const [r] = factsToDailyRows([fact("pay", { amount: 0.1 }), fact("pay", { amount: 0.2 })], { from: "2026-09-10", to: "2026-09-10" });

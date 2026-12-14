@@ -52,6 +52,17 @@ describe("optimizeRows — fixture JK1", () => {
   });
 });
 
+it("การจัดกลุ่มไม่สลับงบ ชื่อ หรือผลตอบแทนเมื่อคนละบัญชีมีรหัสเดียวกัน", () => {
+  const c = CAMPAIGNS[0];
+  const make = (connection_id, name, budget) => ({
+    cards: campaignCards(c).map((card) => ({ ...card, connection_id, account_id: connection_id })),
+    snapshot: { ...snapshot(c), connection_id, campaign_name: name, daily_budget: budget },
+  });
+  const a = make("a", "ชุด A", 500), b = make("b", "ชุด B", 900);
+  const rows = run({ cards: [...a.cards, ...b.cards], snapshots: [a.snapshot,b.snapshot], opts: { prevRange: PREV_RANGE } });
+  expect(rows.map((r) => [r.accountId, r.name, r.budgetRow.daily_budget]).sort()).toEqual([["a","ชุด A",500],["b","ชุด B",900]]);
+});
+
 describe("optimizeDecision — กรณีพิเศษ", () => {
   const rows = byName(run());
   const vdo = rows["NEW · หว่าน · VDO"];

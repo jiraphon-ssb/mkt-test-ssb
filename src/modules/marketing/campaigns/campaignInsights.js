@@ -1,7 +1,8 @@
 /* ข้อมูลงวดเทียบใช้วันเต็ม สิ่งที่วัดไม่ได้ต้องไม่กลายเป็น 0 */
-import { isoDay, periodRange, shiftDay } from "../adsScope.js";
+import { periodRange, shiftDay } from "../adsScope.js";
 import { adFactRows } from "../adsOverview.js";
 import { costPerNoun } from "../ads/glossary.js";
+import { factDay, rangeCoverage } from "./comparisonCoverage.js";
 
 export const LEVELS = { campaign: "แคมเปญ", adset: "กลุ่มโฆษณา", ad: "โฆษณา" };
 export const DAYS = [1, 3, 7, 14];
@@ -117,8 +118,11 @@ const sum = (rows, k) =>
 export function summarize(rows) {
   const money = currencyOf(rows);
   const spend = money ? sum(rows, "spend") : null;
-  const labels = unique(rows.map((r) => r.result_event || r.metrics?.result_event || r.result_label || r.metrics?.result_label));
-  const leads = labels.length > 1 ? null : sum(rows, "leads");
+  const events = rows.map((r) => r.result_event || r.metrics?.result_event || r.result_label || r.metrics?.result_label);
+  const labels = unique(events);
+  const incompleteEvent = labels.length > 0 && events.some((value) => !value);
+  const unverified = rows.some((r) => r.result_verified === false);
+  const leads = unverified || labels.length > 1 || incompleteEvent ? null : sum(rows, "leads");
   const impressions = sum(rows, "impressions"), reach = sum(rows, "reach"), linkClicks = sum(rows, "link_clicks");
   const clicks = sum(rows, "clicks");
   const revenue = money ? sum(rows, "revenue") : null;
@@ -140,20 +144,38 @@ export function summarize(rows) {
     cpm: ratio(spend == null ? null : spend * 1000, impressions),
     currency: money,
     event: labels.join("|"),
+    eventLabel: leads == null ? null : rows[0]?.result_label || rows[0]?.metrics?.result_label,
+    unverified,
+    mixedEvents: labels.length > 1 || incompleteEvent,
+    sourceIssue: rows.find((r) => r.sourceIssue)?.sourceIssue,
     count: rows.length,
+    days: new Set(rows.map(factDay).filter(Boolean)).size,
+    provisional: rows.some((r) => r.provisional),
   };
 }
+function resultIssueFor(now, before) {
+  if (now.unverified || before.unverified) return "ยืนยันชนิดผลลัพธ์ไม่ได้ในบางวัน";
+  const mixed = now.mixedEvents || before.mixedEvents;
+  if (!mixed && (!now.count || !before.count || now.event === before.event)) return null;
+  const reason = !mixed && now.eventLabel && before.eventLabel && now.eventLabel !== before.eventLabel
+    ? "ช่วงก่อนนับ " + before.eventLabel + " · ช่วงล่าสุดนับ " + now.eventLabel
+    : "ผลลัพธ์คนละประเภท";
+  return reason + " · เทียบจำนวนผลและต้นทุนต่อผลไม่ได้";
+}
 export function periodPair(node, periods) {
-  const now = summarize(adFactRows(node.cards, periods.range));
-  const before = summarize(adFactRows(node.cards, periods.prevRange));
+  const rows = isAsset(node) ? [] : node.cards;
+  const now = summarize(adFactRows(rows, periods.range));
+  const before = summarize(periods.prevRange ? adFactRows(rows, periods.prevRange) : []);
+  const coverage = rangeCoverage(periods.range, periods.prevRange, now, before);
   const sameEvent = now.event === before.event, sameMoney = !!now.currency && now.currency === before.currency;
+  const resultIssue = resultIssueFor(now, before);
   const diff = {}, pct = {};
-  for (const k of METRICS) {
-    const ok = (!["leads", "cpl"].includes(k) || sameEvent) && (!moneyFields.has(k) || sameMoney);
+  for (const k of [...METRICS, "reach", "revenue", "cpm"]) {
+    const ok = coverage && !coverage.issue && (!["leads", "cpl"].includes(k) || sameEvent) && (!moneyFields.has(k) || sameMoney);
     diff[k] = ok && now[k] != null && before[k] != null ? +(now[k] - before[k]).toFixed(8) : null;
     pct[k] = diff[k] == null ? null : pctChange(now[k], before[k]);
   }
-  return { node, now, before, diff, pct };
+  return { node, now, before, diff, pct, coverage, resultIssue };
 }
 export function validRules(rules) {
   return !!rules && Object.keys(SIGNALS).some((k) => rules[k] > 0) &&
@@ -161,6 +183,9 @@ export function validRules(rules) {
       Number.isInteger(rules[k]) && rules[k] >= (k === "min" ? 1 : 0) && rules[k] <= (["min", "leads"].includes(k) ? 100 : 500)
     );
 }
+export const lowVolumeSignal = ({ hits, now, before }) =>
+  hits.some((key) => key !== "linkCpc") && Math.min(before.leads, now.leads) < 10;
+
 export function reviewItems(pairs, rules, seen = {}, reason = "all") {
   return pairs.flatMap((pair) => {
     const { node, before, pct } = pair;
@@ -201,7 +226,7 @@ export function dailyMetrics(node, start, end) {
   const rows = adFactRows(node.cards, periodRange("custom", start, end));
   const byDay = new Map();
   for (const card of rows) {
-    const day = card.fact_date ?? isoDay(new Date(card.metrics.measured_at));
+    const day = factDay(card);
     if (!byDay.has(day)) byDay.set(day, []);
     byDay.get(day).push(card);
   }

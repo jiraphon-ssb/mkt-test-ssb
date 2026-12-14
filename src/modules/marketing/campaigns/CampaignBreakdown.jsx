@@ -13,7 +13,8 @@ import {
   signedPct,
 } from "./campaignInsights.js";
 import { nodeWord, statusText } from "./campaignExplorer.js";
-import { DayTable, Empty, NodeHead, NodeLinks, PairTable, PeriodControl } from "./CampaignAnalysis.jsx";
+import { coverageText } from "./comparisonCoverage.js";
+import { DayTable, Empty, NodeHead, NodeLinks, PairTable } from "./CampaignAnalysis.jsx";
 
 export function CampaignBreakdown({ inventory, pairs, route, update, go, periods, onOpen }) {
   const [folded, fold] = useState([]);
@@ -44,8 +45,8 @@ export function CampaignBreakdown({ inventory, pairs, route, update, go, periods
   const tree = mode === "tree";
   const visible = tree ? data.rows.filter((x) => !folded.includes(x.node.parent?.id)) : data[mode] ?? data.ranked;
   const row = visible.find((x) => x.node === node) ?? visible[0];
-  const amount = (n) => metricText(key, n, root.currency);
-  const signed = (n) => changeText(key, n, root.currency);
+  const amount = (n) => metricText(key, n, total.now.currency);
+  const signed = (n) => changeText(key, n, total.now.currency);
   const parent = row?.node.parent;
   const others = parent && data.rows.filter((x) => x.node.parent === parent && x !== row);
   const otherDelta = others?.length && others.every((x) => x.delta != null) ? others.reduce((a, x) => a + x.delta, 0) : null;
@@ -54,12 +55,12 @@ export function CampaignBreakdown({ inventory, pairs, route, update, go, periods
   const moved = (n) =>
     n == null ? " ยังเทียบไม่ได้" : n === 0 ? "คงเดิม" : (n < 0 ? "ลดลง " : "เพิ่มขึ้น ") + amount(Math.abs(n)) + (key === "spend" ? "" : " ครั้ง");
   const context = () => {
-    if (!row) return "";
+    if (row?.delta == null) return "";
     const kids = row.node === root ? data.ranked : data.ranked.filter((x) => x.node.parent === row.node);
     if (row.node === root || data.rows.some((x) => x.node.parent === row.node)) {
       const top = kids[0];
-      if (!top) return "";
-      const ties = kids.filter((x) => Math.abs(x.delta ?? 0) === Math.abs(top.delta ?? 0));
+      if (!top || kids.some((x) => x.delta == null)) return "";
+      const ties = kids.filter((x) => Math.abs(x.delta) === Math.abs(top.delta));
       if (!top.delta) return "ทุก" + unit + "ให้ยอดเท่าเดิม";
       if (ties.length > 1) return "มี " + ties.length + " " + unit + "ที่เปลี่ยนมากที่สุดเท่ากัน";
       return top.node.name + " " + moved(top.delta) + " มากที่สุดใน" + nodeWord(row.node) + "นี้";
@@ -70,6 +71,7 @@ export function CampaignBreakdown({ inventory, pairs, route, update, go, periods
     return (others.length === 1 ? others[0].node.name : unit + "ที่เหลือรวมกัน") + " " + moved(otherDelta) + " · " + whole + " " +
       moved(pairs.get(parent.id)?.diff[key]);
   };
+  const summary = context();
   const toggle = (id) => {
     const expand = folded.includes(id);
     if (!expand && node.parent?.id === id) update({ item: id });
@@ -117,7 +119,7 @@ export function CampaignBreakdown({ inventory, pairs, route, update, go, periods
             />
           </h1>
         </div>
-        <PeriodControl {...{ periods, update }} />
+        <span className="cw-caption">{periods.label} เทียบกับ {periods.previous} · เฉพาะวันเต็ม</span>
       </header>
       <div className="cw-dx-metrics">
         <h2>ที่มาของผลต่าง</h2>
@@ -133,33 +135,39 @@ export function CampaignBreakdown({ inventory, pairs, route, update, go, periods
         ))}
         </div>
       </div>
-      <div className="cw-equation" aria-label="ผลต่างทั้งแคมเปญ">
-        <div className="cw-term">
-          <span>{periods.previous}</span>
-          <strong>{amount(total.before[key])}</strong>
+      {total.delta == null ? (
+        <p className="cw-caption" role="status">
+          ยอดรวมยังเทียบไม่ได้ · {(key === "leads" && total.resultIssue) || total.coverage?.issue || "ข้อมูลตัวชี้วัดไม่ครบหรือหน่วยต่างกัน"}
+          {total.coverage && <> · {coverageText(total.coverage)}</>} · แสดงยอดเฉพาะวันที่มีข้อมูล
+        </p>
+      ) : (
+        <div className="cw-equation" aria-label="ผลต่างทั้งแคมเปญ">
+          <div className="cw-term">
+            <span>{periods.previous}</span>
+            <strong>{amount(total.before[key])}</strong>
+          </div>
+          <Minus size={15} />
+          {term("down", down.length, losses, "ลดลง")}
+          <Plus size={15} />
+          {term("up", up.length, gains, "เพิ่มขึ้น")}
+          {residual != null && residual !== 0 && (
+            <>
+              <Plus size={15} />
+              <button className="cw-term" aria-pressed={mode === "missing"} onClick={() => selectMode("missing")}>
+                <span>เทียบรายตัวไม่ได้</span>
+                <strong>{signed(residual)}</strong>
+              </button>
+            </>
+          )}
+          <Equal size={16} />
+          <div className="cw-term">
+            <span>{periods.label}</span>
+            <strong>{amount(total.now[key])}</strong>
+            <small>{signed(total.delta)} · {signedPct(total.pct[key])}</small>
+          </div>
         </div>
-        <Minus size={15} />
-        {term("down", down.length, losses, "ลดลง")}
-        <Plus size={15} />
-        {term("up", up.length, gains, "เพิ่มขึ้น")}
-        {residual != null && residual !== 0 && (
-          <>
-            <Plus size={15} />
-            <button className="cw-term" aria-pressed={mode === "missing"} onClick={() => selectMode("missing")}>
-              <span>เทียบรายตัวไม่ได้</span>
-              <strong>{signed(residual)}</strong>
-            </button>
-          </>
-        )}
-        <Equal size={16} />
-        <div className="cw-term">
-          <span>{periods.label}</span>
-          <strong>{amount(total.now[key])}</strong>
-          <small>{signed(total.delta)} · {signedPct(total.pct[key])}</small>
-        </div>
-      </div>
-      {total.delta == null && <p className="cw-caption">ยอดรวมยังเทียบไม่ได้ มีข้อมูลไม่ครบหรือหน่วยต่างกัน แสดงผลต่างเฉพาะรายการที่เทียบได้</p>}
-      {missing.length > 0 && (
+      )}
+      {total.delta != null && missing.length > 0 && (
         <p className="cw-caption">
           <button className="cw-link" onClick={() => selectMode("missing")}>{missing.length} รายการไม่มีคู่เทียบ</button>{" "}
           · ส่วนต่างที่แยกรายตัวไม่ได้แสดงแยกจากยอดเพิ่มและลด
@@ -216,10 +224,10 @@ export function CampaignBreakdown({ inventory, pairs, route, update, go, periods
                           </button>
                         </div>
                       </th>
-                      <td>{amount(r.before[key])}</td>
-                      <td>{amount(r.now[key])}</td>
+                      <td>{metricText(key, r.before[key], r.before.currency)}</td>
+                      <td>{metricText(key, r.now[key], r.now.currency)}</td>
                       <td className={key === "spend" ? "" : r.delta > 0 ? "cw-pos" : r.delta < 0 ? "cw-neg" : ""}>
-                        {signed(r.delta)}
+                        {changeText(key, r.delta, r.now.currency)}
                       </td>
                     </tr>
                   ))}
@@ -245,7 +253,9 @@ export function CampaignBreakdown({ inventory, pairs, route, update, go, periods
                   : <Minus size={16} aria-hidden="true" />}
                 {labels[key]}{moved(row.delta)}
               </strong>
-              {context() && <small>{context()}</small>}
+              {row.coverage?.issue && <small>{row.coverage.issue} · {coverageText(row.coverage)}</small>}
+              {row.resultIssue && <small>{row.resultIssue}</small>}
+              {summary && <small>{summary}</small>}
             </div>
             <PairTable pair={row} periods={periods} highlight={[key]} />
             <DayTable key={row.node.id} node={row.node} periods={periods} />

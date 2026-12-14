@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { ArrowLeft } from "lucide-react";
 import { Link } from "react-router-dom";
-import { campaignKeyOf } from "../adsCampaigns.js";
+import { campaignGroupKey } from "../adsCampaigns.js";
 import { resultNounOf } from "../ads/glossary.js";
 import { PlatformIcon } from "../ads/PlatformIcon.jsx";
 import { postLinksOf } from "../ads/metaCreativeContract.js";
@@ -39,7 +39,7 @@ export function CampaignLevel({ v, filters, go, compareLabel, onSeen, onList }) 
   const { c, s, a } = filters;
   const headRef = useRef(null);
   const row = v.rows.find((r) => r.key === c) ?? null;
-  const cards = useMemo(() => (row ? v.cards.filter((card) => campaignKeyOf(card) === row.key) : []), [v.cards, row]);
+  const cards = useMemo(() => (row ? v.cards.filter((card) => campaignGroupKey(card) === row.key) : []), [v.cards, row]);
   const tree = useMemo(() => campaignTree(cards, v.range, v.prevRange), [cards, v.range, v.prevRange]);
   const map = useMemo(() => moneyMap(cards, v.range), [cards, v.range]);
   const set = s ? tree.adsets.find((n) => n.key === s) ?? null : null;
@@ -108,7 +108,7 @@ export function CampaignLevel({ v, filters, go, compareLabel, onSeen, onList }) 
     {top}
     <LevelHeader id="lv-h" headRef={headRef} name={row.name} noun={noun} compareLabel={compareLabel} node={node}
       meta={<>{where}{delivery.key !== "unknown" && <Dot status={delivery} />}<span>{tree.hasAdsets ? `${tree.adsets.length} ${setWord}` : null}</span><span>{tree.ads.length} แอด</span></>}
-      aside={row.platform === "Meta Ads" ? <Link className="lv-aside-link" to="/mkt/optimize">ดูการปรับงบในหน้า Optimize แอด</Link> : null} />
+      aside={row.platform === "Meta Ads" ? <Link className="lv-aside-link" to="/mkt/campaigns?panel=optimize">วิเคราะห์ใน Optimize แอด</Link> : null} />
     {tree.hasAdsets
       ? <MoneyMap map={map} noun={noun} setWord={setWord} onSet={toSet} onAd={toAd} />
       : <MoneyMap map={[{ key: "_", name: "แอดทั้งหมด", spend: row.spend, share: 1, cells: map.flatMap((m) => m.cells) }]} noun={noun} setWord={setWord} onAd={(_, key) => toAd(null, key)} />}

@@ -156,7 +156,7 @@ function ChannelMetrics({ items, channel }) {
 }
 
 /* ชื่อผลลัพธ์ของแพลตฟอร์ม — ChatGPT ใช้ชื่อเหตุการณ์ที่ตั้งไว้ (Conversions) ไม่ใช่ "ลีด" */
-const resultNameOf = (c) => (c.key === "ChatGPT Ads" && c.resultLabel ? c.resultLabel : null);
+const resultNameOf = (c) => c.resultLabel === "การสนทนาผ่านข้อความที่เริ่มต้น" ? "แชท" : c.resultLabel || null;
 
 const deliveryMetrics = (c) => {
   const d = c.delivery ?? {};
@@ -186,14 +186,14 @@ function ChannelHead({ c, flag }) {
 
 /* การ์ดแพลตฟอร์มโหมด "ช่วงที่เลือก": ยอดของช่วงล้วน ไม่มีงบ/จังหวะรายเดือน (ไม่มีความหมายกับช่วงสั้น) — โครงเดียวกับโหมดเดือน */
 function ChannelCardRange({ c, real = false }) {
-  const metrics = [["ยอดขาย", fmtMoney(c.revenue)], [resultNameOf(c) ?? METRIC_LABEL.result, fmtInt(c.leads)], ...deliveryMetrics(c)];
+  const metrics = [["ยอดขาย", c.revenue == null ? "—" : fmtMoney(c.revenue)], [resultNameOf(c) ?? METRIC_LABEL.result, c.leads == null ? "—" : fmtInt(c.leads)], ...deliveryMetrics(c)];
   if (!real) metrics.push(["%Ads (Meta)", c.pctAds != null ? fmtPct(c.pctAds, 2) : "—"]);
   return (
     <div className="ads-chan-card ch-card">
       <ChannelHead c={c} flag={<span className="ads-badge ads-badge--zinc">ช่วงที่เลือก</span>} />
       <div className="ch-hero">
         <span className="ch-hero-label">ค่าแอดในช่วงนี้</span>
-        <b className="aw-metric-num mono">{fmtMoney(c.spend)}</b>
+        <b className="aw-metric-num mono">{c.spend == null ? "—" : fmtMoney(c.spend)}</b>
       </div>
       <ChannelMetrics items={metrics} channel={c.key} />
       <p className="ch-note">งบ/จังหวะรายเดือนดูได้เมื่อเลือกช่วง "เดือนนี้"</p>
@@ -224,7 +224,7 @@ export function ChannelCard({ c, monthView = true, real = false, asOfText: pageA
       <div className="ch-top-main">
       <div className="ch-hero">
         <span className="ads-chan-num">
-          <b className="aw-metric-num mono">{fmtMoney(c.spend)}{c.budget != null && <small> / {fmtMoney(c.budget)}</small>}</b>
+          <b className="aw-metric-num mono">{c.spend == null ? "—" : fmtMoney(c.spend)}{c.budget != null && <small> / {fmtMoney(c.budget)}</small>}</b>
           {/* ข้อมูลจริง: งบมาจากเป้าเดือนของระบบขาย ตั้งรายแพลตฟอร์ม (หรือ % ของงบโฆษณา) · ข้อมูลสาธิต: แบ่งจากงบแบรนด์ตามสัดส่วนเดิม */}
           <InfoTip label={`งบ ${c.key}`} lines={[
             real
@@ -288,7 +288,7 @@ export function AdsView() {
 
   const v = useMemo(() => buildOverviewModel({ data, ads, inBrandScope, brandFilter, filters }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data, ads.cards, ads.mockFallback, ads.source, ads.pilot?.summary?.lastSuccessAt, ads.sales, ads.salesGoals, inBrandScope, brandFilter, filters]);
+    [data, ads.cards, ads.mockFallback, ads.source, ads.pilot?.summary, ads.sales, ads.salesGoals, inBrandScope, brandFilter, filters]);
 
   const shownFrom = isoDay(new Date(v.range.start));
   const shownTo = v.range.end > v.range.start ? isoDay(new Date(new Date(v.range.end).getTime() - 1)) : shownFrom;   // ช่วงว่าง = วันเริ่ม

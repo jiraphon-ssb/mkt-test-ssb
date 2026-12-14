@@ -13,17 +13,18 @@ const when = (iso) => iso ? new Intl.DateTimeFormat("th-TH", { dateStyle: "mediu
     (ตรวจรอบ 27 ก.ย. ดึก: เดิมเขียน "วันนี้ยังไม่สิ้นสุด ยอดยังเปลี่ยนได้" แต่ข้อมูลดึงวันละครั้ง ตัวเลขไม่เปลี่ยนจนถึงเช้าพรุ่งนี้) */
 export function AdsSourceNotice({ ads, todayOnly = false }) {
   if (ads.source !== "meta_pilot") return null;
+
   const { status, summary } = ads.pilot;
   /* กำลังโหลด / โหลดไม่สำเร็จ: กล่องในหน้าบอกที่เดียว (อยู่ตรงที่ข้อมูลควรอยู่ พร้อมเหตุผลและปุ่มลองใหม่)
      เดิมขึ้นซ้อนสองที่ + ปุ่มลองใหม่สองปุ่ม (ทดสอบละเอียดรอบ 2 · 27 ก.ย.) */
   if (status === "loading" || status === "idle" || status === "error") return null;
   /* ยอดขาย/เป้าโหลดพัง (ค่าแอดยังมา) — ห้ามให้ป้ายแหล่งข้อมูลสรุปว่า "ยังไม่มี / ยังไม่ตั้งเป้า" (ทดสอบละเอียดรอบ 2 · 27 ก.ย.) */
   if (ads.pilot.salesFailed || ads.pilot.goalsFailed) {
-    return <div className="ads-source-note warn" role="alert"><Database size={14} aria-hidden="true" /><span><b>โหลดยอดขายและเป้าไม่สำเร็จ</b> · ตัวเลขค่าแอด Meta ยังใช้ได้</span>
+    return <div className="ads-source-note warn" role="alert"><Database size={14} aria-hidden="true" /><span><b>โหลดยอดขายและเป้าไม่สำเร็จ</b> · ตรวจค่าแอดแยกตามบัญชีได้</span>
       <button type="button" className="ads-source-reload" onClick={ads.reload}><RefreshCw size={13} aria-hidden="true" /> โหลดใหม่</button></div>;
   }
   if (summary.empty) {
-    return <div className="ads-source-note warn" role="status"><Database size={14} /><span><b>ยังไม่มีค่าแอดจริง</b> · {summary.accounts ? `${summary.accounts} บัญชีเชื่อมแล้ว แต่ยังไม่เคยดึงข้อมูล` : "ยังไม่มีบัญชี Meta ที่บันทึก mapping"}</span><Link to={summary.accounts ? "/mkt/ads/sync" : "/mkt/ads?panel=settings&tab=sources"}>{summary.accounts ? "ไปดึงข้อมูล" : "ไปตั้งค่าบัญชี"}</Link></div>;
+    return <div className="ads-source-note warn" role="status"><Database size={14} /><span><b>ยังไม่มีค่าแอดจริง</b> · {summary.accounts ? `${summary.accounts} บัญชีเชื่อมแล้ว แต่ยังไม่เคยดึงข้อมูล` : "ยังไม่มีบัญชีโฆษณาที่เชื่อม"}</span><Link to={summary.accounts ? "/mkt/ads/sync" : "/mkt/ads?panel=settings&tab=sources"}>{summary.accounts ? "ไปดึงข้อมูล" : "ไปตั้งค่าบัญชี"}</Link></div>;
   }
   const today = isoDay(new Date());
   const chips = sourceChips({ summary, sales: ads.sales, salesGoals: ads.salesGoals, today });
@@ -49,7 +50,7 @@ export function AdsSourceNotice({ ads, todayOnly = false }) {
       </ul>
       <dl>
         {SOURCE_LEGEND.map((item) => <div key={item.from}><dt>{item.from}</dt><dd>{item.metrics}</dd></div>)}
-        <div><dt>ดึงค่าแอดล่าสุด</dt><dd>{when(summary.lastSuccessAt)}</dd></div>
+        <div><dt>เวลาซิงก์ล่าสุดของบัญชีที่อัปเดตช้าที่สุด</dt><dd>{when(summary.lastSuccessAt)}</dd></div>
       </dl>
     </details>
   </section>;

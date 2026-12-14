@@ -1,11 +1,9 @@
 import { useState } from "react";
 import { ArrowLeft, Columns2, Flag, History, ListTree, SlidersHorizontal } from "lucide-react";
-import { Dropdown } from "../ui/Dropdown.jsx";
 import { PlatformIcon } from "../ads/PlatformIcon.jsx";
 import { nodeWord, statusText } from "./campaignExplorer.js";
 import {
   dailyMetrics,
-  DAYS,
   dayText,
   isAsset,
   metricLabels,
@@ -16,23 +14,6 @@ import {
   signedPct,
 } from "./campaignInsights.js";
 
-export function PeriodControl({ periods, update }) {
-  return (
-    <div className="cw-row cw-period">
-      <span>
-        {periods.label} เทียบกับ {periods.previous}
-        <small>เฉพาะวันเต็ม · ไม่รวมวันนี้</small>
-      </span>
-      <Dropdown
-        ariaLabel="จำนวนวันต่อช่วง"
-        value={periods.days}
-        options={DAYS.map((n) => [n, n + " วันเต็ม"])}
-        align="end"
-        onChange={(days) => update({ days, detail: false, done: false, mode: "tree" })}
-      />
-    </div>
-  );
-}
 /* ทิศที่ดีของแต่ละตัวชี้วัด: 1 = มากดี · -1 = น้อยดี · ไม่มี = ไม่ใส่สี (ใช้ไป การแสดงผล ความถี่) */
 const BETTER = { leads: 1, clicks: 1, linkClicks: 1, ctr: 1, linkCtr: 1, roas: 1, cpl: -1, cpc: -1, linkCpc: -1 };
 export function PairTable({
@@ -44,9 +25,11 @@ export function PairTable({
   tone = false,
   subtitles = null,
   diffTitle = "ต่าง (%)",
+  showDifferences = true,
 }) {
   if (!pair) return null;
-  const { node, before, now, pct } = pair;
+  const { node, before, now } = pair;
+  const pct = showDifferences ? pair.pct : {};
   const labels = metricLabels(resultName(node));
   const flag = mark === "เข้าเกณฑ์";
   const toneOf = (key) => !tone || !BETTER[key] || !pct[key] ? "" : pct[key] * BETTER[key] > 0 ? "is-better" : "is-worse";
@@ -81,9 +64,13 @@ export function PairTable({
     </div>
   );
 }
-export function DayTable({ node, periods }) {
+export function DayTable({ node, periods, changeDay }) {
   const [open, set] = useState(false);
-  const days = open ? dailyMetrics(node, periods.prevFrom, periods.to) : [];
+  const days = open
+    ? dailyMetrics(node, periods.prevFrom, periods.to).filter(({ day }) =>
+      day <= periods.prevTo || day >= periods.from || day === changeDay
+    )
+    : [];
   const useAll = ["Google Ads", "ChatGPT Ads"].includes(node.platform);
   return (
     <details className="cw-days" onToggle={(e) => set(e.currentTarget.open)}>
@@ -104,9 +91,12 @@ export function DayTable({ node, periods }) {
             <tbody>
               {days.map((d) => (
                 <tr className={d.day >= periods.from && d.day <= periods.to ? "cw-hit" : ""} key={d.day}>
-                  <th>{dayText(d.day)}{d.day > periods.prevTo && d.day < periods.from && " · เว้นวันเปลี่ยน"}</th>
+                  <th>{dayText(d.day)}{d.day === changeDay && " · เว้นวันเปลี่ยน"}</th>
                   {["spend", "leads", "cpl", useAll ? "clicks" : "linkClicks", useAll ? "cpc" : "linkCpc"].map((k) => (
-                    <td key={k}>{metricText(k, d[k], d.currency)}</td>
+                    <td key={k}>
+                      {metricText(k, d[k], d.currency)}
+                      {k === "leads" && d.eventLabel && d.eventLabel !== resultName(node) && <small> {d.eventLabel}</small>}
+                    </td>
                   ))}
                 </tr>
               ))}
@@ -140,7 +130,7 @@ export function NodeHead({ node, onOpen, back }) {
       </div>
       <h2>{node.name}</h2>
       <small>
-        {[node.brand, node.parent && node.campaign.name, node.parent?.kind === "adset" && node.parent.name].filter(Boolean).join(
+          {[node.brand, node.accountId && "บัญชี " + node.accountId, node.parent && node.campaign.name, node.parent?.kind === "adset" && node.parent.name].filter(Boolean).join(
           "  /  ",
         )}
       </small>
@@ -149,9 +139,11 @@ export function NodeHead({ node, onOpen, back }) {
 }
 export function NodeLinks({ node, go, page }) {
   const peers = node.parent?.children ?? [];
-  const pool = node.children.length > 1 && !node.pmax ? node.children : [node, ...peers.filter((n) => n !== node)];
+  const children = node.children.length > 1 && !node.pmax;
+  const pool = children ? node.children : [node, ...peers.filter((n) => n !== node)];
   return (
     <div className="cw-links">
+      {page === "settings" && <button className="cw-link" onClick={() => go("optimize", { item:node.campaign.id, detail:true })}>Optimize แอด</button>}
       {page !== "breakdown" && (
         <button className="cw-link" onClick={() => go("breakdown", { item: reportingNode(node).id })}>
           <ListTree size={15} />แยกผลต่างทั้งแคมเปญ
@@ -165,7 +157,7 @@ export function NodeLinks({ node, go, page }) {
       {page !== "compare" && (
         <button
           className="cw-link"
-          onClick={() => go("compare", { ids: pool.slice(0, 4).map((n) => n.id), kind: pool[0].kind })}
+          onClick={() => go("compare", { ids: pool.slice(0, 4).map((n) => n.id), kind: pool[0].kind, item: children ? node.id : node.parent?.id })}
         >
           <Columns2 size={15} />เปรียบเทียบ{nodeWord(pool[0])}
         </button>

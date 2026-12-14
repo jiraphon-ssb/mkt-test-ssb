@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { pickSyncMode, collectMetaFacts, publicSyncCode, syncFailureStatus } from "../supabase/functions/_shared/adsSyncJob.js";
+import { pickSyncMode, collectMetaFacts, publicSyncCode, syncFailureStatus, syncWriteCode } from "../supabase/functions/_shared/adsSyncJob.js";
 
 const res = (body, status = 200) => ({ ok: status < 300, status, json: async () => body });
 const insight = (date, adId, spend) => ({ date_start: date, date_stop: date, campaign_id: "c1", adset_id: "s1", ad_id: adId, spend: String(spend), actions: [{ action_type: "lead", value: "2" }] });
@@ -23,8 +23,13 @@ describe("collectMetaFacts", () => {
     const out = await collectMetaFacts({ ...base, fetch, from: "2026-09-01", to: "2026-09-10" });
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(out.facts.length).toBe(4);
-    expect(out.facts.every((f) => f.leads === 2 && f.level === "ad")).toBe(true);
+    expect(out.facts.every((f) => f.leads === 2 && f.level === "ad" && f.lead_event === "lead")).toBe(true);
+    expect(out.summary.leadEvent).toBe("lead");
     expect(out.summary).toMatchObject({ rows: 4, rowsRead: 4, spend: 301, leads: 8, pages: 2, retries: 0, duplicates: 0, from: "2026-09-01", to: "2026-09-10" });
+  });
+  it("records the actual default event even when a sync returned no ads", async () => {
+    const result = await collectMetaFacts({ ...base, config: {}, fetch: async () => res({ data: [] }), from: "2026-09-01", to: "2026-09-01" });
+    expect(result.summary.leadEvent).toBe("messaging_conversation_started_7d");
   });
   it("แถวนอกช่วงที่ขอ = throw (ไม่เขียนข้อมูลวันที่ไม่ได้ขอ)", async () => {
     const fetch = vi.fn(async () => res({ data: [insight("2026-08-01", "a1", 1)] }));
@@ -39,6 +44,15 @@ describe("collectMetaFacts", () => {
 });
 
 describe("publicSyncCode / syncFailureStatus", () => {
+  it("passes only known incomplete-write errors through the RPC boundary", () => {
+    for (const message of ["SYNC_PARTIAL_RESULT", "SYNC_EMPTY_RESULT"]) {
+      const code = syncWriteCode({ code: "P0001", message });
+      expect(publicSyncCode({ code })).toBe(message);
+      expect(syncFailureStatus(code)).toBe("error");
+    }
+    expect(syncWriteCode({ code: "P0001", message: "private database detail" })).toBe("SYNC_WRITE_FAILED");
+    expect(syncWriteCode({ code: "23505", message: "SYNC_PARTIAL_RESULT" })).toBe("SYNC_WRITE_FAILED");
+  });
   it("ส่งออกเฉพาะรหัสที่รู้จัก ข้อความอื่นรวมเป็น SYNC_FAILED", () => {
     const e = new Error("META_RATE_LIMIT"); e.code = "META_RATE_LIMIT";
     expect(publicSyncCode(e)).toBe("META_RATE_LIMIT");

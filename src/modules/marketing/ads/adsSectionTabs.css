@@ -136,3 +136,12 @@
   .mkt-root .ads-suite .aw-trend-controls .aw-tabs::-webkit-scrollbar { display:none; }
   .mkt-root .ads-suite .aw-trend-controls .aw-tabs>button { flex:none; white-space:nowrap; }
 }
+.mkt-root .ads-demo-banner {
+  padding: 7px 14px;
+  background: var(--surface);
+  color: var(--ink);
+  border-bottom: 1px solid var(--line);
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+}

@@ -19,7 +19,7 @@ export const OPENAI_INSIGHT_FIELDS = [
   "readable_time", "impressions", "clicks", "spend", "spend_micros", "reach",
 ];
 
-const ATTRIBUTION_WINDOW_DAYS = 30;
+export const ATTRIBUTION_WINDOW_DAYS = 30;
 const VIEW_THROUGH_WINDOW_DAYS = 1;
 const ATTRIBUTION_TIME_BASIS = "ad_event_time";
 

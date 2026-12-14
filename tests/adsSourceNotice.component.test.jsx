@@ -15,7 +15,10 @@ afterEach(() => { vi.useRealTimers(); cleanup(); });
 const summary = { accounts: 4, from: "2026-06-18", to: "2026-09-18", lastSuccessAt: "2026-09-18T05:07:00Z", provisionalToday: true, empty: false };
 const ads = (patch = {}) => ({
   source: "meta_pilot", reload: () => {},
-  sales: [{ brand_id: "b_td", fact_date: "2026-09-18", source: "crm" }, { brand_id: "b_jt", fact_date: "2026-09-18", source: "tmk" }],
+  sales: ["2026-09-17", "2026-09-18"].flatMap((fact_date) => [
+    ...["b_td", "b_jk", "b_ta"].map((brand_id) => ({ brand_id, fact_date, source: "crm" })),
+    { brand_id: "b_jt", fact_date, source: "tmk" },
+  ]),
   // 4 แบรนด์ที่มีแหล่งยอดขาย (รวม JUNTAKARN) · "ตั้งแล้ว" = มีเป้ายอดขายของเดือนนั้น
   salesGoals: ["b_td", "b_jk", "b_ta", "b_jt"].map((brand_id) => ({ brand_id, month: "2026-09-01", sales_target: 1000000 })),
   pilot: { status: "ready", error: null, summary }, ...patch,
@@ -37,7 +40,7 @@ describe("AdsSourceNotice — สามชั้น", () => {
     expect(chips[0].closest("details")).toBeTruthy();          // อยู่ใน "ที่มาของตัวเลข" ไม่ลอยบนแถบ
     expect(document.querySelector(".ads-source-top .ads-source-chips")).toBeNull();
     expect(chips.map((chip) => chip.querySelector("span").textContent))
-      .toEqual(["ค่าแอด Meta", "ยอดขาย TD · JD · TA", "ยอดขาย JUNTAKARN", "เป้าเดือนนี้"]);
+      .toEqual(["ค่าแอด", "ยอดขาย TD · JD · TA", "ยอดขาย JUNTAKARN", "เป้าเดือนนี้"]);
     expect(within(chips[0]).getByText("4 บัญชี · ถึง 18 ก.ย.")).toBeTruthy();
     expect(within(chips[3]).getByText("4/4 แบรนด์")).toBeTruthy();
   });
@@ -48,7 +51,7 @@ describe("AdsSourceNotice — สามชั้น", () => {
     expect(legend.closest("details").open).toBe(false);
     fireEvent.click(legend);
     const terms = screen.getAllByRole("term").map((node) => node.textContent);
-    expect(terms).toEqual(["ระบบขาย", "Meta Ads", "ดึงค่าแอดล่าสุด"]);
+    expect(terms).toEqual(["ระบบขาย", "บัญชีโฆษณา", "เวลาซิงก์ล่าสุดของบัญชีที่อัปเดตช้าที่สุด"]);
     expect(screen.getByText(/ยอดขาย · เป้า · funnel/)).toBeTruthy();
   });
 
@@ -80,6 +83,11 @@ describe("AdsSourceNotice — ขึ้นเฉพาะตอนมีปั�
     fresh();
     const { container } = show();
     expect(container.firstChild).toBeNull();
+  });
+  it("ยอดวันนี้ต้องไม่กลบการขาดยอดเมื่อวานของ TMK", () => {
+    fresh();
+    show({ sales: ads().sales.filter((row) => row.source !== "tmk" || row.fact_date === "2026-09-18") });
+    expect(screen.getByRole("status").textContent).toContain("ยอดขาย JUNTAKARNยังไม่ครบ");
   });
   it("สดและครบ แต่กำลังดู 'วันนี้' = แสดงแถบพร้อมธงวันนี้ยังไม่จบ", () => {
     fresh();

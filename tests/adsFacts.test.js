@@ -5,7 +5,7 @@ import { adsRollup } from "../src/modules/marketing/mktAnalytics.js";
 
 const conn = (patch = {}) => ({ id: "conn-1", provider: "meta", brand_id: "teamdee", external_account_id: "act_111", account_name: "TEAMDEE", status: "connected", last_success_at: "2026-09-14T03:00:00Z", ...patch });
 const fact = (patch = {}) => ({
-  connection_id: "conn-1", fact_date: "2026-09-10", level: "ad",
+  connection_id: "conn-1", fact_date: "2026-09-10", level: "ad", lead_event: "messaging_conversation_started_7d",
   campaign_id: "c1", campaign_name: "Sofa Sale", ad_group_id: "s1", ad_group_name: "BKK", ad_id: "a1", ad_name: "Video A",
   spend: 1500.5, impressions: 40000, reach: 30000, clicks: 800, link_clicks: 600, leads: 30,
   attributed_conversions: null, attributed_value: null, attribution_window: "platform_default", ...patch,
@@ -26,8 +26,8 @@ describe("factsToAdCards", () => {
     expect([at.getFullYear(), at.getMonth() + 1, at.getDate()]).toEqual([2026, 9, 10]);   // เที่ยงวันตามเวลาเครื่อง → ตกวันเดียวกันเสมอ
     expect(card.metrics.cpl).toBeCloseTo(50.0167, 3);
   });
-  it("พกนิยามผลลัพธ์และสกุลเงินจาก connection ไปกับทุกแถว เพื่อไม่ให้ UI เดาความหมายเอง", () => {
-    const [card] = factsToAdCards([fact()], [conn({ currency: "USD", config: { leadEvent: "lead" } })], { today: "2026-09-14" });
+  it("ใช้ชนิดผลที่บันทึกตอนดึงยอด แม้บัญชีเปลี่ยนการตั้งค่าแล้ว", () => {
+    const [card] = factsToAdCards([fact({ lead_event: "lead" })], [conn({ currency: "USD", config: { leadEvent: "messaging_conversation_started_7d" } })], { today: "2026-09-14" });
     expect(card).toMatchObject({ currency: "USD", result_event: "lead", result_label: "Lead" });
     expect(card.metrics).toMatchObject({ result_event: "lead", result_label: "Lead" });
   });
@@ -88,7 +88,8 @@ describe("pilotSummary / factsLoadRange", () => {
   it("นับบัญชีที่เปิดใช้ · อัปเดตล่าสุด · ช่วงข้อมูล · มีวันนี้ที่ยังไม่จบไหม", () => {
     const summary = pilotSummary([conn(), conn({ id: "c2", last_success_at: "2026-09-14T05:00:00Z" }), conn({ id: "c3", status: "disabled", last_success_at: "2026-09-14T09:00:00Z" })],
       [fact({ fact_date: "2026-09-01" }), fact({ fact_date: "2026-09-14" })], { today: "2026-09-14" });
-    expect(summary).toEqual({ accounts: 2, lastSuccessAt: "2026-09-14T05:00:00Z", from: "2026-09-01", to: "2026-09-14", rows: 2, provisionalToday: true, empty: false });
+    expect(summary).toMatchObject({ accounts: 2, lastSuccessAt: "2026-09-14T03:00:00Z", from: "2026-09-01", to: null, through: null, rows: 2, provisionalToday: true, empty: false });
+    expect(summary.accountHealth.find((a) => a.id === "c2").problem).toBe(true);
     expect(pilotSummary([], [], { today: "2026-09-14" })).toMatchObject({ accounts: 0, lastSuccessAt: null, empty: true, provisionalToday: false });
   });
   it("โหลดย้อนหลังพอสำหรับเทียบเดือนก่อน + backfill (200 วัน)", () => {
@@ -100,13 +101,14 @@ describe("adsSourceAccess — ใครเห็นยอดจริง ใค�
   it("สมาชิกทั่วไปเห็นยอดจริงเป็นค่าเริ่ม และสลับกลับไปข้อมูลจำลองไม่ได้", () => {
     expect(adsSourceAccess({ demo: false, role: "creator", stored: "mock" })).toEqual({ source: "meta_pilot", canSwitch: false, canPreview: false });
   });
-  it("team_lead สลับได้ และระบบจำค่าที่เลือกไว้", () => {
-    expect(adsSourceAccess({ demo: false, role: "team_lead", stored: "mock" })).toEqual({ source: "mock", canSwitch: true, canPreview: true });
-    expect(adsSourceAccess({ demo: false, role: "team_lead", stored: null })).toEqual({ source: "meta_pilot", canSwitch: true, canPreview: true });
+  it("หัวหน้าทีมที่ใช้ระบบจริงจะไม่กลับไปอ่านข้อมูลจำลองตามค่าเก่าในเบราว์เซอร์", () => {
+    for (const stored of ["mock", null, "invalid"]) {
+      expect(adsSourceAccess({ demo: false, role: "team_lead", stored })).toEqual({ source: "meta_pilot", canSwitch: false, canPreview: true });
+    }
   });
-  it("โหมดเดโม/ยังไม่ล็อกอิน = ข้อมูลจำลองเท่านั้น (ไม่มีทางเห็นยอดจริงหลุดออกไป)", () => {
+  it("เปิดข้อมูลตัวอย่างเฉพาะในเดโม", () => {
     expect(adsSourceAccess({ demo: true, role: "team_lead", stored: "meta_pilot" })).toEqual({ source: "mock", canSwitch: false, canPreview: false });
-    expect(adsSourceAccess({ demo: false, role: null, stored: "meta_pilot" })).toEqual({ source: "mock", canSwitch: false, canPreview: false });
+    expect(adsSourceAccess({ demo: false, role: null, stored: "meta_pilot" })).toEqual({ source: "meta_pilot", canSwitch: false, canPreview: false });
   });
 });
 
@@ -192,10 +194,10 @@ describe("factsToAdCards — บอกว่าแถวมาจากไฟล
 
 describe("factsToAdCards — ป้ายผลลัพธ์ของ ChatGPT Ads", () => {
   const openai = conn({ id: "o1", provider: "openai", external_account_id: "adv_1", config: { leadEvent: "contact_line_clicked" } });
-  it("แถวระดับ ad → ป้ายตามเหตุการณ์ที่เลือก · ไม่ตั้ง = Lead (pixel)", () => {
-    const [card] = factsToAdCards([fact({ connection_id: "o1", level: "ad" })], [openai], { today: "2026-12-10" });
+  it("แถวระดับ ad ใช้ป้ายตามเหตุการณ์ของรอบที่เขียนยอด", () => {
+    const [card] = factsToAdCards([fact({ connection_id: "o1", level: "ad", lead_event: "contact_line_clicked" })], [openai], { today: "2026-12-10" });
     expect([card.result_event, card.result_label, card.metrics.result_label]).toEqual(["contact_line_clicked", "กด LINE", "กด LINE"]);
-    const [dflt] = factsToAdCards([fact({ connection_id: "o1", level: "ad" })], [{ ...openai, config: {} }], { today: "2026-12-10" });
+    const [dflt] = factsToAdCards([fact({ connection_id: "o1", level: "ad", lead_event: "lead_created" })], [openai], { today: "2026-12-10" });
     expect([dflt.result_event, dflt.result_label]).toEqual(["lead_created", "Lead (pixel)"]);
   });
   it("แถวระดับบัญชี (ไฟล์) → ป้ายเป็น null ตามเดิม", () => {

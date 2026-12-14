@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { adsMetricBoard, adsRevenue, adsSalePipeline, adsChannelList, filterByChannel, change, share } from '../adsOverview.js';
+import { adFactRows, adsMetricBoard, adsRevenue, adsSalePipeline, adsChannelList, filterByChannel, change, share } from '../adsOverview.js';
 import { ChartBox } from '../dash/charts/ChartBox.jsx';
 import { baseOpts, chartColor, fmtMoney, fmtPct, fmtCompact, lineSeries, barSeries, dayLabel, fmtNum, fmtInt } from '../dash/charts/theme.js';
 import { isoDay } from '../adsScope.js';
@@ -12,7 +12,7 @@ import { ADDITIVE_TREND_KEYS, TREND_MODES, canCumulate, cumulativeSeries, target
 const metrics = [['spend','ค่าแอด'],['revenue','ยอดขาย'],['roas','ROAS'],['inquiry','คนทัก'],['leads','Lead'],['deposits','มัดจำ'],['orders','ยืนยันออเดอร์'],['cpl','CPL'],['cac','CAC'],['pctAds','%Ads'],['ctr',METRIC_LABEL.ctrAll],['cpc','CPC'],['cpm','CPM'],['impressions','การแสดงผล'],['frequency','ความถี่']];
 /* ข้อมูลจริง: CPL ของกราฟนี้หารด้วย Lead ในระบบขาย ไม่ใช่ผลลัพธ์ Meta แบบหน้าแคมเปญ → ใช้ชื่ออื่น (ชุด C ข้อ 11) */
 const metricsOf=(real)=>metrics.map(([k,l])=>[k,k==='cpl'&&real?METRIC_LABEL.costPerLead:l]);
-const dayTh=(d)=>new Date(d).toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'numeric'});
+const dayTh=(d)=>new Date(d).toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Bangkok'});
 const COUNT_KEYS=['inquiry','leads','deposits','orders','impressions'];
 /* ขั้น funnel ภาพรวมนับเฉพาะแบรนด์ที่ระบบขายเก็บครบทุกขั้น — ชุดเดียวกับกล่อง funnel และเป้า (ตรวจรอบ 28 ก.ย.:
    กราฟรวม JUNTAKARN ขึ้นคนทัก 6,544 หารเป้าชุด funnel → 176.99% ทั้งที่กล่องขึ้น 3,894 · 105.32%) */
@@ -41,16 +41,24 @@ function valueFor(cards, range, key) {
 }
 function dates(range) {
   const out=[];
-  for(let d=new Date(range.start);d<new Date(range.end);d.setDate(d.getDate()+1)) out.push(d.toISOString());
+  for(let d=new Date(range.start);d<new Date(range.end);d.setUTCDate(d.getUTCDate()+1)) out.push(d.toISOString());
   return out;
 }
-const nextDay=(iso)=>{const end=new Date(iso);end.setDate(end.getDate()+1);return end.toISOString();};
+const nextDay=(iso)=>{const end=new Date(iso);end.setUTCDate(end.getUTCDate()+1);return end.toISOString();};
 /* ข้อมูลจริง: ยอดขาย · ROAS · คนทัก · Lead · ออเดอร์ · CPL · CAC · %Ads มาจากระบบขาย (นิยามเดียวกับ hero/funnel ด้านบน) ค่าแอดหารจาก Meta ทุกช่องทาง
    src = { sales, brandIds, spendCards, basis, coverage } · ไม่มี src = ของ Meta ตามเดิม (ข้อมูลจำลอง / แท็บ CTR CPC CPM ฯลฯ) */
 function metricValue(cards, range, key, src) {
-  if(!src) return valueFor(cards,range,key);
-  const spend=SPEND_TREND_KEYS.includes(key)?adsMetricBoard(src.spendCards,range).find(m=>m.key==='spend')?.value ?? null:null;
-  return salesTrendValue({sales:src.sales,key,brandIds:src.brandIds,spend,basis:src.basis,coverage:src.coverage,from:isoDay(new Date(range.start)),to:isoDay(new Date(new Date(range.end)-1))});
+  if(!src) {
+    if (['spend','cpc','cpm'].includes(key) && adFactRows(cards, range).some(c=>c.currency && c.currency!=='THB')) return null;
+    return valueFor(cards,range,key);
+  }
+  let spend=null;
+  if(SPEND_TREND_KEYS.includes(key)) {
+    const rows=adFactRows(src.spendCards,range);
+    if(rows.some(c=>c.currency && c.currency!=='THB') || src.brandIds.some(id=>!rows.some(c=>c.brand_id===id))) return null;
+    spend=adsMetricBoard(src.spendCards,range).find(m=>m.key==='spend')?.value ?? null;
+  }
+  return salesTrendValue({sales:src.sales,requireComplete:true,key,brandIds:src.brandIds,spend,basis:src.basis,coverage:src.coverage,from:isoDay(new Date(range.start)),to:isoDay(new Date(new Date(range.end)-1))});
 }
 function series(cards, days, key, src) {
   return days.map(start=>metricValue(cards,{start,end:nextDay(start)},key,src));
@@ -67,7 +75,7 @@ const readMode=()=>{try{const m=localStorage.getItem(MODE_KEY);return TREND_MODE
 function monthTarget(v, brandId, key) {
   const row=brandId?v.brands.find(b=>b.id===brandId):v.summary;
   const goals=brandId?v.goals?.byBrand?.[brandId]:v.goals?.overall;
-  if(key==='spend') return row?.budget ?? null;
+  if(key==='spend') return row?.selectedChannel ? null : row?.budget ?? null;
   if(key==='revenue') return row?.revTarget ?? null;
   const goalKey={inquiry:'inquiries',leads:'qualified',deposits:'deposits',orders:'closed'}[key];
   return goalKey?goals?.[goalKey]?.monthTarget ?? null:null;
@@ -85,9 +93,6 @@ export function WorkspaceTrends({v,brandId,sales=null,spendFrom=null}) {
   const canSplit=!(fromSales&&brandId);
   const waiting=fromSales&&(brandId?!SALES_BRAND_IDS.includes(brandId):!v.brands.some(b=>SALES_BRAND_IDS.includes(b.id)));
   const coverage=useMemo(()=>sales?metricCoverage(sales):null,[sales]);
-  /* แบรนด์ที่มีแถวยอดขายจริง — ตัวที่คิดจากยอดขาย (ROAS · %Ads · CPL · CAC) ต้องหารด้วยค่าแอดของแบรนด์พวกนี้เท่านั้น
-     แบรนด์ที่เป็นแหล่งแต่ยังไม่มีข้อมูลในช่วงนี้ ถ้าเอาค่าแอดมาหารด้วย ROAS จะต่ำกว่าความจริง */
-  const withSales=useMemo(()=>new Set((sales??[]).map(f=>f?.brand_id).filter(Boolean)),[sales]);
   const untracked=Boolean(brandId&&fromSales&&STAGE_OF[key]&&!funnelStagesOf(brandId).includes(STAGE_OF[key]));
   /* ช่วงเริ่มก่อนวันแรกที่มีค่าแอด: ตัวที่หารด้วยค่าแอด (ROAS · %Ads · ต่อ Lead · CAC) ยอดขายครบแต่ค่าแอดไม่ครบ = สูงเกินจริง → ไม่แสดง
      (รีวิวโค้ด 28 ก.ย.: กล่องเตือนบอกว่าไม่แสดง แต่กราฟยังคิดอยู่) */
@@ -96,7 +101,7 @@ export function WorkspaceTrends({v,brandId,sales=null,spendFrom=null}) {
   const result=useMemo(()=>{
     const cards=brandId?v.scoped.filter(c=>c.brand_id===brandId):v.scoped;
     if(blank){const days=dates(v.range);return {days,priorDays:dates(v.before),datasets:[],current:null,before:null,delta:null,openFrom:null,target:null,splitOn:false,funnelOnly:false};}
-    const srcFor=(ids)=>{const brandIds=ids.filter(id=>SALES_BRAND_IDS.includes(id)&&withSales.has(id));return fromSales?{sales,brandIds,basis:v.revenueBasis,coverage,spendCards:(v.scopedAll??v.scoped).filter(c=>brandIds.includes(c.brand_id))}:null;};
+    const srcFor=(ids)=>{const brandIds=ids.filter(id=>SALES_BRAND_IDS.includes(id));return fromSales?{sales,brandIds,basis:v.revenueBasis,coverage,spendCards:(v.scopedAll??v.scoped).filter(c=>brandIds.includes(c.brand_id))}:null;};
     const funnelOnly=!brandId&&fromSales&&FUNNEL_TREND_KEYS.includes(key)&&Array.isArray(v.funnelBrandIds);
     const main=srcFor(brandId?[brandId]:v.brands.map(b=>b.id).filter(id=>!funnelOnly||v.funnelBrandIds.includes(id)));
     const days=dates(v.range), priorDays=dates(v.before);
@@ -115,7 +120,7 @@ export function WorkspaceTrends({v,brandId,sales=null,spendFrom=null}) {
     const pace=targetPaceSeries(days,target);
     if(pace) datasets.push({kind:'target',label:'เป้าตามจังหวะ',color:TARGET,data:pace,daily:null});
     return {days,priorDays,datasets,current,before,delta:change(current,before),openFrom:openAt>0?openAt:null,target,splitOn,funnelOnly};
-  },[v,brandId,key,split,sales,fromSales,canSplit,mode,coverage,waiting,withSales,blank]);
+  },[v,brandId,key,split,sales,fromSales,canSplit,mode,coverage,waiting,blank]);
   // Lead ก่อนระบบขายเก็บจริงย้ายมาจาก sheet — ช่วงที่คร่อมวันนั้นบอกเหตุผลจริง ไม่ใช่ "ยังไม่มีข้อมูล"
   const leadsCut=['leads','cpl'].includes(key)&&isoDay(new Date(v.range.start))<LEADS_TRACKED_SINCE;
   const emptyNote=partialSpend?`ค่าแอดมีตั้งแต่ ${dateLabel(spendFrom)} — ช่วงนี้หารด้วยค่าแอดไม่ครบ จึงไม่แสดง`:untracked?`${v.brands.find(b=>b.id===brandId)?.name ?? ''} ใช้${SYSTEM_OF[brandId] ?? 'ระบบขาย'} ซึ่งไม่เก็บขั้นนี้`:waiting?'รอเชื่อมแหล่งข้อมูลยอดขาย':fromSales?(key==='inquiry'?'ทีมยังไม่กรอกคนทักในช่วงนี้':key==='deposits'?'ระบบขายยังไม่มีข้อมูลมัดจำในช่วงนี้':leadsCut?`Lead มีข้อมูลตั้งแต่ ${dateLabel(LEADS_TRACKED_SINCE)} (ก่อนหน้านั้นกรอกใน sheet) · เลือกช่วงตั้งแต่ ${dateLabel(LEADS_TRACKED_SINCE)} เพื่อดูยอดรวม`:'ช่วงนี้ยังไม่มีข้อมูลจากระบบขาย'):'ข้อมูลยังไม่ครบหรือรวมข้ามแพลตฟอร์มไม่ได้ ลองเลือกแพลตฟอร์มเดียว';

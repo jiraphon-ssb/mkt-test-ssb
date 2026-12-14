@@ -1,7 +1,7 @@
 /* JK (JUNTAKARN) — แถวสรุปรายวันจากระบบ TMK → business_daily_facts
    นับเฉพาะออเดอร์ช่องแชท · วันของยอด = วันออเดอร์ · funnel 2 ขั้น (คนทัก → ยืนยันออเดอร์) */
 import { describe, it, expect } from "vitest";
-import { JK_BRAND_ID, JK_SOURCE, JK_CHANNEL_KEYS, jkRowsToDailyFacts, jkExtraColumns, jkCoveredDays } from "../supabase/functions/_shared/jkFacts.js";
+import { JK_BRAND_ID, JK_SOURCE, JK_CHANNEL_KEYS, jkRowsToDailyFacts, jkExtraColumns, jkCoveredDays, jkWindowComplete } from "../supabase/functions/_shared/jkFacts.js";
 
 const row = (patch = {}) => ({
   day: "2026-09-02", inquiries: 30, inq_by_channel: { Facebook: 20, LINE: 10 }, inquiry_filled: true,
@@ -24,10 +24,17 @@ describe("jkRowsToDailyFacts", () => {
     expect(JK_SOURCE).toBe("tmk");
   });
 
-  it("วันที่ไม่มีแถวจาก RPC = แถว 0 (ยอดแก้ย้อนหลังได้ ต้องทับทั้งช่วง ไม่ใช่เว้นวัน)", () => {
+  it("วันที่ขาดจาก RPC ไม่ทับยอดเดิมด้วยศูนย์", () => {
     const out = jkRowsToDailyFacts([row({ day: "2026-09-03" })], { from: "2026-09-02", to: "2026-09-04" });
-    expect(out.map((r) => r.fact_date)).toEqual(["2026-09-02", "2026-09-03", "2026-09-04"]);
-    expect(out[0]).toMatchObject({ orders: 0, gross_revenue: 0, inquiries: 0, inquiry_filled: false, channel_funnel: {} });
+    expect(out.map((r) => r.fact_date)).toEqual(["2026-09-03"]);
+  });
+  it("รับยอดศูนย์ที่ยืนยันได้ ปฏิเสธวันซ้ำ วันขาด และยอดว่าง", () => {
+    const range = { from: "2026-09-02", to: "2026-09-03" };
+    const zero = row({ day: range.to, sales: 0, sales_new: 0, orders: 0, orders_new: 0 });
+    expect(jkWindowComplete([row(), zero], range)).toBe(true);
+    expect(jkWindowComplete([row(), row()], range)).toBe(false);
+    expect(jkWindowComplete([row()], range)).toBe(false);
+    expect(jkWindowComplete([row(), { ...zero, sales: null }], range)).toBe(false);
   });
 
   it("ปัดเศษเงินเป็นสตางค์ · ค่าติดลบ/ไม่ใช่ตัวเลขเป็น 0 · วันนอกช่วงถูกทิ้ง", () => {

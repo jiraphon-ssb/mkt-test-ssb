@@ -1,7 +1,6 @@
 import { isoDay } from "../adsScope.js";
-import { adFactRows } from "../adsOverview.js";
 import { printable, PROFILE_FIELDS } from "./campaignProfiles.js";
-import { isAsset, metricLabels, pctChange, resultName, summarize } from "./campaignInsights.js";
+import { metricLabels, periodPair, resultName } from "./campaignInsights.js";
 
 export const columnLabels = (noun) => ({ ...PROFILE_FIELDS, ...metricLabels(noun) });
 export const PRESETS = {
@@ -120,21 +119,15 @@ export function valuesForNode(node, budget, meta) {
 }
 export function ledgerRow(node, range, prevRange, budget, meta, monthly) {
   const values = valuesForNode(node, budget, meta);
-  const rows = isAsset(node) ? [] : adFactRows(node.cards, range);
-  const metrics = summarize(rows);
-  const previous = summarize(prevRange && !isAsset(node) ? adFactRows(node.cards, prevRange) : []);
-  const delta = {};
-  for (const k of Object.keys(metricLabels("ผลลัพธ์"))) {
-    if (metrics.event !== previous.event && ["leads", "cpl"].includes(k)) continue;
-    if (metrics.currency === previous.currency) delta[k] = pctChange(metrics[k], previous[k]);
-  }
+  const { now: metrics, pct: delta, coverage } = periodPair(node, { range, prevRange });
   const oneDay = isoDay(new Date(range.start)) === isoDay(new Date(Date.parse(range.end) - 1));
   const usage = oneDay && values.daily > 0 && metrics.spend != null ? metrics.spend / values.daily : null;
   return {
     node,
     values: { ...metrics, ...values, usage, budget: monthly },
     delta,
-    incomplete: !!rows.length && (metrics.spend == null || metrics.leads == null),
+    coverage,
+    incomplete: !!metrics.count && (metrics.spend == null || metrics.leads == null),
   };
 }
 // Use only complete pairs on a single day. Shared campaign budgets never

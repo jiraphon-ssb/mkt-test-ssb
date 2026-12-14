@@ -1,6 +1,8 @@
 /* backfill แบบแบ่งช่วง + เติมช่องว่างจากประวัติ run (pure · Deno + vitest ใช้ไฟล์เดียวกัน · เทสใน tests/adsBackfill.test.js)
    ปัญหาเดิม: backfill 90 วันใน Edge Function เดียวชนเพดาน (HTTP 546) → ตอนนี้ client สั่งทีละก้อน ≤10 วัน
-   ความครอบคลุมดูจาก ad_sync_runs ที่สำเร็จ (range_from/range_to) — ก้อนที่พังเติมเองรอบถัดไป */
+   ตรวจรอบที่สำเร็จและช่วงข้อมูลไม่ครบจาก ad_sync_runs เพื่อวางแผนดึงใหม่ */
+import { dayIn } from "./dailySchedule.js";
+import { ATTRIBUTION_WINDOW_DAYS } from "./openaiAdsReports.js";
 import { syncError } from "./metaInsights.js";
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -26,24 +28,43 @@ export function coverageWindow(today, backfillDays) {
   return { from: fromTime(end - (days - 1) * DAY), to: today };
 }
 
-/** วันที่ในช่วง [from,to] ที่ไม่มี run สำเร็จครอบคลุม → ช่วงต่อเนื่อง เรียงเก่าไปใหม่ */
-export function coverageGaps(runs = [], from, to) {
-  const start = toTime(from), end = toTime(to);
+// One connection at a time. Preserve old coverage on transport failures, but
+// explicitly reopen dates rejected by the replacement guard until rewritten.
+const rejected = (run) => run.status === "failed" &&
+  (run.error_code === "SYNC_PARTIAL_RESULT" || run.error_code === "SYNC_EMPTY_RESULT");
+const timeOf = (run) => Date.parse(run.started_at) || Date.parse(run.finished_at) || 0;
+function coverageStates(runs, start, end) {
   if (!Number.isFinite(start) || !Number.isFinite(end) || start > end) return [];
-  const covered = runs
-    .filter((r) => r?.status === "success" && SYNC_MODES.has(r.mode))
-    .map((r) => [toTime(r.range_from), toTime(r.range_to)])
-    .filter(([a, b]) => Number.isFinite(a) && Number.isFinite(b) && a <= b && b >= start && a <= end)
-    .map(([a, b]) => [Math.max(a, start), Math.min(b, end)])
-    .sort((x, y) => x[0] - y[0]);
-  const gaps = [];
-  let cursor = start;
-  for (const [a, b] of covered) {
-    if (a > cursor) gaps.push({ from: fromTime(cursor), to: fromTime(a - DAY) });
-    cursor = Math.max(cursor, b + DAY);
-    if (cursor > end) break;
+  const days = Array((end - start) / DAY + 1).fill("missing");
+  const records = runs.filter((r) => SYNC_MODES.has(r?.mode) && (r.status === "success" || rejected(r)))
+    .map((r) => ({
+      from: Math.max(start, toTime(r.range_from)), to: Math.min(end, toTime(r.range_to)),
+      time: timeOf(r), held: rejected(r),
+    }))
+    .filter((r) => r.from <= r.to)
+    .sort((a, b) => a.time - b.time || Number(a.held) - Number(b.held));
+  for (const row of records) {
+    days.fill(row.held ? "rejected" : "covered", (row.from - start) / DAY, (row.to - start) / DAY + 1);
   }
-  if (cursor <= end) gaps.push({ from: fromTime(cursor), to: fromTime(end) });
+  return days;
+}
+
+export function refreshRejected(runs, today) {
+  const end = toTime(today);
+  return coverageStates(runs, end - (REFRESH_DAYS - 1) * DAY, end).includes("rejected");
+}
+
+/** ช่วงที่ยังขาดหรือรอบล่าสุดถูกปฏิเสธ เรียงเก่าไปใหม่ */
+export function coverageGaps(runs = [], from, to) {
+  const start = toTime(from);
+  const states = coverageStates(runs, start, toTime(to));
+  const gaps = [];
+  for (let i = 0; i < states.length; i++) {
+    if (states[i] === "covered") continue;
+    const first = i;
+    while (i + 1 < states.length && states[i + 1] !== "covered") i++;
+    gaps.push({ from: fromTime(start + first * DAY), to: fromTime(start + i * DAY) });
+  }
   return gaps;
 }
 
@@ -67,25 +88,30 @@ export function runsCovering(runs = [], connection) {
 }
 
 /** งานที่ต้องดึง: ช่องว่างในหน้าต่าง + 3 วันล่าสุดเสมอ · แบ่งก้อน ≤10 วัน · ใหม่ไปเก่า · ครบบัญชีหนึ่งก่อนไปบัญชีถัดไป */
-export function planSyncJobs({ connections = [], runs = [], todayOf, chunkDays = CHUNK_DAYS }) {
+export function planSyncJobs({ connections = [], runs = [], todayOf, chunkDays = CHUNK_DAYS, daily = false }) {
   const jobs = [];
   for (const connection of connections) {
     const today = todayOf(connection.timezone);
     const window = coverageWindow(today, connection.config?.backfillDays);
     const own = runsCovering(runs, connection);
-    const refreshFrom = fromTime(toTime(today) - (REFRESH_DAYS - 1) * DAY);
+    // ChatGPT Ads attributes conversions to the original ad day, up to 30 days back.
+    const longWindow = connection.provider === "openai";
+    const refreshFrom = fromTime(toTime(today) - (longWindow ? ATTRIBUTION_WINDOW_DAYS : REFRESH_DAYS - 1) * DAY);
     const stableEnd = fromTime(toTime(refreshFrom) - DAY);
     const needed = toTime(stableEnd) >= toTime(window.from) ? coverageGaps(own, window.from, stableEnd) : [];
     // รวมช่วง refresh เข้ากับช่องว่างที่ติดกัน (จะได้ไม่แตกก้อนเล็กโดยไม่จำเป็น)
     const last = needed.at(-1);
-    if (last && toTime(last.to) + DAY === toTime(refreshFrom)) last.to = today;
+    if (daily && longWindow) {
+      const completed = own.filter((r) => dayIn(r.finished_at ?? r.started_at, connection.timezone) === today);
+      needed.push(...coverageGaps(completed, refreshFrom, today));
+    } else if (last && toTime(last.to) + DAY === toTime(refreshFrom)) last.to = today;
     else needed.push({ from: refreshFrom, to: today });
 
     for (const range of needed.reverse()) {
       for (let end = toTime(range.to); end >= toTime(range.from); end -= chunkDays * DAY) {
         const from = fromTime(Math.max(toTime(range.from), end - (chunkDays - 1) * DAY));
         const to = fromTime(end);
-        const isRefreshOnly = from === refreshFrom && to === today;
+        const isRefreshOnly = to === today && (longWindow || from === refreshFrom);
         jobs.push({ connectionId: connection.id, mode: isRefreshOnly ? "incremental" : "backfill", from, to });
       }
     }

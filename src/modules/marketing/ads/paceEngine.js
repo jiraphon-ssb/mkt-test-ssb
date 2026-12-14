@@ -169,7 +169,7 @@ export function gaugeFraction(value) {
 /** นาฬิกาเดือนที่นับถึง "เมื่อวาน" (วันสุดท้ายที่ข้อมูลครบ) — ยอดขายและค่าแอดดึงวันละครั้งตอน 09:00
     เดิมนับวันนี้เต็มวัน → "ควรถึงวันนี้" สูงกว่าที่ข้อมูลจะมีได้ ~1 วัน · คาดสิ้นเดือนของค่าแอดต่ำกว่าจริง (อาร์ตเคาะ 27 ก.ย.)
     วันที่ 1 = ยังไม่มีวันไหนครบ → elapsed 0 (paceOf ตอบ too_early) · today คงเป็นวันจริงไว้ให้ด่าน "ข้อมูลเก่า" */
-export function monthClockAsOf(today, dataThrough = null) {
+export function monthClockAsOf(today, dataThrough = null, { confirmed = false } = {}) {
   const text = String(today ?? "");
   if (!ISO.test(text)) return { ...monthClock(null), asOf: null };
   const year = Number(text.slice(0, 4)), month = Number(text.slice(5, 7)), day = Number(text.slice(8, 10));
@@ -180,7 +180,7 @@ export function monthClockAsOf(today, dataThrough = null) {
   let asOf = dayIso(day - 1);
   /* หลังเที่ยงคืนก่อนรอบดึง 09:00 ข้อมูลยังถึงแค่ก่อนเมื่อวาน (ตรวจรอบ 27 ก.ย. ดึก) → คิดถึงวันที่มีข้อมูล
      ถอยไม่เกิน 1 วัน — ค้างนานกว่านั้นคือท่อพัง ให้ด่านข้อมูลเก่า (staleAfterDays) เป็นคนบอก ไม่ใช่ซ่อนด้วยการเลื่อนนาฬิกา */
-  if (ISO.test(String(dataThrough ?? "")) && dataThrough < asOf) asOf = dataThrough > dayIso(day - 2) ? dataThrough : dayIso(day - 2);
+  if (ISO.test(String(dataThrough ?? "")) && dataThrough < asOf) asOf = confirmed || dataThrough > dayIso(day - 2) ? dataThrough : dayIso(day - 2);
   if (asOf < dayIso(1)) return early;   // ยังไม่มีวันไหนของเดือนนี้ที่ข้อมูลครบ
   return { ...monthClock(asOf), today: text, asOf };
 }

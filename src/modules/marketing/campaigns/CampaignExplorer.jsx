@@ -24,7 +24,7 @@ function Branch({ node, selectedId, expanded, filtering, toggle, onSelect }) {
         {open ? <ChevronDown size={13} aria-hidden="true" /> : <ChevronRight size={13} aria-hidden="true" />}
       </button> : <span className="cx-leaf-space" />}
       <button type="button" className="cx-tree-label" aria-label={`ดูการตั้งค่า${nodeWord(node)} ${node.name}`} aria-current={node.id === selectedId ? "page" : undefined} onClick={() => onSelect(node)}>
-        <NodeIcon node={node} /><span><b>{node.name}</b>{node.kind === "campaign" && <small>{node.brand} · {node.platform}</small>}</span>
+        <NodeIcon node={node} /><span><b>{node.name}</b>{node.kind === "campaign" && <small>{[node.accountId, node.brand, node.platform].filter(Boolean).join(" · ")}</small>}</span>
         {node.children.length > 0 && <small className="cx-child-count">{node.children.length}</small>}
       </button>
     </div>
@@ -114,12 +114,16 @@ export function CampaignExplorer({ inventory, selected, filters, onSelect, onLis
     <section className="cx-inspector" aria-label="รายละเอียดรายการ">
       <button type="button" className="cx-mobile-back" onClick={onList}><ArrowLeft size={15} aria-hidden="true" />เลือกรายการอื่น</button>
       {selected ? <>
-        <nav className="cx-crumbs" aria-label="ต้นทาง"><span>{selected.brand}</span>{ancestors.map((n) => <span key={n.id}><ChevronRight size={12} aria-hidden="true" /><button type="button" onClick={() => select(n)}>{n.name}</button></span>)}</nav>
+        <nav className="cx-crumbs" aria-label="ต้นทาง">
+          <span>{selected.brand}</span>
+          {selected.accountId && <span>· บัญชี {selected.accountId}</span>}
+          {ancestors.map((n) => <span key={n.id}><ChevronRight size={12} aria-hidden="true" /><button type="button" onClick={() => select(n)}>{n.name}</button></span>)}
+        </nav>
         <div className="cx-kind"><span>{nodeWord(selected)}</span><span aria-hidden="true">·</span><Status status={selected.status} /></div>
         <h2 id="cx-entity" ref={headRef} tabIndex={-1}>{selected.name}</h2>
         <div className="cx-view-bar">
           <div className="cx-view-tabs" role="tablist" aria-label="มุมมองรายการ">{[["settings", "การตั้งค่า", SlidersHorizontal], ["results", "ผลลัพธ์", ChartNoAxesColumn]].map(([key, label, Icon]) => <button key={key} type="button" id={`cx-${key}-tab`} role="tab" aria-selected={filters.view === key} aria-controls="cx-panel" onClick={() => onView(key)}><Icon size={15} aria-hidden="true" />{label}</button>)}</div>
-          {go && <NodeLinks node={selected} go={go} page="settings"/>}
+          {go && !selected.accountOnly && <NodeLinks node={selected} go={go} page="settings"/>}
           {onDrill && selected.children.length > 0 && <button type="button" className="cx-drill" title="เปิดในตาราง" onClick={() => onDrill(selected)}>{selected.children.length} {nodeWord(selected.children[0])}<ChevronRight size={14} aria-hidden="true" /></button>}
         </div>
         <AssetHint node={selected}/>

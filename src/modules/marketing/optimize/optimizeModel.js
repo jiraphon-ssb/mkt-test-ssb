@@ -9,8 +9,9 @@
 import { fmtMoney, fmtNum, fmtPct, trunc2 } from "../dash/charts/theme.js";
 import { OPTIMIZE_LABEL } from "../ads/glossary.js";
 import { ACTION_RULES, adFactRows, adPlatformOf } from "../adsOverview.js";
+import { isoDay } from "../adsScope.js";
 import { cardAnchorISO } from "../mktAnalytics.js";
-import { CPL_ONLY_NOTE, campaignDecision, campaignKeyOf, campaignRows } from "../adsCampaigns.js";
+import { CPL_ONLY_NOTE, campaignDecision, campaignGroupKey, campaignKeyOf, campaignRows } from "../adsCampaigns.js";
 import { OPTIMIZE_RULES } from "./optimizeRules.js";
 import { applyMoves } from "./optimizeExtras.js";
 
@@ -28,11 +29,12 @@ const ceilTens = (n) => Math.ceil(cents(n) / 10) * 10;
 const floorTens = (n) => Math.floor(cents(n) / 10) * 10;
 
 /** แถว snapshot ล่าสุดต่อแคมเปญ */
-export function latestBudgets(snapshots = []) {
+export function latestBudgets(snapshots = [], keyOf = (row) => row.campaign_id) {
   const latest = new Map();
   for (const row of snapshots) {
-    const prev = latest.get(row.campaign_id);
-    if (!prev || String(row.observed_at) > String(prev.observed_at)) latest.set(row.campaign_id, row);
+    const key = keyOf(row);
+    const prev = latest.get(key);
+    if (!prev || String(row.observed_at) > String(prev.observed_at)) latest.set(key, row);
   }
   return latest;
 }
@@ -82,7 +84,7 @@ export function budgetChangedOn(snapshots, campaignId) {
 }
 /* ค่าแอดวันเต็มหลังวันที่เห็นงบเปลี่ยน (วันที่เห็นเองข้าม — ปรับระหว่างวัน ยอดปนกัน) ภายในช่วงที่ตัดสิน */
 const spendAfter = (cards, campaignId, since, range) => {
-  const end = range.end.slice(0, 10), days = new Set();
+  const end = isoDay(range.end), days = new Set();
   let spend = 0;
   for (const c of cards) {
     const day = c.fact_date;
@@ -165,12 +167,17 @@ export function optimizeDecision(row, { budget = null, today, rules = OPTIMIZE_R
   return decision("keep", row, now, now, [base.why], { note: fatigueNote });
 }
 
+// The lookup key is scoped by connection even when two exports reuse an id.
+export const budgetKey = (row) => row.connection_id && row.connection_id !== "demo"
+  ? JSON.stringify([row.connection_id, String(row.campaign_id)]) : row.campaign_id;
+
 const latestNames = (cards, budgets) => {
   const byId = new Map();
   for (const c of cards) {
     if (!c.campaign_id || !c.campaign) continue;
-    const prev = byId.get(c.campaign_id);
-    if (!prev || cardAnchorISO(c) > cardAnchorISO(prev)) byId.set(c.campaign_id, c);
+    const key = budgetKey(c);
+    const prev = byId.get(key);
+    if (!prev || cardAnchorISO(c) > cardAnchorISO(prev)) byId.set(key, c);
   }
   return (id) => budgets.get(id)?.campaign_name || byId.get(id)?.campaign || null;
 };
@@ -181,31 +188,41 @@ const latestNames = (cards, budgets) => {
  */
 export function optimizeRows(cards, range, { brands = [], snapshots = [], today, dataThrough = null, roasFromMeta = true, prevRange = null,
   targetsByBrand = {}, monthTightByBrand = new Set(), rules = OPTIMIZE_RULES, actionRules = ACTION_RULES } = {}) {
-  const budgets = latestBudgets(snapshots);
+  const budgets = latestBudgets(snapshots, budgetKey);
+  const changes = new Map();
+  for (const row of snapshots) {
+    const key = budgetKey(row);
+    if (!changes.has(key)) changes.set(key, []);
+    changes.get(key).push(row);
+  }
   const meta = cards.filter((c) => adPlatformOf(c) === "Meta Ads");
   const nameOf = latestNames(meta, budgets);
-  const latest = meta.map((c) => { const name = c.campaign_id ? nameOf(c.campaign_id) : null; return name && name !== c.campaign ? { ...c, campaign: name } : c; });
+  const latest = meta.map((c) => { const name = c.campaign_id ? nameOf(budgetKey(c)) : null; return name && name !== c.campaign ? { ...c, campaign: name } : c; });
   /* ชื่อเดียวกันแต่ id ต่างกัน (ทำซ้ำแคมเปญใน Meta) = คนละแคมเปญ — แถวรวมตามชื่อ จึงเติมเลขท้าย id ให้ชื่อไม่ชนกัน */
   const idsByKey = new Map();
   for (const c of latest) if (c.campaign_id) idsByKey.set(campaignKeyOf(c), (idsByKey.get(campaignKeyOf(c)) ?? new Set()).add(c.campaign_id));
   const renamed = latest.map((c) => (c.campaign_id && idsByKey.get(campaignKeyOf(c))?.size > 1 ? { ...c, campaign: `${c.campaign} (…${c.campaign_id.slice(-4)})` } : c));
-  const idByKey = new Map(), accountByKey = new Map();
-  for (const c of renamed) {
-    const key = campaignKeyOf(c);
-    if (c.campaign_id && !idByKey.has(key)) idByKey.set(key, c.campaign_id);
-    if (c.account_id && !accountByKey.has(key)) accountByKey.set(key, c.account_id);
+  const byCampaign = new Map();
+  for (const card of renamed) {
+    const key = campaignGroupKey(card);
+    if (!byCampaign.has(key)) byCampaign.set(key, []);
+    byCampaign.get(key).push(card);
   }
   const rows = campaignRows(renamed, range, { brands, today, roasFromMeta, dataThrough });
   const decided = rows.map((row) => {
-    const campaignId = idByKey.get(row.key) ?? row.key;   // ข้อมูลตัวอย่างไม่มี campaign_id — ใช้คีย์แถว (งบจำลองใช้คีย์เดียวกัน)
-    const roasTrend = prevRange ? roasTrendOf(renamed, campaignId, range, prevRange, rules) : null;
-    const since = budgetChangedOn(snapshots, campaignId);
+    const own = byCampaign.get(row.key);
+    const first = own.find((c) => c.campaign_id) ?? own[0];
+    const campaignId = first.campaign_id ?? row.key;
+    const lookup = first.campaign_id ? budgetKey(first) : row.key;
+    const budgetRow = budgets.get(lookup) ?? null;
+    const roasTrend = prevRange ? roasTrendOf(own, campaignId, range, prevRange, rules) : null;
+    const since = budgetChangedOn(changes.get(lookup) ?? [], campaignId);
     const d = optimizeDecision(row, {
-      budget: budgets.get(campaignId) ?? null, today, rules, actionRules, roasFromMeta,
+      budget: budgetRow, today, rules, actionRules, roasFromMeta,
       targets: targetsByBrand[row.brandId] ?? null, monthTight: monthTightByBrand.has(row.brandId), roasTrend,
-      afterChange: since && since >= range.start.slice(0, 10) ? spendAfter(renamed, campaignId, since, range) : null,
+      afterChange: since && since >= isoDay(range.start) ? spendAfter(own, campaignId, since, range) : null,
     });
-    return { ...row, campaignId, accountId: accountByKey.get(row.key) ?? null, budgetRow: budgets.get(campaignId) ?? null, decision: d };
+    return { ...row, campaignId, accountId: first.account_id ?? null, lookup, budgetRow, decision: d };
   });
   /* งบเดือนตึง: ตัวที่อยากเพิ่ม (wantsIncrease) รับเงินจากตัวที่ลด/ปิดในแบรนด์×ช่องทางเดียวกัน → ย้ายงบ (ฟีเจอร์ ก2) */
   return applyMoves(decided, rules).sort((a, b) => ORDER[a.decision.action] - ORDER[b.decision.action]

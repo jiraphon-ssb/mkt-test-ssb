@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useLocation, useSearchParams } from "react-router-dom";
 import { isoDay } from "../adsScope.js";
 import { REPORT_FILTERS_SESSION_KEY, readReportFilters, sharedFilters, writeReportFilters } from "./reportFilters.js";
 
@@ -14,6 +14,7 @@ export const saveSession = (value) => {
 /** [filters, update(patch)] · page = ตัวกรองเฉพาะหน้า {key: {default, allowed?}} — ประกาศเป็นค่าคงที่นอก component */
 export function useReportFilters(page = NO_PAGE) {
   const [params, setParams] = useSearchParams();
+  const { state: currentState } = useLocation();
   const today = isoDay(new Date());
   const query = params.toString();
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -22,13 +23,13 @@ export function useReportFilters(page = NO_PAGE) {
   useEffect(() => {
     saveSession(sharedFilters(filters));
     const next = writeReportFilters(params, filters, { page });
-    if (next.toString() !== query) setParams(next, { replace: true });
+    if (next.toString() !== query) setParams(next, { replace: true, state: currentState });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filters]);
   /* { push: true } = เพิ่มใน history (ปุ่ม Back ย้อนได้) — ใช้ตอนเจาะชั้นในหน้าแคมเปญ · ปกติแทนที่ */
-  const update = useCallback((patch, { push = false } = {}) => {
-    setParams((prev) => writeReportFilters(prev, { ...readReportFilters(prev, readSession(), { today, page }), ...patch }, { page }), { replace: !push });
-  }, [setParams, today, page]);
+  const update = useCallback((patch, { push = false, state = push ? null : currentState } = {}) => {
+    setParams((prev) => writeReportFilters(prev, { ...readReportFilters(prev, readSession(), { today, page }), ...patch }, { page }), { replace: !push, state });
+  }, [setParams, today, page, currentState]);
   return [filters, update];
 }
 const NO_PAGE = {};

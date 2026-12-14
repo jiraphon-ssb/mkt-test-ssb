@@ -5,6 +5,7 @@ import { fetchAllPages } from "./metaInsights.js";
 
 const int = (v) => { const n = Number(v); return Number.isFinite(n) ? n : null; };
 
+/** @param {{ data?: Array<Record<string, unknown>> }} json */
 export function snapshotRows(json) {
   return (json?.data ?? []).filter((a) => a && a.account_id).map((a) => ({
     external_account_id: String(a.account_id),
@@ -51,6 +52,10 @@ export function monthRange(month) {
 
 /** { accountId: { "YYYY-MM": สตางค์ } } — บัญชีไหนยิงไม่ได้ข้ามไป ไม่ล้มทั้งชุด
     (บัญชีถูกปิด/token ไม่มีสิทธิ์บัญชีนั้น = เรื่องปกติ ไม่ควรทำให้รอบ cron ล้ม) */
+/**
+ * @param {{fetch: typeof fetch, token: string, sleep: (ms: number) => Promise<unknown>, version: string, accountIds?: string[], months?: string[]}} options
+ * @returns {Promise<Record<string, Record<string, number>>>}
+ */
 export async function fetchAccountMonthSpend({ fetch, token, sleep, version, accountIds = [], months = [] }) {
   const out = {};
   for (const id of accountIds) {

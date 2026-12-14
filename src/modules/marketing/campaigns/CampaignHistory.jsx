@@ -3,6 +3,9 @@ import { ArrowRight, Clock, History } from "lucide-react";
 import { PlatformIcon } from "../ads/PlatformIcon.jsx";
 import { Dropdown } from "../ui/Dropdown.jsx";
 import { periodRange, shiftDay } from "../adsScope.js";
+import { changeRestriction, isIntervention } from "../optimize/changeTracking.js";
+import { eventOf, staleConnection } from "../optimize/optimizeAnalysis.js";
+import { coverageText } from "./comparisonCoverage.js";
 import { DAYS, dayText, pctChange, periodPair, reportingNode, signedPct, spanText } from "./campaignInsights.js";
 import { CampaignTrend } from "./CampaignTrend.jsx";
 import { settingTime } from "./campaignSettingsModel.js";
@@ -15,25 +18,40 @@ const plain = (v) => {
   return /^[฿$€£]?\s?-?[\d,]+(\.\d+)?\s?%?$/.test(s) ? Number(s.replace(/[^\d.-]/g, "")) : null;
 };
 const changePct = (c) => {
+  if (!["daily_budget", "lifetime_budget", "bid_amount", "cost_goal", "adset_min", "adset_max"].includes(c.key)) return "";
   const a = plain(c.a), b = plain(c.b);
   const p = a != null && b != null ? pctChange(b, a) : null;
   return p == null ? "" : signedPct(p);
 };
 const related = (a, b) => a && b && (a === b || a.parent === b || b.parent === a || a.campaign === b || b.campaign === a);
-export function CampaignHistory({ events, inventory, route, update, go, onOpen, through }) {
-  const scope = (route.ids?.length ? route.ids : (route.item ? [route.item] : [])).map((id) => inventory.index.get(id)).filter(
-    Boolean,
-  );
+export function CampaignHistory({ events, inventory, route, update, go, onOpen, through, today, connections, scoped }) {
+  const scope = route.scoped
+    ? scoped
+    : (route.ids?.length ? route.ids : (route.item ? [route.item] : [])).map((id) => inventory.index.get(id)).filter(
+      Boolean,
+    );
   const target = route.observation;
   const match = (e) =>
     (!target || (e.node.connectionId === target.account && String(e.node.campaign.externalId) === target.campaign &&
       e.at === target.at)) &&
-    (!scope.length || scope.some((n) => related(e.node, n))) && (!route.field || e.changes.some((c) => c.key === route.field)) &&
-    [e.node.name, e.node.brand, e.node.campaign.name, e.node.externalId, e.note, ...e.changes.flatMap((c) => [c.label, c.a, c.b])]
+    (!(route.scoped || route.ids?.length || route.item) || scope.some((n) => related(e.node, n))) &&
+    (!route.field || e.changes.some((c) => c.key === route.field)) &&
+    [
+      e.node.name,
+      e.node.brand,
+      e.node.campaign.name,
+      e.node.externalId,
+      e.node.accountId,
+      e.note,
+      ...e.changes.flatMap((c) => [c.label, c.a, c.b]),
+    ]
       .join(" ").toLowerCase().includes((route.query ?? "").trim().toLowerCase());
-  const list = events.filter(match), event = list.find((e) => e.id === route.event) ?? list[0];
+  const targeted = target !== undefined || !!route.event;
+  const list = target === null ? [] : events.filter(match);
+  const event = route.event ? list.find((e) => e.id === route.event)
+    : target ? list.find((e) => e.changes.some(isIntervention)) ?? list[0] : list[0];
   const choices = useMemo(() => [...new Map(events.flatMap((e) => e.changes.map((c) => [c.key, c.label])))], [events]);
-  const days = DAYS.includes(Number(route.days)) ? Number(route.days) : 3;
+  const days = DAYS.includes(Number(route.days)) ? Number(route.days) : 7;
   const prevFrom = event && shiftDay(event.day, -days), prevTo = event && shiftDay(event.day, -1);
   const from = event && shiftDay(event.day, 1), to = event && shiftDay(event.day, days);
   const periods = event &&
@@ -47,10 +65,25 @@ export function CampaignHistory({ events, inventory, route, update, go, onOpen, 
       prevRange: periodRange("custom", prevFrom, prevTo),
       range: periodRange("custom", from, to),
     };
-  const subject = event && reportingNode(event.node);
-  const ready = event && to <= through;
-  const pair = ready && periodPair(subject, periods);
-  const clear = () => update({ observation: null, item: "", ids: [], field: "", query: "", event: "", detail: false });
+  // Optimize follows the whole campaign even if it was an ad or an ad set that changed.
+  const subject = event && (target ? event.node.campaign : reportingNode(event.node));
+  const ready = event && to <= through && event.changes.some(isIntervention);
+  const pair = ready ? periodPair(subject, periods) : null;
+  // A search or a deep link must not hide another intervention in the same account and campaign.
+  const nearby = event && events.filter((e) => e !== event && e.node.campaign === event.node.campaign &&
+    e.day >= prevFrom && e.day <= to && e.changes.some(isIntervention));
+  const link = connections?.find((c) => c.id === subject?.connectionId);
+  const restriction = event && changeRestriction({ changes: event.changes, overlap: nearby.length > 0 }, {
+    pending: to > through,
+    incompatible: nearby.some((e) => e.at === event.at && e.changes.some((c) => c.key === "event")) ||
+      (pair && pair.now.count && pair.before.count &&
+        ((!pair.now.unverified && !pair.before.unverified && pair.now.event !== pair.before.event) ||
+          !pair.now.currency || pair.now.currency !== pair.before.currency)),
+    incomplete: pair && (pair.coverage.issue || staleConnection(link, today) ||
+      [pair.now, pair.before].some((m) => m.spend == null || m.leads == null || (link && !eventOf(link.provider, m.event)))),
+  });
+  const clear = () =>
+    update({ scoped: false, observation: undefined, item: "", ids: [], field: "", query: "", event: "", detail: false });
   return (
     <>
       <div className="cw-between cw-toolbar">
@@ -61,17 +94,17 @@ export function CampaignHistory({ events, inventory, route, update, go, onOpen, 
             aria-label="ค้นหาประวัติ"
             placeholder="ค้นหาชื่อหรือสิ่งที่เปลี่ยน"
             value={route.query ?? ""}
-            onChange={(e) => update({ query: e.target.value, detail: false })}
+            onChange={(e) => update({ query: e.target.value, event: "", detail: false })}
           />
           {choices.length > 0 && (
             <Dropdown
               ariaLabel="กรองค่าที่เปลี่ยน"
               options={[["", "ทุกการเปลี่ยนแปลง"], ...choices]}
               value={route.field ?? ""}
-              onChange={(field) => update({ field, detail: false })}
+              onChange={(field) => update({ field, event: "", detail: false })}
             />
           )}
-          {target && <button className="cw-link" onClick={clear}>ดูประวัติทั้งหมด</button>}
+          {target !== undefined && <button className="cw-link" onClick={clear}>ดูประวัติทั้งหมด</button>}
           {!!scope.length && (
             <button className="cw-link" onClick={clear}>
               ล้างขอบเขต · {scope.length === 1 ? scope[0].name : scope.length + " รายการ"}
@@ -88,9 +121,11 @@ export function CampaignHistory({ events, inventory, route, update, go, onOpen, 
       </div>
       {!event
         ? (
-          <Empty title="ยังไม่มีประวัติการเปลี่ยนแปลงในขอบเขตนี้">
-            <p>ต้องมีข้อมูลการตั้งค่าต่างกันอย่างน้อยสองครั้ง จึงจะเทียบค่าก่อนและหลังได้</p>
-            {!target && events.length > 0 && <button className="cw-link" onClick={clear}>ดูประวัติทั้งหมด</button>}
+          <Empty title={targeted ? "ไม่พบเหตุการณ์ที่เลือกในขอบเขตนี้" : "ยังไม่มีประวัติการเปลี่ยนแปลงในขอบเขตนี้"}>
+            <p>{targeted
+              ? "ตรวจสอบบัญชี แคมเปญ และเวลาที่บันทึกไว้ หรือเลือกเหตุการณ์ใหม่จากประวัติทั้งหมด"
+              : "ต้องมีข้อมูลการตั้งค่าต่างกันอย่างน้อยสองครั้ง จึงจะเทียบค่าก่อนและหลังได้"}</p>
+            {target === undefined && events.length > 0 && <button className="cw-link" onClick={clear}>ดูประวัติทั้งหมด</button>}
           </Empty>
         )
         : (
@@ -117,7 +152,7 @@ export function CampaignHistory({ events, inventory, route, update, go, onOpen, 
                         {e.node.name}
                       </span>
                       {e.changes.length === 1 && <small>{e.changes[0].a} → {e.changes[0].b}</small>}
-                      <small>{nodeWord(e.node)} · {e.node.platform}</small>
+                      <small>{nodeWord(e.node)} · {e.node.platform}{e.node.accountId && " · บัญชี " + e.node.accountId}</small>
                     </span>
                   </button>
                 ))}
@@ -127,7 +162,7 @@ export function CampaignHistory({ events, inventory, route, update, go, onOpen, 
               <NodeHead node={event.node} onOpen={onOpen} back={() => update({ detail: false })} />
               <p className="cw-detected">
                 <Clock size={14} aria-hidden="true" />ตรวจพบเมื่อ {settingTime(event.at)}
-                {event.note && <> · {event.note}</>}
+                {event.note && <>· {event.note}</>}
               </p>
               <dl className="cw-change">
                 {event.changes.map((c) => (
@@ -142,17 +177,32 @@ export function CampaignHistory({ events, inventory, route, update, go, onOpen, 
                   </div>
                 ))}
               </dl>
-              <h3>ผลงานก่อนและหลัง</h3>
-              <p className="cw-caption">เว้นวันที่ตรวจพบ · ผลที่เปลี่ยนไปอาจมาจากหลายปัจจัย</p>
-              {ready
-                ? (
-                  <>
-                    <CampaignTrend key={subject.id} node={subject} periods={periods} />
-                    <PairTable pair={pair} periods={periods} />
-                    <DayTable key={event.id} node={subject} periods={periods} />
-                  </>
-                )
-                : <p className="cw-caption">รอข้อมูลถึง {dayText(to)} เพื่อเทียบช่วงที่ยาวเท่ากัน</p>}
+              {restriction?.recordOnly ? (
+                <p className="cw-caption">{restriction.status} · ไม่มีการประเมินผลงาน</p>
+              ) : (
+                <>
+                  <h3>ผลงานก่อนและหลัง</h3>
+                  <p className="cw-caption">
+                    {subject !== event.node && <>วัดทั้ง{nodeWord(subject)} {subject.name} · </>}
+                    เว้นวันที่ตรวจพบ · ผลที่เปลี่ยนไปอาจมาจากหลายปัจจัย
+                  </p>
+                  {restriction?.status && (
+                    <p className="cw-caption" role="status">
+                      {pair?.now.sourceIssue || pair?.before.sourceIssue || restriction.status}
+                      {pair?.resultIssue && <> · {pair.resultIssue}</>}
+                      {pair && <> · {coverageText(pair.coverage)} · แสดงยอดเฉพาะวันที่มีข้อมูล</>}
+                    </p>
+                  )}
+                  {restriction?.pending && <p className="cw-caption">รอข้อมูลถึง {dayText(to)} เพื่อเทียบช่วงที่ยาวเท่ากัน</p>}
+                  {pair && (
+                    <>
+                      {!restriction && <CampaignTrend key={subject.id} node={subject} periods={periods} />}
+                      <PairTable pair={pair} periods={periods} showDifferences={!restriction} />
+                      <DayTable key={event.id} node={subject} periods={periods} changeDay={event.day} />
+                    </>
+                  )}
+                </>
+              )}
               <NodeLinks node={subject} go={go} page="history" />
             </article>
           </div>

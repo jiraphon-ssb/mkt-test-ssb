@@ -2,7 +2,7 @@
    สิทธิ์: team_lead (verify_jwt) · token ถอดรหัสฝั่ง server เท่านั้น · ข้อมูลไม่ครบ = run failed และไม่เขียนยอด */
 import { activeMemberUserIds, adminClient, corsHeaders, decryptTokenFor, env, graphVersion, isServiceRole, json, metaTokenExpiry, requireTeamLead } from "../_shared/adsOAuth.ts";
 import { authorizationTokenPatch, tokenCheckDue } from "../_shared/metaTokenDebug.js";
-import { API_SYNC_PROVIDERS, authorizationFailureStatus, collectGoogleFacts, collectMetaFacts, collectOpenAiFacts, emptyResultFilter, pickSyncMode, publicSyncCode, syncFailureStatus } from "../_shared/adsSyncJob.js";
+import { API_SYNC_PROVIDERS, authorizationFailureStatus, collectGoogleFacts, collectMetaFacts, collectOpenAiFacts, emptyResultFilter, pickSyncMode, publicSyncCode, syncFailureStatus, syncWriteCode } from "../_shared/adsSyncJob.js";
 import { refreshGoogleAccessToken } from "../_shared/googleOAuth.js";
 import { syncError, syncRange, todayInTimeZone } from "../_shared/metaInsights.js";
 import { validateExplicitRange } from "../_shared/adsBackfill.js";
@@ -138,7 +138,7 @@ Deno.serve(async (request) => {
       p_run_id: runId, p_connection_id: connection.id, p_level: "ad", p_from: range.from, p_to: range.to, p_rows: facts, p_summary: summary,
       ...(connection.provider === "openai" ? { p_supersede_file: true } : {}),
     });
-    if (writeError) { console.error("[ads-sync] write", writeError.message); throw syncError("SYNC_WRITE_FAILED"); }
+    if (writeError) { console.error("[ads-sync] write", writeError.message); throw syncError(syncWriteCode(writeError)); }
     /* งบแคมเปญสำหรับหน้า Optimize — หลังค่าแอดเขียนสำเร็จแล้วเท่านั้น · ล้ม = ค่าแอดยังสำเร็จ แค่บอกในคำตอบ/log */
     const budgets = metaToken && shouldSyncBudgets({ provider: connection.provider, rangeTo: range.to, today })
       ? await syncCampaignBudgets({ db, connection, token: metaToken, version: graphVersion(), fetch, sleep })
@@ -155,7 +155,11 @@ Deno.serve(async (request) => {
     const code = publicSyncCode(error);
     console.error("[ads-sync]", code, error instanceof Error ? error.message : error, (error as { detail?: string })?.detail ?? "");
     if (db && runId) {
-      await db.from("ad_sync_runs").update({ status: "failed", error_code: code, error_detail: code, finished_at: new Date().toISOString() }).eq("id", runId);
+      // A lost RPC response must not turn a committed success or a closed stale run into a new failure.
+      const { data: failed } = await db.from("ad_sync_runs")
+        .update({ status: "failed", error_code: code, error_detail: code, finished_at: new Date().toISOString() })
+        .eq("id", runId).eq("status", "running").select("id").maybeSingle();
+      if (!failed) return json(request, { error: code, runId }, statusFor(code));
     }
     if (db && connectionId && (runId || code.startsWith("META_") || code === "OPENAI_KEY_INVALID")) {
       await db.from("ad_connections").update({ status: syncFailureStatus(code), last_error_code: code, last_error_at: new Date().toISOString() }).eq("id", connectionId);

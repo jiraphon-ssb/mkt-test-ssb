@@ -111,6 +111,36 @@ describe("useAdsData — โหลดเท่าที่ใช้", () => {
   });
 });
 
+it("ไม่ใช้ snapshot ค้างเมื่อเกินห้านาที และไม่สลับเป็น mock ใน session จริง", async () => {
+  localStorage.setItem("ssb.ads.source", "mock");
+  const mounted = renderHook(() => mod.useAdsData());
+  await ready(mounted.result);
+  expect(mounted.result.current.source).toBe("meta_pilot");
+  mounted.unmount();
+  try {
+    const before = Date.now();
+    await mod.loadPilotFacts();
+    expect(calls.facts).toHaveLength(1);
+    vi.setSystemTime(before + mod.PILOT_CACHE_MS + 1);
+    await mod.loadPilotFacts();
+    expect(calls.facts).toHaveLength(2);
+    vi.setSystemTime(before);
+  } finally { localStorage.removeItem("ssb.ads.source"); }
+});
+
+it("โหลดใหม่หลังซิงก์ไม่รอคำขอเดิมและไม่รับผลเก่าที่ตามมาทีหลัง", async () => {
+  let release;
+  gate.hold = new Promise((resolve) => { release = resolve; });
+  const slow = mod.loadPilotFacts();
+  await Promise.resolve();
+  gate.hold = null;
+  const fresh = await mod.loadPilotFacts({ force: true });
+  release();
+  await slow;
+  expect(calls.facts).toHaveLength(2);
+  expect(await mod.loadPilotFacts()).toBe(fresh);
+});
+
 describe("useAdsData — ภาพครีเอทีฟโหลดแยก เฉพาะหน้าที่ใช้ภาพ", () => {
   const assetOf = (result) => result.current.cards.find((c) => c.ad_id === "a_2026-11-01")?.creative_data;
 

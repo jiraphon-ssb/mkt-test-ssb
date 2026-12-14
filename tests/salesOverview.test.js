@@ -123,18 +123,19 @@ describe("applySalesToBrands — ทับตัวเลขระดับแ�
 });
 
 describe("applySalesToSummary — ภาพรวมรวมเฉพาะแบรนด์ที่มีข้อมูล และบอกว่าไม่รวมใคร", () => {
-  it("ยอด/เป้า/งบรวมเฉพาะแบรนด์ที่มี · excluded บอกชื่อ", () => {
+  it("เป้าเทียบยอดเฉพาะแบรนด์ที่เชื่อม งบเทียบทุกแบรนด์จึงต้องครบ", () => {
     const rows = [
       { id: "b_td", name: "TEAMDEE", salesSource: "sales", revenue: 400000, prevRevenue: 300000, revTarget: 1000000, spend: 10000, budget: 80000 },
       { id: "b_jt", name: "JUNTAKARN", salesSource: "waiting", revenue: null, prevRevenue: null, revTarget: null, spend: 5000, budget: null },
     ];
     const out = applySalesToSummary({ spend: 15000, revenue: null, revTarget: null, budget: null }, rows, "2026-09-15");
-    expect(out).toMatchObject({ revenue: 400000, revTarget: 1000000, budget: 80000, spend: 15000, excluded: ["JUNTAKARN"] });
+    expect(out).toMatchObject({ revenue: 400000, revTarget: 1000000, budget: null, spend: 15000, excluded: ["JUNTAKARN"] });
     expect(out.revPct).toBe(0.4);
     expect(out.revPace.expectedSpend).toBe(500000);
     // กล่องงบ Meta: ค่าแอดทุกแบรนด์ (อาร์ตยืนยัน 17 ก.ย.) · งบคงเหลือ/เฉลี่ย/คาดใช้ คิดจากยอดเดียวกับตัวเลขหัวกล่อง
     expect(out.budgetSpend).toBeUndefined();
-    expect(out.pace.remaining).toBe(65000);   // 80,000 − 15,000 (ไม่ใช่ − 10,000)
+    expect(out.pace.remaining).toBeNull();
+    expect(out.budgetExcluded).toEqual(["JUNTAKARN"]);
   });
 
   it("%Ads ภาพรวม = ค่าแอดของแบรนด์ที่มียอด ÷ ยอดลูกค้าใหม่รวม (ไม่เอาค่าแอดแบรนด์รอเชื่อม และไม่หารยอดรวม)", () => {
@@ -145,15 +146,13 @@ describe("applySalesToSummary — ภาพรวมรวมเฉพาะแ�
     expect(applySalesToSummary({ spend: 15000 }, rows, "2026-09-15").pctAds).toBeCloseTo(0.1);
   });
 
-  /* JUNTAKARN มียอดจริงแล้วแต่ยังไม่มีใครตั้งเป้า — เป้ารวมต้องเป็นของ 3 แบรนด์ที่ตั้งไว้ พร้อมบอกว่าไม่รวมใคร
-     (ถ้าใช้ all-or-null เป้ารวม/งบรวมจะหายทั้งแถวเพราะแบรนด์เดียว) */
-  it("แบรนด์ที่มียอดแต่ยังไม่ตั้งเป้า: เป้า/งบรวมของแบรนด์ที่ตั้งไว้ + targetExcluded บอกชื่อ · เทียบเดือนก่อนยังต้องเป็น null", () => {
+  it("ยังตั้งเป้าและงบไม่ครบ งดเทียบยอดกับแผนเฉพาะบางแบรนด์", () => {
     const rows = [
       { id: "b_td", name: "TEAMDEE", salesSource: "sales", revenue: 400000, prevRevenue: 300000, revTarget: 1000000, spend: 10000, budget: 80000 },
       { id: "b_jt", name: "JUNTAKARN", salesSource: "sales", revenue: 120000, prevRevenue: null, revTarget: null, spend: 5000, budget: null },
     ];
     const out = applySalesToSummary({ spend: 15000 }, rows, "2026-09-15");
-    expect(out).toMatchObject({ revenue: 520000, revTarget: 1000000, budget: 80000, targetExcluded: ["JUNTAKARN"], budgetExcluded: ["JUNTAKARN"] });
+    expect(out).toMatchObject({ revenue: 520000, revTarget: null, budget: null, targetExcluded: ["JUNTAKARN"], budgetExcluded: ["JUNTAKARN"] });
     expect(out.prevRevenue).toBe(null);
     expect(out.revChangePct).toBe(null);
     expect(out.excluded).toEqual([]);

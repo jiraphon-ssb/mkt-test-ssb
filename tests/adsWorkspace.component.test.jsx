@@ -35,6 +35,18 @@ const ads = (status = "ready") => ({ source: "meta_pilot", pilot: { status, erro
 const show = (v, adsProp = ads()) => render(<MemoryRouter><AdsWorkspace v={v} ads={adsProp} controls={null}
   ChannelCard={() => null} SalePipeline={() => null} settings={{}} updateAdsControl={() => {}} toast={() => {}} /></MemoryRouter>);
 
+it("ชี้แบรนด์ที่มีข้อมูลขาดก่อนกราฟและเปิดแบรนด์นั้นได้", () => {
+  const v = model({ brands: [brands[0], { ...brands[1], incompleteAds: true }] });
+  const { container } = show(v);
+  const review = screen.getByRole("region", { name: "แบรนด์ที่ควรตรวจ" });
+  expect(review.compareDocumentPosition(container.querySelector(".aw-hero")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  fireEvent.click(within(review).getByText("ดูตารางทุกแบรนด์"));
+  expect(document.activeElement.id).toBe("aw-brands-title");
+  fireEvent.click(within(review).getByRole("button", { name: /t around.*ข้อมูลค่าแอดไม่ครบ/ }));
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("t around");
+  expect(screen.queryByRole("region", { name: "แบรนด์ที่ควรตรวจ" })).toBeNull();
+});
+
 describe("การ์ดยอดขาย", () => {
   /* อาร์ต 10 ธ.ค. 69 "ลบ pace แบบแท่งออก" — แถบยอด + ป้ายขีดน้ำเงินซ้ำกับหน้าปัดขวา · หน้าปัดอยู่ต่อ */
   it("ฝั่งยอดไม่มีแถบจังหวะ · หน้าปัดขวายังอยู่", () => {

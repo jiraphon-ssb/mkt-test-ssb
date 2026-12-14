@@ -3,7 +3,9 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { addDays, bangkok, windowOf } from "../src/modules/marketing/optimize/optimizeAnalysis.js";
-import { OptimizeView } from "../src/modules/marketing/optimize/OptimizeView.jsx";
+import { CampaignsView } from "../src/modules/marketing/campaigns/CampaignsView.jsx";
+vi.mock("../src/modules/marketing/ads/AdsSourceControl.jsx", () => ({ AdsSourceNotice: () => null }));
+vi.mock("../src/modules/marketing/creatives/CreativeMedia.jsx", () => ({ CreativeMedia: () => null }));
 const { googleReports, syncCoverage, settingSnapshots } = vi.hoisted(() => ({
   settingSnapshots: vi.fn(),
   googleReports: vi.fn(),
@@ -27,6 +29,11 @@ const day = (i) => addDays(w.before, i);
 const cards = Array.from(
   { length: 14 },
   (_, i) => ({
+    id: "m" + i,
+    track: "project",
+    status: "measured",
+    ad_platform: "Meta Ads",
+    brief: { channels: ["Meta Ads"] },
     fact_date: day(i),
     source: "meta",
     connection_id: "m",
@@ -35,7 +42,7 @@ const cards = Array.from(
     result_event: "messaging_conversation_started_7d",
     brand_id: "b_td",
     currency: "THB",
-    metrics: { spend: 30, leads: 2, clicks: 8, impressions: 120 },
+    metrics: { measured_at: day(i) + "T05:00Z", spend: 30, leads: 2, clicks: 8, impressions: 120 },
   }),
 );
 const ads = {
@@ -48,13 +55,25 @@ const ads = {
       ...c,
       connection_id: "o",
       source: "openai",
+      ad_platform: "ChatGPT Ads",
+      id: "o" + c.id,
       campaign: "GPT Pixel",
       result_event: "conversions",
     })),
-    { ...cards[13], source: "google", connection_id: "g", campaign_id: "", metrics: { spend: 9999 } },
+    {
+      ...cards[13],
+      source: "google",
+      ad_platform: "Google Ads",
+      id: "g",
+      connection_id: "g",
+      campaign_id: "",
+      metrics: { spend: 9999 },
+    },
   ],
 };
+const defaultCards = ads.cards;
 const app = {
+  brandFilter: "all",
   currentUser: { id: "local" },
   data: { brands: [{ id: "b_td", name: "TEAMDEE" }, { id: "b_x", name: "Other" }] },
   inBrandScope: () => true,
@@ -63,8 +82,8 @@ vi.mock("../src/modules/marketing/useMkt.jsx", () => ({ useApp: () => app }));
 vi.mock("../src/modules/marketing/ads/useAdsData.js", () => ({ useAdsData: () => ads }));
 const view = (period = "7d") =>
   render(
-    <MemoryRouter initialEntries={["/mkt/optimize?period=" + period]}>
-      <OptimizeView />
+    <MemoryRouter initialEntries={["/mkt/campaigns?panel=optimize&period=" + period]}>
+      <CampaignsView />
     </MemoryRouter>,
   );
 const click = (name) => fireEvent.click(screen.getByRole("button", { name }));
@@ -105,17 +124,19 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  ads.cards = defaultCards;
   sessionStorage.clear();
   localStorage.clear();
   vi.clearAllMocks();
 });
-it("replaces account-only rows, filters by platform, matches web evidence by campaign ID and calculates assumptions", async () => {
+it("keeps live-only campaigns separate, filters by platform, matches web evidence by campaign ID and calculates assumptions", async () => {
   view();
   await screen.findByText("Paid", { selector: ".ox-item b" });
   expect(googleReports).toHaveBeenCalledWith(7, true, w.end);
-  expect(screen.getByRole("button", { name: /^Google Ads 1 แคมเปญ/ }).textContent).toContain("฿350");
-  click(/^Google Ads 1 แคมเปญ/);
-  expect(screen.queryByText("Summer")).toBeNull();
+  expect(screen.getByRole("button", { name: /Paid.*฿350/ }).textContent).toContain("฿350");
+  expect(screen.getByRole("button", { name: /Paid.*฿350/ }).textContent).toContain("ข้อมูลจำกัด");
+  click("Google Ads");
+  expect(screen.queryByText("Summer", { selector: ".ox-item b" })).toBeNull();
   click(/^2.*ตรวจเส้นทาง/);
   expect(screen.getByText("Keyword")).toBeTruthy();
   expect(screen.queryByText("Wrong")).toBeNull();
@@ -124,9 +145,89 @@ it("replaces account-only rows, filters by platform, matches web evidence by cam
   fireEvent.change(screen.getByLabelText(/กำไรต่อออเดอร์/), { target: { value: "1250" } });
   fireEvent.change(screen.getByLabelText(/ปิดได้กี่งาน/), { target: { value: "10" } });
   expect(screen.getByText("฿125")).toBeTruthy();
-  click(/^ChatGPT Ads 1 แคมเปญ/);
+  click("ChatGPT Ads");
   expect(screen.getByText(/รวม Lead/)).toBeTruthy();
   expect(screen.queryByText("Keyword")).toBeNull();
+});
+const savedGoogle = (id, name, now) => cards.map((c, i) => ({
+  ...c, source: "google", connection_id: "g", account_id: "test", campaign_id: id, campaign: name, ad_platform: "Google Ads",
+  id: id + "-" + i, ad_id: id + "-ad", creative: name + " ad", result_event: null,
+  metrics: { ...c.metrics, leads: i < 7 ? 10 : now, spend: 100 },
+}));
+const googleReport = (now) => ({
+  connected: true, connection, range: { startDate: w.start, endDate: w.end },
+  result: { daily: { rows: cards.map((c, i) => ({
+    name: "Paid", id: "123", day: c.fact_date, spend: 100, conversions: i < 7 ? 10 : now, clicks: 8, impressions: 120,
+  })) } },
+});
+it("holds recommendations and keeps the synchronized 70 to 35 in every panel when Google reports 70 to 140", async () => {
+  ads.cards = savedGoogle("123", "Paid", 5);
+  googleReports.mockResolvedValue(googleReport(20));
+  view();
+  await screen.findByText(/ยอด Google ไม่ตรงกัน/, { selector: ".cw-callout strong" });
+  const article = screen.getByRole("article");
+  expect(article.textContent).toMatch(/ซิงก์ 35.*รายงาน Google 140/);
+  expect(screen.getByRole("button", { name: /Paid.*฿700/ }).textContent).toContain("ข้อมูลจำกัด");
+  expect(screen.queryByRole("button", { name: /^เข้าเกณฑ์ทีม|^น่าทดลอง/ })).toBeNull();
+  expect(article.querySelector(".cd-signals")).toBeNull();
+  expect(article.querySelector(".ox-measures").textContent).not.toMatch(/[+−-]\d+%/);
+  click("แยกผลต่างทั้งแคมเปญ");
+  expect(document.querySelector(".cw-tree tbody tr").textContent).toMatch(/70.*35.*—/);
+  expect(screen.getByRole("article").textContent).toContain("ยอด Google ไม่ตรงกัน");
+  expect(document.querySelector(".cw-equation")).toBeNull();
+  click("ดูการตั้งค่า");
+  fireEvent.click(screen.getByRole("tab", { name: "ผลลัพธ์" }));
+  expect(screen.getByRole("tabpanel").textContent).toContain("ยอด Google ไม่ตรงกัน");
+  expect(document.querySelector(".cx-metrics").textContent).not.toMatch(/[▲▼]/);
+});
+it("keeps a paid campaign missing from a partial response, and still diagnoses a separate matching campaign", async () => {
+  ads.cards = [...savedGoogle("123", "Paid", 20), ...savedGoogle("456", "Zero", 0)];
+  googleReports.mockResolvedValue(googleReport(20));
+  view();
+  await screen.findByRole("button", { name: "น่าทดลอง 1" });
+  expect(screen.getByRole("button", { name: /Paid.*฿700/ }).textContent).toContain("น่าทดลอง");
+  const zero = screen.getByRole("button", { name: /Zero.*฿700/ });
+  fireEvent.click(zero);
+  expect(screen.getByRole("article").textContent).toMatch(/รายงาน Google.*ไม่พบ|ไม่พบ.*รายงาน Google/);
+  expect(screen.getByRole("article").textContent).toContain("0 ผล");
+  expect(document.querySelectorAll(".ox-item")).toHaveLength(2);
+});
+it("shows spend and labels the daily results when Meta switches from chats to leads mid-period", async () => {
+  ads.cards = cards.map((c, i) => ({
+    ...c, result_verified: true, result_event: i < 10 ? c.result_event : "lead", result_label: i < 10 ? "เริ่มแชท" : "Lead",
+  }));
+  view();
+  await screen.findByText(/มีผลลัพธ์หลายประเภทในช่วงนี้/);
+  expect(screen.getByRole("article").textContent).toContain("ค่าแอดช่วงล่าสุด ฿210");
+  expect(document.querySelectorAll(".ox-item")).toHaveLength(1);
+  click("แยกผลต่างทั้งแคมเปญ");
+  expect(document.querySelector(".cw-equation")).toBeNull();
+  fireEvent.click(screen.getByText("ดูตัวเลขรายวัน"));
+  const daily = await within(document.querySelector(".cw-days")).findByRole("table");
+  const labels = [...daily.querySelectorAll("tbody tr")].map((tr) => tr.cells[2].textContent);
+  expect(labels[0]).toContain("เริ่มแชท");
+  expect(labels.at(-1)).toContain("Lead");
+});
+it("carries missing ChatGPT event evidence through the queue, results, breakdown and daily table", async () => {
+  ads.cards = cards.map((c, i) => ({
+    ...c, source: "openai", connection_id: "o", ad_platform: "ChatGPT Ads", result_event: "lead_created",
+    result_label: "Lead (pixel)", campaign: "Pixel", metrics: { ...c.metrics, leads: i < 7 ? 10 : 5 },
+  }));
+  syncCoverage.mockResolvedValue([]);
+  view();
+  await screen.findByText(/ยืนยันชนิดผลของ ChatGPT Ads ไม่ครบ/);
+  click("แยกผลต่างทั้งแคมเปญ");
+  expect(document.querySelector(".cw-tree tbody tr").textContent).toMatch(/ทั้งแคมเปญ———/);
+  expect(screen.getByRole("article").textContent).toContain("ยืนยันชนิดผลลัพธ์ไม่ได้");
+  expect(document.querySelector(".cw-pair tbody tr").textContent).toContain("฿210.00");
+  expect(document.querySelector(".cw-pair tbody tr:nth-child(2)").textContent).not.toMatch(/70|35/);
+  fireEvent.click(screen.getByText("ดูตัวเลขรายวัน"));
+  const daily = await within(document.querySelector(".cw-days")).findByRole("table");
+  expect([...daily.querySelectorAll("tbody tr")].every((tr) => tr.cells[2].textContent === "—")).toBe(true);
+  click("ดูการตั้งค่า");
+  fireEvent.click(screen.getByRole("tab", { name: "ผลลัพธ์" }));
+  expect(screen.getByRole("tabpanel").textContent).toContain("ยืนยันชนิดผลลัพธ์ไม่ได้");
+  expect(document.querySelector(".cx-metrics").textContent).not.toMatch(/70|35|[▲▼].*50%/);
 });
 it("shows a real diff without manual input or ad writes and filters observations by day", async () => {
   const row = { connection_id: "m", campaign_id: "a", level: "campaign", object_id: "a", object_name: "Summer" };
@@ -136,9 +237,9 @@ it("shows a real diff without manual input or ad writes and filters observations
   ]);
   view("today");
   expect(await screen.findByText(/ตรวจพบ .*งบรายวัน/)).toBeTruthy();
-  expect(screen.getByRole("link", { name: "ดูประวัติ" }).getAttribute("href")).toContain("/mkt/campaigns?");
+  expect(screen.getByRole("button", { name: "ดูประวัติ" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: /การทดลอง/ })).toBeNull();
-  expect(screen.getByText(/รอวัดผลถึง/)).toBeTruthy();
+  expect(within(screen.getByRole("article")).getByText(/รอวัดผลถึง/)).toBeTruthy();
   expect(screen.queryByLabelText("สิ่งที่เปลี่ยน")).toBeNull();
   expect(screen.queryByText(/เครื่องมืองบ Meta/)).toBeNull();
   expect(googleReports).not.toHaveBeenCalled();
@@ -155,7 +256,7 @@ it("passes an exact historical selection to Google and keeps the campaign shortc
   view("custom&from=" + w.start + "&to=" + day(9));
   await screen.findByText(/Google API ไม่พร้อม/);
   expect(googleReports).toHaveBeenCalledWith(3, true, day(9));
-  click(/^Meta Ads 1/);
+  click("Meta Ads");
   expect(screen.queryByText(/ดูประวัติ/)).toBeNull();
   expect(screen.queryByText("เริ่มทดลอง")).toBeNull();
 });
@@ -168,7 +269,7 @@ it("preserves local data and never merges a report for another account", async (
   });
   view();
   await screen.findByText(/Google API ไม่พร้อม/);
-  expect(within(screen.getByRole("button", { name: /^Google Ads 0 แคมเปญ/ })).getByText("฿9,999")).toBeTruthy();
+  expect(screen.getByText(/฿9,999.*ยอดบัญชี/)).toBeTruthy();
   expect(screen.queryByText("Wrong")).toBeNull();
 });
 
@@ -176,7 +277,7 @@ it("steps through the filtered queue and keeps the selection in sync with the ke
   view();
   await screen.findByText("Paid", { selector: ".ox-item b" });
   click("เรียงแคมเปญ");
-  fireEvent.click(screen.getByRole("option", { name: "ชื่อแคมเปญ" }));
+  fireEvent.click(screen.getByRole("option", { name: "ตามชื่อ" }));
   const items = within(screen.getByRole("complementary", { name: "รายการแคมเปญ" })).getAllByRole("button");
   expect(items).toHaveLength(3);
   expect(items[0].getAttribute("aria-pressed")).toBe("true");
@@ -188,13 +289,13 @@ it("steps through the filtered queue and keeps the selection in sync with the ke
   expect(screen.getByRole("button", { name: "แคมเปญถัดไป" }).disabled).toBe(true);
   click("แคมเปญก่อนหน้า");
   expect(items[1].getAttribute("aria-pressed")).toBe("true");
-  fireEvent.change(screen.getByLabelText("ค้นหาแคมเปญ"), { target: { value: "GPT" } });
+  fireEvent.change(screen.getByLabelText("ค้นหาในตาราง"), { target: { value: "GPT" } });
   expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("GPT Pixel");
   expect(screen.getByRole("button", { name: "แคมเปญก่อนหน้า" }).disabled).toBe(true);
 });
 it("changes daily measures and retains the raw breakdown", async () => {
   view();
-  click(/^Meta Ads 1/);
+  click("Meta Ads");
   const cost = screen.getByRole("slider", { name: "ต้นทุนต่อผลรายวัน" });
   expect(cost.getAttribute("aria-valuetext")).toContain("฿15");
   click(/^ค่าแอด.*฿210/);

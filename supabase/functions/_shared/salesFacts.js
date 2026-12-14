@@ -38,19 +38,20 @@ export function factWindows(from, to, size = 3) {
   return out;
 }
 
-/** แถว sale_dashboard_facts → แถว business_daily_facts ครบทุกวัน×แบรนด์ในช่วง (วันไม่มีเหตุการณ์ = 0)
-    ต้องครบทุกช่อง เพราะยอดแก้ย้อนหลังได้ (ถอนยืนยัน/ยกเลิก) — ถ้าเขียนเฉพาะวันที่มีเหตุการณ์ วันที่ยอดหายไปจะค้างตัวเลขเก่า
+/** สร้างแถวเฉพาะวันที่พบเหตุการณ์ หรือมีผลตรวจแยกยืนยันว่าไม่มีรายการแล้ว
+    วันว่างที่ยืนยันแล้วเขียนศูนย์ทับยอดที่ถอนยืนยันย้อนหลังได้
     นิยามตาม kind ของพี่ทัช: inq คนทัก · lead ลีด · won ได้ออเดอร์(เริ่มออกแบบ) · book ยืนยันออเดอร์ = ยอดขาย
     · pay เงินเข้าสุทธิ · canc ยกเลิก · lost/nosale ไม่เก็บ (หลุดแทบไม่มีคนกด · งานไม่ใช่ยอดขายไม่เกี่ยวกับแอด)
     ยอดขายไม่หักยกเลิก — sale_goal_period ของพี่ทัชวัดเป้าจาก book ล้วน ถ้าหักเองเลขจะไม่ตรงหน้าเป้า */
-/** @param {any[]} facts @param {{from?:string, to?:string, brands?:string[]}} [opts] */
-export function factsToDailyRows(facts = [], { from, to, brands = SALES_SOURCE_BRANDS } = {}) {
+/** @param {any[]} facts @param {{from?:string, to?:string, brands?:string[], confirmedEmpty?:Set<string>}} [opts] */
+export function factsToDailyRows(facts = [], { from, to, brands = SALES_SOURCE_BRANDS, confirmedEmpty = new Set() } = {}) {
   const grid = new Map();
+  const known = new Set((facts ?? []).map((f) => f?.brand + "|" + f?.day));
   for (const { from: start, to: end } of factWindows(from, to, 3650)) {
     for (let day = start; day <= end; day = addDays(day, 1)) {
       for (const code of brands) {
         const brandId = SALE_BRAND_BY_CODE[code];
-        if (!brandId) continue;
+        if (!brandId || (!known.has(code + "|" + day) && !confirmedEmpty.has(code + "|" + day))) continue;
         grid.set(`${code}|${day}`, {
           brand_id: brandId, fact_date: day, source: "crm", external_record_id: `${code}|${day}`,
           inquiries: 0, inquiries_by_channel: {}, inquiry_filled: false, channel_funnel: {},

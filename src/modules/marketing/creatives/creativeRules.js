@@ -112,6 +112,10 @@ export function evaluateCreativeRule(row, rule) {
   const m = METRIC[rule?.metric];
   if (!m || rule.value == null) return { status: "na", actual: null, text: "กฎยังไม่ใส่ค่า" };
   if (rule.brandId && rule.brandId !== "all" && row.brandId !== rule.brandId) return { status: "na", actual: null, text: "กฎนี้ใช้กับแบรนด์อื่น" };
+  if (rule.metric === "cpl" && (row.unverified || (row.platform && row.platform !== "Meta Ads")
+    || row.resultEvents?.some((event) => event !== "messaging_conversation_started_7d"))) {
+    return { status: "nodata", skipped: true, actual: null, text: "กฎต้นทุนต่อแชทใช้ได้กับผลลัพธ์แชทเท่านั้น" };
+  }
   if (["money", "cost"].includes(m.kind) && row.currency && row.currency !== "THB") {
     return { status: "nodata", actual: null, text: `กฎนี้ตั้งเป็นบาท แต่บัญชีใช้ ${row.currency}` };
   }
