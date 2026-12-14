@@ -94,6 +94,9 @@
 .sy-run-bar i { position:relative; height:6px; overflow:hidden; border-radius:3px; background:color-mix(in srgb,var(--ink) 9%,transparent); transition:background-color .3s cubic-bezier(.23,1,.32,1); }
 .sy-run-bar i.ok { background:var(--ok-fill,var(--ok-text)); }
 .sy-run-bar i.bad { background:var(--bad-fill,var(--bad-text)); }
+.sy-run-bar i.warn { background:var(--warn-fill,var(--warn-text)); }
+.sy-run-head.warn, .sy-run-state.warn, .sy-run li.warn .sy-run-mark { color:var(--warn-text); }
+.sy-run li.warn .sy-run-mark { border-color:var(--warn-text); }
 .sy-run-bar i.run { background:color-mix(in srgb,var(--accent) 26%,transparent); }
 .sy-run-bar i.run::after { content:""; position:absolute; inset:0 auto 0 0; width:45%; border-radius:inherit; background:linear-gradient(90deg,transparent,var(--accent),transparent); animation:sy-sheen 1.4s cubic-bezier(.65,0,.35,1) infinite; }
 @keyframes sy-sheen { from { transform:translateX(-100%); } to { transform:translateX(230%); } }

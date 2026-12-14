@@ -83,6 +83,7 @@ const STOP_ACCOUNT_CODES = new Set(["META_TOKEN_INVALID", "META_PERMISSION", "AU
 export async function runSyncJobs(jobs = [], sync, onProgress = () => {}) {
   const byConnection = {};
   const stopped = new Set();
+  const settingsFailures = new Set();
   let done = 0, failed = 0;
   for (const job of jobs) {
     const summary = byConnection[job.connectionId] ??= { jobs: 0, ok: 0, failed: 0, rowsWritten: 0, firstError: null };
@@ -92,6 +93,7 @@ export async function runSyncJobs(jobs = [], sync, onProgress = () => {}) {
     } else {
       try {
         const data = await sync(job.connectionId, job.mode, { from: job.from, to: job.to });
+        if (data?.settings?.error) settingsFailures.add(job.connectionId);
         summary.ok += 1;
         summary.rowsWritten += Number(data?.rowsWritten) || 0;
       } catch (error) {
@@ -104,7 +106,7 @@ export async function runSyncJobs(jobs = [], sync, onProgress = () => {}) {
     done += 1;
     onProgress(done, jobs.length);
   }
-  return { byConnection, failed, total: jobs.length };
+  return { byConnection, failed, total: jobs.length, settingsFailed: settingsFailures.size };
 }
 
 /** จำนวนวันที่ขาด (missingDaysOf) → mapping.missingDays ให้ syncAccountRows/adsDataHealth ใช้

@@ -18,9 +18,9 @@ export const STEP_SUB = {
 /* ปุ่ม "ดึงข้อมูลทั้งหมด" = งานดึงข้อมูลชุดเดียวกับรอบอัตโนมัติ 09:00 (ads-cron) — เพิ่มแหล่งใหม่ต้องเพิ่มทั้งสองที่
    (ตรวจยอดกับ Meta / สำรวจแหล่งระบบขาย เป็นงานตรวจ ไม่ได้ดึงข้อมูลใหม่ — อยู่ในเมนูงานอื่น) */
 export const ALL_STEPS = ["facts", "creatives", "sales", "goals", "billing"];
-const STATE_LABEL = { waiting: "รอคิว", running: "กำลังทำ", done: "เสร็จ", failed: "ไม่สำเร็จ", skipped: "ข้าม" };
-const ENDED = ["done", "failed", "skipped"];
-const TONE = { waiting: "muted", running: "run", done: "ok", failed: "bad", skipped: "muted" };
+const STATE_LABEL = { waiting: "รอคิว", running: "กำลังทำ", done: "เสร็จ", partial: "ได้บางส่วน", failed: "ไม่สำเร็จ", skipped: "ข้าม" };
+const ENDED = ["done", "partial", "failed", "skipped"];
+const TONE = { waiting: "muted", running: "run", done: "ok", partial: "warn", failed: "bad", skipped: "muted" };
 
 /* ขั้น facts ดึงค่าแอดทุกบัญชีที่เชื่อมผ่าน API (Meta + ChatGPT Ads) ในรอบเดียว — ป้ายต้องบอกช่องทางที่ดึงจริง */
 const FACTS_PROVIDER_NAME = { meta: "Meta", google: "Google Ads", openai: "ChatGPT Ads" };
@@ -71,5 +71,6 @@ export function runHeadline(run) {
     return { state: failed.length ? "bad" : "run", text: `กำลังดึงข้อมูล ขั้นที่ ${Math.min(at, rows.length)}/${rows.length}` };
   }
   if (failed.length) return { state: "bad", text: `ดึงเสร็จ แต่ไม่สำเร็จ ${failed.length}/${rows.length} ขั้น — ${failed.map((row) => row.label).join(" · ")}` };
+  if (rows.some((row) => row.state === "partial")) return { state: "warn", text: "ได้ค่าแอดแล้ว แต่ประวัติการตั้งค่ายังไม่ครบ" };
   return { state: "ok", text: `ดึงครบทั้ง ${rows.length} ขั้นแล้ว` };
 }

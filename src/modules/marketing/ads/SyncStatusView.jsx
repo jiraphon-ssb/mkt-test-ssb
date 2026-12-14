@@ -82,7 +82,7 @@ function Skeleton({ lines = 1, wide = false }) {
    note = คำเตือน "อย่าออกจากหน้านี้" วางหัวไทม์ไลน์ ไม่ใช่แถบเหลืองแยกบรรทัด */
 export function SyncTimeline({ rows = [], headline = null, onHide = null, note = null }) {
   if (!rows.length) return null;
-  const MARK = { done: Check, failed: X, running: LoaderCircle };
+  const MARK = { done: Check, partial: AlertTriangle, failed: X, running: LoaderCircle };
   return <div className="sy-run" aria-label="ความคืบหน้าการดึงข้อมูล" style={{ "--steps": rows.length }}>
     <div className="sy-run-top">
       {headline && <p className={`sy-run-head ${headline.state}`} role="status" aria-live="polite">{headline.text}</p>}
@@ -481,7 +481,9 @@ export function SyncStatusView() {
       const written = Object.values(result.byConnection).reduce((n, s2) => n + s2.rowsWritten, 0);
       const firstError = Object.values(result.byConnection).find((s2) => s2.firstError)?.firstError;
       const factsText = `${result.total - result.failed}/${result.total} ช่วง · ${written.toLocaleString("th-TH")} แถว`;
-      step("facts", result.failed ? "failed" : "done", result.failed ? `${factsText} · ${adsErrorText(firstError, "บางช่วงไม่สำเร็จ")}` : factsText);
+      const settingsNote = result.settingsFailed ? `ประวัติการตั้งค่าไม่อัปเดต ${result.settingsFailed} บัญชี` : null;
+      step("facts", result.failed ? "failed" : settingsNote ? "partial" : "done",
+        [factsText, result.failed && adsErrorText(firstError, "บางช่วงไม่สำเร็จ"), settingsNote].filter(Boolean).join(" · "));
 
       // Creative มีเฉพาะ Meta — บัญชี ChatGPT Ads ดึงค่าแอดอย่างเดียว
       const okAccounts = Object.entries(result.byConnection).filter(([id, s2]) => s2.ok > 0 && metaConnectionIds.has(id)).map(([id]) => id);
@@ -501,10 +503,11 @@ export function SyncStatusView() {
         step("creatives", creativeError ? "failed" : "done", creativeError ? `${creativeText} · ${adsErrorText(creativeError, "ดึงไม่ครบ")}` : creativeText);
       }
       return {
-        tone: result.failed || creativeError ? "bad" : "ok",
+        tone: result.failed || creativeError ? "bad" : settingsNote ? "warn" : "ok",
         parts: [
           result.failed ? `ค่าแอด ${result.total - result.failed}/${result.total} ช่วง · ${adsErrorText(firstError, "บางช่วงไม่สำเร็จ")} · กดดึงอีกครั้งจะเติมเฉพาะช่วงที่ขาด`
             : `ค่าแอด ${result.total} ช่วง (${written.toLocaleString("th-TH")} แถว) · Creative ${creatives.toLocaleString("th-TH")} ชิ้น`,
+          settingsNote,
           creativeError ? adsErrorText(creativeError, "ดึง Creative ไม่ครบ") : null,
           needsReconnect ? "เชื่อม Meta ใหม่ในหน้าตั้งค่าเพื่อให้โฆษณาแบบบูสต์โพสต์แสดงภาพจริง" : null,
         ].filter(Boolean),
@@ -539,8 +542,9 @@ export function SyncStatusView() {
       step("billing", out.tone === "bad" ? "failed" : "done", out.text);
       results.push({ tone: out.tone, parts: [`ยอดค้าง ${out.text}`] });
     }
-    const tone = results.some((item) => item.tone === "bad") ? "bad" : "ok";
-    toast?.(`${tone === "bad" ? "ดึงเสร็จ แต่มีขั้นที่ไม่สำเร็จ" : "ดึงข้อมูลครบแล้ว"} · ${results.flatMap((item) => item.parts).join(" · ")}`, tone);
+    const tone = results.some((item) => item.tone === "bad") ? "bad" : results.some((item) => item.tone === "warn") ? "warn" : "ok";
+    const message = tone === "bad" ? "ดึงเสร็จ แต่มีขั้นที่ไม่สำเร็จ" : tone === "warn" ? "ดึงข้อมูลได้บางส่วน" : "ดึงข้อมูลครบแล้ว";
+    toast?.(`${message} · ${results.flatMap((item) => item.parts).join(" · ")}`, tone);
     reload();
     loadPilotFacts({ force: true });
   };

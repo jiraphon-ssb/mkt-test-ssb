@@ -23,7 +23,7 @@ vi.mock("../src/foundation/data/apiClient.js", () => ({ apiClient: { ads: {
   snapshotAccounts: async () => { gates.snapshotCalls += 1; return snapshotResult; },
   salesSync: async () => { if (gates.sales) await gates.sales.promise; return salesSyncResult; },
   // ChatGPT Ads: จดว่าดึงบัญชีไหน และดึง Creative ของบัญชีไหน (Creative ต้องเป็นของ Meta เท่านั้น)
-  sync: async (id) => { syncLog.facts.push(id); return { rowsWritten: 1 }; },
+  sync: async (id) => { syncLog.facts.push(id); return { rowsWritten: 1, settings: id === "c1" ? syncLog.settings : null }; },
   syncCreatives: async (id) => { syncLog.creatives.push(id); return { saved: 0, nextCursor: null }; },
 } } }));
 const syncLog = { facts: [], creatives: [] };
@@ -463,7 +463,7 @@ describe("SyncStatusView — ChatGPT Ads (API key)", () => {
   const openai = { id: "o1", provider: "openai", brand_id: "b_td", external_account_id: "adacct_1", status: "connected", last_success_at: "2026-09-16T22:07:00Z", timezone: "Asia/Bangkok", config: { backfillDays: 3 } };
   const fileRow = { id: "f1", provider: "openai", brand_id: "b_jt", external_account_id: "adacct_file", status: "connected", config: { source: "file" } };
   beforeEach(() => {
-    syncLog.facts.length = 0; syncLog.creatives.length = 0;
+    syncLog.facts.length = 0; syncLog.creatives.length = 0; syncLog.settings = null;
     extraMappings.openai = { b_td: { enabled: true, accountId: "adacct_1", currency: "THB", timezone: "Asia/Bangkok" } };
   });
   const settleAll = async (connections) => {
@@ -494,6 +494,22 @@ describe("SyncStatusView — ChatGPT Ads (API key)", () => {
     const card = document.querySelector('[aria-labelledby="sy-import-title"]');
     expect(card.textContent).toContain("สำหรับบัญชีที่ยังไม่ได้เชื่อม API — อัปไฟล์รายงานจาก Ads Manager");
     expect(card.textContent).not.toMatch(/ยังไม่มี API/);
+  });
+
+  it("ค่าแอดสำเร็จแต่ตั้งค่า Meta ไม่ครบ แจ้งแยกบัญชี ไม่ข้าม Creative และไม่ขึ้นว่าครบ", async () => {
+    syncLog.settings = { error: "SETTINGS_TIMEOUT" };
+    const toast = vi.fn();
+    toastRef.fn = toast;
+    show();
+    await settleAll([meta, openai]);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /ดึงข้อมูลทั้งหมด/ })); });
+    await settle("connections", [meta, openai]);
+    await settle("coverage", []);
+    expect(syncLog.creatives).toEqual(["c1"]);
+    expect(screen.getByText("ได้ค่าแอดแล้ว แต่ประวัติการตั้งค่ายังไม่ครบ")).toBeTruthy();
+    expect(screen.getByText(/ประวัติการตั้งค่าไม่อัปเดต 1 บัญชี/).textContent).toContain("ได้บางส่วน");
+    expect(toast).toHaveBeenCalledWith(expect.stringContaining("ดึงข้อมูลได้บางส่วน"), "warn");
+    expect(screen.queryByText(/ดึงครบทั้ง/)).toBeNull();
   });
 
   it("ดึงค่าแอด: ดึงทั้งบัญชี Meta และ ChatGPT Ads · Creative ดึงเฉพาะ Meta", async () => {
