@@ -4,6 +4,25 @@
 
 ## [Unreleased]
 
+## [0.21.0] — 2026-12-14
+### feat
+- **หน้า Optimize แอด** — บอกว่าแคมเปญ Meta ไหนควรปิด ลด เพิ่ม หรือย้ายงบวันนี้ จากต้นทุนต่อผลลัพธ์ 7 วันเทียบเฉลี่ยแบรนด์ · เว็บอ่านอย่างเดียว ทีมไปกดเองผ่านลิงก์ Ads Manager (9a88371)
+- **หน้า Optimize แบบคิว** — แถบสรุป 4 ช่อง · แผนที่แคมเปญ · แท็บ ต้องทำ/ไม่ต้องแก้/ชิ้นงาน/แผนงบเดือน/ที่ปรับไปแล้ว · รายการซ้าย รายละเอียดขวา · "ทำใน Ads Manager แล้ว · ถัดไป" (e1af8c3)
+- **หน้าแคมเปญใหม่** — เจาะแคมเปญ → ชุดโฆษณา → แอด · ระบบ tab · ป๊อปอัปการตั้งค่าจาก Meta/Google (1b4bd1d) · หน้าตาตามแบบ campaigns-multichannel + ควรตรวจ · แยกผลต่าง · เปรียบเทียบ · ประวัติ · มุมมองที่บันทึก (cca5b25)
+- ชื่อระบบ SSB Marketing / Ads Optimize + โลโก้ SSB จริง (0bf9954)
+- **ฐานข้อมูล:** migration 0020 `ad_campaign_budgets` (ประวัติงบแคมเปญ) + 0021 `ad_setting_snapshots` + `record_ad_settings` (ประวัติการตั้งค่า) · RLS อ่านอย่างเดียว เขียนได้เฉพาะ service role · rollback `0020_down` / `0021_down` · ลองรันบนฐานจริงแบบ rollback ก่อน apply
+- **Edge Function ที่ต้อง deploy:** ads-sync (ดึงงบแคมเปญ + การตั้งค่าหลังเขียนค่าแอด · พังแล้วค่าแอดยังเข้า)
+
+### fixed
+- การ์ดช่องทาง · หน้าภาพรวม · หน้าต่างครีเอทีฟ ตามที่อาร์ตตรวจ 10 ธ.ค. (3669860)
+- โมเดลหน้า Optimize ใช้วันอ้างอิง `todayLocal` แทนนาฬิกาเครื่อง — ช่วง 7 วันและเดือนนี้ตรงวันเดียวกับที่ตัดสินงบ (เทส optimizeData ที่พังตามวันที่กลับมาผ่าน)
+
+### docs
+- leads ของ ChatGPT Ads = Conversions · ผลเทียบ Ads Manager · ร่างแจ้ง SSB PLATFORM (c1f9037)
+
+### หมายเหตุ
+- `npm audit` ยังมี high 2 ตัวเดิม: `react-router` (ช่องโหว่ฝั่ง SSR — เว็บนี้เป็น SPA) · `ws` (มากับ jsdom ใช้เฉพาะเทส) — ไม่ไปกับ Edge Functions
+
 ## [0.20.0] — 2026-12-10
 ### feat
 - **ผลลัพธ์ ChatGPT Ads เลือก "Conversions" ได้** — นับ Lead + กด LINE + กดโทร รวมกันแบบคอลัมน์ Conversions ของ Ads Manager (ไม่นับ page view) · ขอ 3 เหตุการณ์ใน endpoint เดิมคำขอเดียว · เช็กกับ Ads Manager แล้ว ต.ค. 0 · พ.ย. 5 · 3–9 ธ.ค. 10 (= LINE 9 + Lead 1) · Edge Functions ที่ต้อง deploy: ads-connections · ads-sync · ads-cron (71a4188)
