@@ -46,7 +46,10 @@ export function buildOptimizeModel({ data, ads, inBrandScope = () => true, brand
   const scoped = revenueBasisCards(analyticsCards(ads.cards ?? []).filter(inBrandScope), "total", { mockFallback: ads.mockFallback });
   const dataThrough = (real ? syncedThrough(ads.pilot?.summary?.lastSuccessAt) : null) ?? latestSpendDay(analyticsCards(ads.cards ?? []));
   const cutoff = real ? dataCutoff(todayLocal, dataThrough) : null;
-  const range = periodRange("7d", null, null, new Date(), cutoff);
+  /* วันอ้างอิงมาจาก todayLocal (ไม่ใช่นาฬิกาเครื่อง) — ช่วง 7 วันกับเดือนนี้ต้องตรงวันเดียวกับที่ใช้ตัดสินงบ */
+  const [ty, tm, td] = todayLocal.split("-").map(Number);
+  const now = new Date(ty, tm - 1, td);
+  const range = periodRange("7d", null, null, now, cutoff);
   const prevRange = compareRange("7d", range, "prev");
   const brands = (data.brands ?? []).filter((b) => b.active !== false && (brandFilter === "all" || b.id === brandFilter));
   const selected = brand !== "all" && brands.some((b) => b.id === brand) ? brand : "all";
@@ -66,7 +69,7 @@ export function buildOptimizeModel({ data, ads, inBrandScope = () => true, brand
   }));
 
   /* งบเดือน Meta ต่อแบรนด์ + ใช้ไปแล้ว → แผนงบรายวัน (ค1) และ "งบเดือนตึง" (คาดว่าจะเกิน = เพิ่มได้เฉพาะย้ายเงิน) */
-  const mtd = periodRange("mtd", null, null, new Date(), cutoff);
+  const mtd = periodRange("mtd", null, null, now, cutoff);
   const { adBudgets } = real
     ? plansFromSalesGoals({ goals: ads.salesGoals, month })
     : plansFromTargets({ targets: settingsTargets, adBudgets: data.ad_budgets ?? [], month, channelsByBrand: adChannelsByBrand(scoped, mtd) });
