@@ -27,6 +27,7 @@ const MODULE_ELEMENTS = {
   mkt_campaigns: <MarketingModule view="campaigns" />,
   mkt_creatives: <MarketingModule view="creatives" />,
   ads_optimize: <MarketingModule view="optimize" />,
+  web_overview: <MarketingModule view="google" />,
   mkt_sync: <MarketingModule view="sync" />,
   mkt_billing: <MarketingModule view="billing" />,
 };

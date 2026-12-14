@@ -6,6 +6,7 @@ import { MktStyles, Toaster } from "./mktUi.jsx";
 import "./ads/adsSectionTabs.css";
 import "./mktStyles.css";
 
+const GoogleView = lazy(() => import("./web/GoogleView.jsx"));
 const AdsView = lazy(() => import("./ads/AdsView.jsx").then((m) => ({ default: m.AdsView })));
 const CampaignsView = lazy(() => import("./campaigns/CampaignsView.jsx").then((m) => ({ default: m.CampaignsView })));
 const CreativeLibraryView = lazy(() => import("./creatives/CreativeLibraryView.jsx").then((m) => ({ default: m.CreativeLibraryView })));
@@ -22,7 +23,7 @@ export default function MarketingModule({ view = "ads" }) {
       <MktStyles />
       <div className={settingsOpen ? "" : "ads-suite"}>
         <Suspense fallback={<div className="empty">กำลังโหลด…</div>}>
-          {view === "campaigns" ? <CampaignsView /> : view === "optimize" ? <OptimizeView /> : view === "creatives" ? <CreativeLibraryView /> : view === "sync" ? <SyncStatusView /> : view === "billing" ? <BillingView /> : <AdsView />}
+          {view === "google" ? <GoogleView /> : view === "campaigns" ? <CampaignsView /> : view === "optimize" ? <OptimizeView /> : view === "creatives" ? <CreativeLibraryView /> : view === "sync" ? <SyncStatusView /> : view === "billing" ? <BillingView /> : <AdsView />}
         </Suspense>
       </div>
       <Toaster />

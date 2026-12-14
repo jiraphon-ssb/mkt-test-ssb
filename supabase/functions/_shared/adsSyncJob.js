@@ -34,7 +34,7 @@ export async function collectMetaFacts({ accountId, from, to, config = {}, versi
  * ดึงค่าแอด Google Ads หนึ่งบัญชี — โครงเดียวกับ collectMetaFacts ให้ ads-sync เรียกสลับกันได้
  * accessToken เป็นของสดที่ขอมาจาก refresh token ก่อนเรียก (Google ให้อายุ 1 ชม.)
  */
-export async function collectGoogleFacts({ customerId, from, to, config = {}, accessToken, loginCustomerId = null, fetch, sleep, chunkDays = 7 }) {
+export async function collectGoogleFacts({ customerId, from, to, config = {}, accessToken, loginCustomerId = null, fetch, sleep, chunkDays = 7, importedDays = new Set() }) {
   const facts = [];
   let requests = 0, retries = 0, rowsRead = 0;
   for (const part of chunkRange(from, to, chunkDays)) {
@@ -47,7 +47,8 @@ export async function collectGoogleFacts({ customerId, from, to, config = {}, ac
         const fact = normalizeGoogleRow(row, { attribution: config.attribution });
         // Google ส่งวันนอกช่วงที่ขอมาไม่ได้ ถ้าเจอแปลว่าเข้าใจผลลัพธ์ผิด — หยุดดีกว่าเขียนของที่อธิบายไม่ได้
         if (fact.fact_date < part.from || fact.fact_date > part.to) throw syncError("GOOGLE_ROW_INVALID", "outside range");
-        facts.push(fact);
+        // Preserve historic account-level CSV totals. The platform sums both levels.
+        if (!importedDays.has(fact.fact_date)) facts.push(fact);
       }
     }
   }

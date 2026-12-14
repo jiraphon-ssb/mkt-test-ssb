@@ -2428,6 +2428,12 @@ const adsData = {
     if (error) throw error;
     return data;
   },
+  async googleReports(days) {
+    const db = requireSupabase();
+    const { data, error } = await db.functions.invoke("google-reports", { body: { days } });
+    if (error) throw await adsFunctionError(error, "REPORT_FAILED");
+    return data;
+  },
   async startOAuth(provider, returnTo = "/mkt/ads?panel=settings") {
     const db = requireSupabase();
     const { data, error } = await db.functions.invoke("ads-oauth-start", { body: { provider, returnTo } });

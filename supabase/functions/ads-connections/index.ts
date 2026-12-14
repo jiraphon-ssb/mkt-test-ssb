@@ -37,7 +37,7 @@ Deno.serve(async (request) => {
 
     let replace: Record<string, string> = {};
     let fileSince: Record<string, string> = {};
-    if (provider === "openai") {
+    if (provider === "openai" || provider === "google") {
       const rawReplace = body?.replace;
       if (rawReplace != null) {
         if (typeof rawReplace !== "object" || Array.isArray(rawReplace) || !Object.values(rawReplace).every((v) => typeof v === "string" && UUID.test(v))) {
@@ -58,7 +58,7 @@ Deno.serve(async (request) => {
 
     let plan = planConnections({
       provider, mappings, source: body.source ?? {}, authorizedAccounts: teamAccounts, existing: existing ?? [],
-      replace, fileSince, today: todayInTimeZone(new Date(), "Asia/Bangkok"),   // meta/google ไม่อ่านสามตัวนี้ (ค่าว่างเมื่อไม่ใช่ openai)
+      replace, fileSince, today: todayInTimeZone(new Date(), "Asia/Bangkok"),   // meta ไม่อ่านสามตัวนี้ (ค่าว่างเมื่อไม่ใช่ openai)
     });
 
     if (provider === "openai") {

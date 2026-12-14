@@ -1,3 +1,4 @@
+import { TEAMDEE, hasReports } from "../_shared/googleWeb.js";
 import { adminClient, appRedirect, encryptToken, env, graph, graphVersion, metaTokenExpiry, publicErrorCode, sha256 } from "../_shared/adsOAuth.ts";
 import { googleTokenExchange, parseGoogleTokenResponse } from "../_shared/googleOAuth.js";
 import { GAQL_CUSTOMER_CLIENTS, collectCustomerClients, listAccessibleCustomersUrl, parseAccessibleCustomers } from "../_shared/googleAdsAccounts.js";
@@ -73,14 +74,18 @@ Deno.serve(async (request) => {
       const tokens = parseGoogleTokenResponse(await tokenResponse.json());
       // บังคับ prompt=consent ไว้แล้วจึงต้องได้ refresh token ถ้าไม่ได้แปลว่ามีอะไรผิด อย่าเก็บสถานะว่าต่อสำเร็จ
       if (!tokens.refreshToken) throw new Error("GOOGLE_REFRESH_TOKEN_MISSING");
-      const googleAccounts = await allGoogleAccounts(tokens.accessToken);
+      const reports = new URL(String(returnTo),url.origin).pathname === TEAMDEE.path;
+      if (reports && !hasReports(tokens.scopes)) throw new Error("GOOGLE_SCOPES_MISSING");
+      const discovered = await allGoogleAccounts(tokens.accessToken);
+      const googleAccounts = reports ? discovered.filter(a => a.external_account_id === TEAMDEE.customer && !a.manager && !a.login_customer_id) : discovered;
+      if (reports && !googleAccounts.length) throw new Error("GOOGLE_WRONG_ACCOUNT");
       const encryptedRefresh = await encryptToken(tokens.refreshToken);
       const { data: googleAuth, error: googleAuthError } = await db.from("ad_provider_authorizations").upsert({
         provider: "google", user_id: state.user_id, provider_user_id: state.user_id,
         provider_user_name: `Google Ads · ${googleAccounts.length} บัญชี`,
         token_ciphertext: encryptedRefresh.ciphertext, token_iv: encryptedRefresh.iv,
         scopes: tokens.scopes,
-        expires_at: null,   // refresh token ไม่มีวันหมดอายุตามเวลา (หมดเมื่อถูกเพิกถอน)
+        expires_at: null,   // ตรวจการเพิกถอนและการหมดอายุตอน refresh
         status: "connected", last_verified_at: new Date().toISOString(),
       }, { onConflict: "provider,user_id,provider_user_id" }).select("id").single();
       if (googleAuthError) throw googleAuthError;

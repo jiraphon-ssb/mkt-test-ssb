@@ -66,13 +66,16 @@ export function metaSourceRow({ accounts = [], ready = true, now = Date.now() } 
 }
 
 /** ค่าแอด ChatGPT Ads (API key) — สถานะ/คำเดียวกับ Meta แต่ไม่มีส่วนตรวจยอด · null เมื่อไม่มีบัญชีที่เชื่อม API */
-export function openAiSourceRow({ accounts = [], ready = true, now = Date.now() } = {}) {
-  const mine = accounts.filter((row) => row.providerId === "openai");
+export function openAiSourceRow(options) {
+  return apiSourceRow("openai", options);
+}
+export function apiSourceRow(provider, { accounts = [], ready = true, now = Date.now() } = {}) {
+  const mine = accounts.filter((row) => row.providerId === provider);
   if (!mine.length) return null;
-  const base = { key: "openai", name: "ค่าแอด ChatGPT Ads", icon: "meta" };
+  const base = { key: provider, name: provider === "google" ? "ค่าแอด Google Ads" : "ค่าแอด ChatGPT Ads", icon: "meta" };
   const connected = mine.filter((row) => row.connected);
   if (!ready) return loadingRow({ ...base, sub: `${mine.length} บัญชี` });
-  if (!connected.length) return { ...base, sub: "ยังไม่มีบัญชี", state: "waiting", stateLabel: "ยังไม่เชื่อม", hint: "วาง API key และผูกบัญชีในหน้าตั้งค่า", fresh: null, complete: null };
+  if (!connected.length) return { ...base, sub: "ยังไม่มีบัญชี", state: "waiting", stateLabel: "ยังไม่เชื่อม", hint: provider === "google" ? "เชื่อม Google และผูกบัญชีในหน้าตั้งค่า" : "วาง API key และผูกบัญชีในหน้าตั้งค่า", fresh: null, complete: null };
   const count = (states) => connected.filter((row) => states.includes(row.state)).length;
   const errors = count(["error"]), missing = count(["missing"]), stale = count(["stale"]);
   const [state, stateLabel] = errors ? ["bad", `ดึงไม่สำเร็จ ${errors} บัญชี`] : missing ? ["bad", `ข้อมูลขาด ${missing} บัญชี`] : stale ? ["warn", `ล่าช้า ${stale} บัญชี`] : ["ok", "ปกติ"];
@@ -82,7 +85,7 @@ export function openAiSourceRow({ accounts = [], ready = true, now = Date.now() 
   const keyBad = connected.some((row) => row.state === "error" && row.errorCode === "OPENAI_KEY_INVALID");
   return {
     ...base, sub: `${connected.length} บัญชี`, state, stateLabel,
-    hint: keyBad ? "วาง API key ใหม่ในหน้าตั้งค่า" : errors ? "ดูรหัสปัญหาในแท็บบัญชี ChatGPT Ads" : missing || stale ? "กดดึงข้อมูลทั้งหมดเพื่อเติมช่วงที่ขาด" : null,
+    hint: keyBad ? "วาง API key ใหม่ในหน้าตั้งค่า" : errors ? (provider === "google" ? "ตรวจสอบสิทธิ์ในหน้ารายงาน Google" : "ดูรหัสปัญหาในแท็บบัญชี ChatGPT Ads") : missing || stale ? "กดดึงข้อมูลทั้งหมดเพื่อเติมช่วงที่ขาด" : null,
     fresh: { text: newest ? agoHours(newest.ageHours) : latest ? ago(latest, now) : "ยังไม่เคยดึง", sub: DAILY_SUB },
     complete: { text: gap ? `ขาด ${gap} วัน` : "ไม่มีวันขาด", sub: null },
   };

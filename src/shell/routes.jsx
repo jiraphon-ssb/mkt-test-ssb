@@ -30,7 +30,7 @@ export const NAV_SECTIONS = [
   {
     id: "web", label: "เว็บไซต์",
     items: [
-      { id: "web_overview", label: "ภาพรวมเว็บ", icon: Globe, soon: true },
+      { id: "web_overview", path: "/mkt/web/google", label: "รายงาน Google", icon: Globe, perm: PERM, view: "google" },
       { id: "web_sources", label: "ที่มาคนเข้าเว็บ", icon: Route, soon: true },
     ],
   },

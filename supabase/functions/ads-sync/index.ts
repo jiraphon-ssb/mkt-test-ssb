@@ -83,10 +83,15 @@ Deno.serve(async (request) => {
         clientId: env("GOOGLE_OAUTH_CLIENT_ID"), clientSecret: env("GOOGLE_OAUTH_CLIENT_SECRET"),
         refreshToken: token, fetch,
       });
+      const {data: imported, error: importError} = await db.from("ad_daily_facts").select("fact_date")
+        .eq("connection_id",connection.id).eq("level","account").not("import_batch_id","is",null)
+        .gte("fact_date",range.from).lte("fact_date",range.to);
+      if (importError) throw importError;
+      const importedDays = new Set<string>(imported.map((r:{fact_date:string}) => r.fact_date));
       googleAccess = fresh.accessToken;
       googleLogin = authorized?.login_customer_id ?? null;
       ({ facts, summary } = await collectGoogleFacts({
-        customerId: connection.external_account_id, from: range.from, to: range.to, config,
+        importedDays, customerId: connection.external_account_id, from: range.from, to: range.to, config,
         accessToken: fresh.accessToken, loginCustomerId: authorized?.login_customer_id ?? null, fetch, sleep,
       }));
     } else if (connection.provider === "meta") {
@@ -123,6 +128,7 @@ Deno.serve(async (request) => {
       let countQuery = db.from("ad_daily_facts")
         .select("id", { count: "exact", head: true })
         .eq("connection_id", connection.id).gte("fact_date", range.from).lte("fact_date", range.to);
+      if (connection.provider === "google") countQuery = countQuery.eq("level","ad");
       if (filter) countQuery = countQuery.or(filter);
       const { count, error: countError } = await countQuery;
       if (countError) { console.error("[ads-sync] guard", countError.message); throw syncError("SYNC_WRITE_FAILED"); }

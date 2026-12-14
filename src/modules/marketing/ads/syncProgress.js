@@ -23,7 +23,7 @@ const ENDED = ["done", "failed", "skipped"];
 const TONE = { waiting: "muted", running: "run", done: "ok", failed: "bad", skipped: "muted" };
 
 /* ขั้น facts ดึงค่าแอดทุกบัญชีที่เชื่อมผ่าน API (Meta + ChatGPT Ads) ในรอบเดียว — ป้ายต้องบอกช่องทางที่ดึงจริง */
-const FACTS_PROVIDER_NAME = { meta: "Meta", openai: "ChatGPT Ads" };
+const FACTS_PROVIDER_NAME = { meta: "Meta", google: "Google Ads", openai: "ChatGPT Ads" };
 export function factsLabel(providers = []) {
   const names = Object.keys(FACTS_PROVIDER_NAME).filter((id) => providers.includes(id)).map((id) => FACTS_PROVIDER_NAME[id]);
   return `ค่าแอด ${names.length ? names.join(" + ") : FACTS_PROVIDER_NAME.meta}`;

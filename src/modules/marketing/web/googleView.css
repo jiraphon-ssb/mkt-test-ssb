@@ -1,0 +1,25 @@
+.mkt-root .gw { display:grid; gap:18px; color:var(--ink); grid-template-columns:minmax(0,1fr); font-variant-numeric:tabular-nums }
+.gw header,.gw .gw-controls { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap }
+.gw .gw-controls { justify-content:flex-start; font-size:13px }
+.gw h1,.gw h2,.gw dd { font-family:var(--font-display); font-weight:600 }
+.gw h1 { font-size:27px }
+.gw h2 { font-size:20px }
+.gw p,.gw dt { color:var(--ink-soft); font-size:13px; line-height:1.65 }
+.gw section { border:1px solid var(--line); border-radius:16px; padding:20px; background:var(--color-zinc-900); min-width:0 }
+.gw section>p { margin:4px 0 14px }
+.gw a,.gw [role=status] { color:#86e3ca }
+.gw [role=alert] { color:#ffbd8d }
+.gw button { display:inline-flex; align-items:center; justify-content:center; gap:7px; font:inherit; font-size:13px; border:1px solid var(--line); border-radius:9px; padding:8px 12px; cursor:pointer; background:#242428; color:var(--ink) }
+.gw button:hover { border-color:#86e3ca }
+.gw button:disabled { opacity:.55; cursor:wait }
+.gw button[aria-pressed=true],.gw .gw-primary { color:#101e19; background:#86e3ca; font-weight:600 }
+.gw dl { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; padding:14px 0; border-top:1px solid var(--line) }
+.gw dd { font-size:clamp(20px,2vw,30px) }
+.gw .gw-tables { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(540px,100%),1fr)); gap:24px }
+.gw .gw-table { overflow:auto; min-width:0 }
+.gw table { width:100%; font-size:13px; border-collapse:collapse }
+.gw th,.gw td { text-align:right; padding:9px 8px; border-bottom:1px solid var(--line); white-space:nowrap }
+.gw th { font-weight:500; color:var(--ink-soft); background:#222226 }
+.gw :is(th,td):first-child { text-align:left; white-space:normal; overflow-wrap:anywhere; min-width:150px }
+.gw tbody tr:hover { background:#ffffff06 }
+@media(max-width:720px){.gw dl { grid-template-columns:1fr 1fr }.gw section { padding:14px }.gw .gw-controls { gap:5px }.gw button { padding:7px 9px }}

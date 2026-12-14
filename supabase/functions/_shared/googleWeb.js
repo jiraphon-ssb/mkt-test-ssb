@@ -1,0 +1,74 @@
+import { GOOGLE_ADS_SCOPE } from "./googleOAuth.js";
+import { searchStreamUrl } from "./googleAdsReports.js";
+
+// Fixed server-side pairing. Browser input must never select another property or API target.
+export const TEAMDEE = {
+  customer: "8984193080", property: "531068782", site: "https://team-dee.com/",
+  login: "teamdee.marketing@gmail.com", path: "/mkt/web/google",
+};
+export const REPORT_SCOPES = [GOOGLE_ADS_SCOPE, "https://www.googleapis.com/auth/analytics.readonly", "https://www.googleapis.com/auth/webmasters.readonly"];
+export const hasReports = (scopes) => REPORT_SCOPES.every(scope => scopes?.includes(scope));
+export function reportRange(days, now = new Date()) {
+  if (![7, 28, 90].includes(days)) throw new Error("INVALID_RANGE");
+  const day = (offset) => new Date(+now + 7 * 3600000 - offset * 86400000).toISOString().slice(0, 10);
+  return { startDate: day(days), endDate: day(1) };
+}
+const number = (v) => v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v);
+const metrics = ["sessions", "activeUsers", "keyEvents"];
+const gaRow = (row) => ({
+  name: row.dimensionValues?.[0]?.value ?? "",
+  ...Object.fromEntries(metrics.map((key, i) => [key, number(row.metricValues?.[i]?.value)])),
+});
+const searchRow = (row) => ({
+  name: row.keys?.[0] ?? "", clicks: number(row.clicks), impressions: number(row.impressions),
+  ctr: number(row.ctr), position: number(row.position),
+});
+const adRow = (row) => {
+  const m = row.metrics ?? {};
+  return { name: row.campaign?.name ?? row.adGroupCriterion?.keyword?.text ?? "",
+    spend: number(m.costMicros) == null ? null : Number(m.costMicros) / 1e6,
+    clicks: number(m.clicks), impressions: number(m.impressions), conversions: number(m.conversions) };
+};
+
+export async function readReports({ token, days, fetch, now = new Date() }) {
+  const range = reportRange(days, now);
+  async function post(url, body) {
+    const res = await fetch(url, { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: JSON.stringify(body), signal: AbortSignal.timeout(18000), redirect: "error" });
+    if (!res.ok) throw new Error(({401:"RECONNECT",403:"DENIED",429:"QUOTA"})[res.status] || "UNAVAILABLE");
+    return res.json();
+  }
+  async function analytics(dimension) {
+    const data = await post("https://analyticsdata.googleapis.com/v1beta/properties/" + TEAMDEE.property + ":runReport", {
+      dateRanges: [range], metrics: metrics.map(name => ({name})),
+      ...(dimension ? {dimensions: [{name:dimension}], orderBys:[{metric:{metricName:"sessions"},desc:true}], limit:"10"} : {}),
+    });
+    return (data.rows ?? []).map(gaRow);
+  }
+  async function search(dimension) {
+    const data = await post("https://www.googleapis.com/webmasters/v3/sites/" + encodeURIComponent(TEAMDEE.site) + "/searchAnalytics/query", {
+      ...range, type:"web", dataState:"final", rowLimit:10, ...(dimension ? {dimensions:[dimension]} : {}),
+    });
+    return (data.rows ?? []).map(searchRow);
+  }
+  async function ads(resource) {
+    const field = {customer:"",campaign:"campaign.name, ",keyword_view:"ad_group_criterion.keyword.text, "}[resource];
+    const query = "SELECT " + field + "metrics.cost_micros, metrics.clicks, metrics.impressions, metrics.conversions FROM " + resource +
+      " WHERE segments.date BETWEEN '" + range.startDate + "' AND '" + range.endDate + "'" +
+      (resource === "customer" ? "" : " ORDER BY metrics.cost_micros DESC LIMIT 10");
+    const data = await post(searchStreamUrl({customerId:TEAMDEE.customer}), {query});
+    return [data].flat().flatMap(batch => (batch.results ?? []).map(adRow));
+  }
+  // Totals are independent reports, never sums of the top ten rows.
+  const jobs = { ads:ads("customer"), campaigns:ads("campaign"), keywords:ads("keyword_view"),
+    ga:analytics(), sources:analytics("sessionSourceMedium"), landing:analytics("landingPage"),
+    search:search(), queries:search("query"), pages:search("page") };
+  const settled = await Promise.allSettled(Object.values(jobs));
+  const result = Object.fromEntries(Object.keys(jobs).map((key,i) => {
+    const item = settled[i];
+    if (item.status === "fulfilled") return [key,{rows:item.value}];
+    const code = item.reason?.message;
+    return [key,{error:["DENIED","QUOTA","RECONNECT"].includes(code) ? code : "UNAVAILABLE"}];
+  }));
+  return {range, result};
+}

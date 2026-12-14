@@ -81,13 +81,13 @@ const FIXED_ATTRIBUTION = { openai: "คลิก 30 วัน + เห็น 1 
 const ACCOUNT_PLACEHOLDER = { openai: "adacct_…" };
 
 /* FILE_CONNECTION_EXISTS: ปุ่ม "ใช้ key นี้แทนบัญชีแบบไฟล์เดิม" · แถวไฟล์มากกว่า 1 = เลือกก่อน ไม่เดาให้ (spec: ผิดแล้วสองแถวถูกบวกกัน) */
-function ReplaceFileAction({ brand, candidates, labels, onReplace }) {
+function ReplaceFileAction({ provider, brand, candidates, labels, onReplace }) {
   const [picked, setPicked] = useState(candidates.length === 1 ? candidates[0] : "");
   return <span className="acc-replace">
     {candidates.length > 1 && <Dropdown className="acc-replace-dd" ariaLabel={`บัญชีแบบไฟล์ที่จะแทน ${brand.name}`} placeholder="เลือกบัญชีแบบไฟล์"
       value={picked} onChange={setPicked}
       options={candidates.map((id) => [id, <span key={id} className="acc-pick"><b>{labels?.[id]?.name || id}</b>{labels?.[id]?.accountId && <small>{labels[id].accountId}</small>}</span>])} />}
-    <button type="button" disabled={!picked} onClick={() => onReplace(brand.id, picked)}>ใช้ key นี้แทนบัญชีแบบไฟล์เดิม</button>
+    <button type="button" disabled={!picked} onClick={() => onReplace(brand.id, picked)}>{provider === "google" ? "เชื่อม API ต่อจากไฟล์เดิม" : "ใช้ key นี้แทนบัญชีแบบไฟล์เดิม"}</button>
   </span>;
 }
 
@@ -218,7 +218,7 @@ function Connections({ brands, config, setConfig, toast, isLead, conflicts = {},
   const connection = oauthSource ? <div className={`acc-oauth ${providerConnected ? "connected" : ""}`}>
     <span className="acc-oauth-copy">
       <strong>{oauth.loading ? <><LoaderCircle className="spin" size={14} aria-hidden="true" /> กำลังตรวจสถานะ…</> : providerConnected ? `เชื่อม ${source.name} แล้ว` : `ยังไม่ได้เชื่อม ${source.name}`}</strong>
-      <small>{oauth.error ? oauth.error : keySource && providerConnected ? `${keyAccounts.length} บัญชี · ระบบใช้ key อ่านรายงานอย่างเดียว` : providerConnected ? `เข้าถึง ${oauth.accounts.length} บัญชี${isLead && oauth.teamAccounts.length ? ` · ทั้งทีม ${oauth.teamAccounts.length}` : ""} · อ่านรายงานอย่างเดียว` : isLead && oauth.teamAccounts.length ? `สมาชิกเชื่อมไว้แล้ว ${oauth.teamAccounts.length} บัญชี · เชื่อมของคุณเพิ่มได้` : keySource ? "ระบบใช้ key อ่านรายงานอย่างเดียว · ไม่แก้โฆษณาหรืองบ" : "อ่านรายงานอย่างเดียว · แก้โฆษณาหรืองบไม่ได้"}</small>
+      <small>{oauth.error ? oauth.error : keySource && providerConnected ? `${keyAccounts.length} บัญชี · ระบบใช้ key อ่านรายงานอย่างเดียว` : providerConnected ? `เข้าถึง ${oauth.accounts.length} บัญชี${isLead && oauth.teamAccounts.length ? ` · ทั้งทีม ${oauth.teamAccounts.length}` : ""} · อ่านรายงานอย่างเดียว` : isLead && oauth.teamAccounts.length ? `สมาชิกเชื่อมไว้แล้ว ${oauth.teamAccounts.length} บัญชี · เชื่อมของคุณเพิ่มได้` : keySource ? "ระบบใช้ key อ่านรายงานอย่างเดียว · ไม่แก้โฆษณาหรืองบ" : sourceId === "google" ? "ระบบอ่านรายงานเท่านั้น · สิทธิ์ที่ Google ให้ขึ้นกับบทบาทในบัญชี" : "อ่านรายงานอย่างเดียว · แก้โฆษณาหรืองบไม่ได้"}</small>
     </span>
     {/* API key: ปุ่มวาง key อยู่ตลอด (เพิ่มบัญชีของแบรนด์อื่น / หมุน key ทับของเดิม) — ตัดการเชื่อมอยู่ที่รายการบัญชีข้างล่าง */}
     {!oauth.loading && (keySource
@@ -272,7 +272,7 @@ function Connections({ brands, config, setConfig, toast, isLead, conflicts = {},
               {/* role=alert เฉพาะข้อความ — ปุ่มแก้อยู่นอก live region (ไม่ให้ตัวอ่านหน้าจออ่านชื่อปุ่มเป็นส่วนของคำเตือน) */}
               {issue.alert ? <span role="alert">{issue.text}</span> : issue.text}
               {issue.fix && isLead && <button type="button" onClick={() => updateMapping(brand.id, issue.fix)}>ใช้ค่าจาก {platformName}</button>}
-              {issue.replace && isLead && onReplaceFile && <ReplaceFileAction key={issue.replace.join()} brand={brand} candidates={issue.replace} labels={conflictLabels} onReplace={(brandId, connectionId) => onReplaceFile(sourceId, brandId, connectionId)} />}</li>)}</ul>}
+              {issue.replace && isLead && onReplaceFile && <ReplaceFileAction provider={sourceId} key={issue.replace.join()} brand={brand} candidates={issue.replace} labels={conflictLabels} onReplace={(brandId, connectionId) => onReplaceFile(sourceId, brandId, connectionId)} />}</li>)}</ul>}
           </td>
           <td className="acc-locale">
             {fromMeta && !mismatch

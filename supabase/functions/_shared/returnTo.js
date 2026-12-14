@@ -17,6 +17,7 @@ export function safeReturnTo(value, appOrigin) {
 
 /** รหัสข้อผิดพลาดที่อนุญาตให้ออกไปถึงเบราว์เซอร์ (M2) — อย่างอื่นรวมเป็นรหัสกลาง ไม่รั่วข้อความ Postgres/Meta */
 export const PUBLIC_ERROR_CODES = new Set([
+  "GOOGLE_SCOPES_MISSING", "GOOGLE_WRONG_ACCOUNT",
   "STATE_MISSING", "STATE_INVALID_OR_EXPIRED", "CODE_MISSING", "TOKEN_EXCHANGE_FAILED",
   "ADS_READ_NOT_GRANTED", "ACCOUNT_DISCOVERY_FAILED", "access_denied",
   "AUTH_REQUIRED", "TEAM_LEAD_REQUIRED", "MEMBER_REQUIRED", "PROVIDER_NOT_SUPPORTED", "AUTHORIZATION_ID_REQUIRED", "NOT_FOUND", "METHOD_NOT_ALLOWED",

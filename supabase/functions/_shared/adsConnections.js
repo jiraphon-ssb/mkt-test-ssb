@@ -58,8 +58,8 @@ export function planConnections({ provider = "meta", mappings = {}, source = {},
     if (account.is_manager) { fail("GOOGLE_MANAGER_ACCOUNT"); continue; }
     let rowConfig = account.login_customer_id ? { ...config, loginCustomerId: account.login_customer_id } : config;
     let target = upserts, promotedId = null;
-    if (provider === "openai") {
-      const same = existing.find((c) => c.provider === "openai" && c.external_account_id === accountId);
+    if (provider === "openai" || provider === "google") {
+      const same = existing.find((c) => c.provider === provider && c.external_account_id === accountId);
       if (same?.config?.source === "file") {
         // แถวไฟล์ (แม้ disabled) อยู่แบรนด์อื่น = หยุดเสมอ ไม่ย้ายแบรนด์ให้อัตโนมัติ
         if (same.brand_id !== brandId) { fail("ACCOUNT_ON_OTHER_BRAND"); continue; }
@@ -67,7 +67,7 @@ export function planConnections({ provider = "meta", mappings = {}, source = {},
       } else if (!same || same.brand_id !== brandId) {
         // ไม่มีแถวรหัสนี้ หรือเป็นแถว API ของแบรนด์อื่น (กำลังย้ายมา) — แบรนด์นี้ต้องไม่เหลือแถวไฟล์ค้างคู่กับแถว API (ยอดนับซ้ำ)
         const candidates = existing
-          .filter((c) => c.provider === "openai" && c.brand_id === brandId && c.config?.source === "file" && c.status !== "disabled")
+          .filter((c) => c.provider === provider && c.brand_id === brandId && c.config?.source === "file" && c.status !== "disabled")
           .map((c) => c.id);
         if (candidates.length) {
           const targetId = replace?.[brandId];

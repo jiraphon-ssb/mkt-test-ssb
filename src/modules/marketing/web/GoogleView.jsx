@@ -1,0 +1,100 @@
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { RefreshCw, Link2 } from "lucide-react";
+import { useAuth } from "../../../foundation/auth/AuthContext.jsx";
+import { apiClient } from "../../../foundation/data/apiClient.js";
+import "./googleView.css";
+
+const labels = {
+  spend: "ค่าแอด", clicks: "คลิก", impressions: "การแสดงผล", conversions: "Conversions",
+  activeUsers: "ผู้ใช้ที่ใช้งาน", sessions: "เซสชัน", keyEvents: "Key events", ctr: "CTR", position: "อันดับเฉลี่ย",
+};
+const groups = [
+  ["ads","Google Ads","TeamDee · 898-419-3080",["spend","impressions","clicks","conversions"],[["campaigns","แคมเปญ"],["keywords","คีย์เวิร์ดที่ซื้อ"]]],
+  ["ga","GA4","team-dee.com · 531068782",["sessions","activeUsers","keyEvents"],[["sources","แหล่งที่มา / สื่อ"],["landing","หน้าแรกที่เข้าชม"]]],
+  ["search","Search Console","ผลค้นหาเว็บแบบไม่เสียเงิน · ข้อมูลสมบูรณ์อาจช้ากว่า 2–3 วัน",["clicks","impressions","ctr","position"],[["queries","คำค้น"],["pages","หน้าที่พบใน Google"]]],
+];
+const errors = { DENIED:"บัญชีนี้ไม่มีสิทธิ์ดูรายงาน", QUOTA:"ถึงขีดจำกัดการเรียก API", RECONNECT:"กรุณาเชื่อมบัญชีอีกครั้ง", UNAVAILABLE:"โหลดรายงานไม่ได้ ลองใหม่อีกครั้ง" };
+function format(key,n) {
+  if (n == null) return "—";
+  const style = key === "spend" ? {style:"currency",currency:"THB"} : key === "ctr" ? {style:"percent"} : {};
+  return n.toLocaleString("th-TH",{...style,maximumFractionDigits:2});
+}
+const localDate = (iso) => new Date(iso).toLocaleDateString("th-TH",{timeZone:"Asia/Bangkok",day:"numeric",month:"short",year:"2-digit"});
+function reportName(value) {
+  const clean = String(value || "—").replace(/^https:\/\/team-dee\.com/,"");
+  try { return decodeURIComponent(clean); } catch { return clean; }
+}
+
+function Ranking({ title, report, columns }) {
+  if (report.error || !report.rows?.length) return <p>{title} · {errors[report.error] || "ไม่มีข้อมูลในช่วงนี้"}</p>;
+  return <div className="gw-table"><table aria-label={title}>
+    <thead><tr><th>{title}</th>{columns.map(k=><th key={k}>{labels[k]}</th>)}</tr></thead>
+    <tbody>{report.rows.map((row,i)=><tr key={i}><td>{reportName(row.name)}</td>
+      {columns.map(k=><td key={k}>{format(k,row[k])}</td>)}</tr>)}</tbody>
+  </table></div>;
+}
+
+export default function GoogleView() {
+  const {user,demo}=useAuth();
+  const [params] = useSearchParams();
+  const lead = user?.role === "team_lead" && !demo;
+  const [days,setDays]=useState(28);
+  const [reload,setReload]=useState(0);
+  const [data,setData]=useState(null);
+  const [busy,setBusy]=useState(false);
+  const [notice,setNotice]=useState(params.get("oauth")==="error" ?
+    ({GOOGLE_WRONG_ACCOUNT:"เลือกบัญชี Google ของ TEAMDEE",GOOGLE_SCOPES_MISSING:"กรุณาเลือกสิทธิ์รายงานให้ครบทั้งสามบริการ"}[params.get("reason")] || "เชื่อม Google ไม่สำเร็จ โปรดตรวจสอบบัญชีและลองอีกครั้ง") : "");
+  useEffect(()=>{
+    if (demo) return;
+    let current=true;
+    setData(null);
+    apiClient.ads.googleReports(days).then(value=>{if(current)setData(value);})
+      .catch(()=>{if(current)setData({failed:true});});
+    return ()=>{current=false;};
+  },[days,reload,demo]);
+  async function connect(){
+    setBusy(true);
+    try { window.location.assign(await apiClient.ads.startOAuth("google","/mkt/web/google")); }
+    catch {setNotice("เริ่มเชื่อม Google ไม่สำเร็จ กรุณาลองอีกครั้ง");setBusy(false);}
+  }
+  async function sync(){
+    setBusy(true);
+    setNotice("กำลังดึงค่าแอดจาก Google…");
+    try {
+      const result=await apiClient.ads.sync(data.connection.id);
+      setNotice("ดึงค่าแอดแล้ว "+localDate(result.from)+" – "+localDate(result.to));
+      setReload(n=>n+1);
+    } catch {setNotice("ดึงค่าแอดไม่สำเร็จ ตรวจสอบสิทธิ์และประวัติการซิงก์");}
+    finally {setBusy(false);}
+  }
+  return <main className="gw">
+    <header><div><p>TEAMDEE · team-dee.com</p><h1>รายงาน Google</h1></div>
+      {!demo && <div className="gw-controls">{[7,28,90].map(n=><button key={n} disabled={busy} aria-pressed={n===days} onClick={()=>setDays(n)}>{n} วัน</button>)}
+        <button disabled={busy || !data} onClick={()=>setReload(n=>n+1)}><RefreshCw size={15}/> โหลดใหม่</button></div>}
+    </header>
+    {notice && <p role="status">{notice}</p>}
+    {demo ? <p>รายงานนี้ใช้บัญชีจริงเท่านั้น</p> : !data ? <p role="status">กำลังอ่านรายงานจาก Google…</p> :
+      data.failed ? <p role="alert">โหลดข้อมูลจากเซิร์ฟเวอร์ไม่ได้ ลองกดโหลดใหม่</p> :
+      !data.connected ? <section><h2>{data.expired ? "สิทธิ์ Google หมดอายุ" : "เชื่อมบัญชี TEAMDEE"}</h2>
+        <p>ดูค่าโฆษณา Google Ads พฤติกรรมผู้ใช้ GA4 และคำค้นจาก Search Console ในหน้าเดียว</p>
+        {lead ? <><p>ใช้บัญชีการตลาด TEAMDEE เท่านั้น · GA4 และ Search Console ใช้สิทธิ์อ่านอย่างเดียว ส่วน Google Ads ให้สิทธิ์ตามบทบาทของบัญชี ระบบนี้ใช้ดึงรายงาน</p>
+          <button className="gw-primary" disabled={busy} onClick={connect}><Link2 size={16}/> เชื่อม Google ทั้ง 3 บริการ</button></> : <p>ให้หัวหน้าทีมเชื่อมบัญชีเพื่อเปิดรายงาน</p>}
+      </section> : <>
+        <p>{localDate(data.range.startDate)} – {localDate(data.range.endDate)} · ถึงเมื่อวาน · แสดง 10 อันดับแรกของแต่ละตาราง ยอดรวมคำนวณจากรายงานทั้งหมด</p>
+        {lead && <div className="gw-controls">{data.connection ? <>
+          <button disabled={busy} onClick={sync}>ซิงก์ค่าแอดเข้า SSB</button>
+          <span>{data.connection.last_success_at ? "ซิงก์ล่าสุด "+localDate(data.connection.last_success_at) : "ยังไม่เคยซิงก์"}</span>
+        </> : <Link to="/mkt/ads?panel=settings&tab=sources">ตั้งค่าผูกบัญชี Ads กับแบรนด์เพื่อซิงก์รายวัน →</Link>}
+          <button disabled={busy} onClick={connect}>เชื่อมสิทธิ์ใหม่</button></div>}
+        {groups.map(([id,title,detail,cols,tables])=>{
+          const total=data.result[id];
+          return <section key={id}><h2>{title}</h2><p>{detail}</p>
+            {total.error ? <p role="alert">{errors[total.error]}</p> : <dl>{cols.map(k=><div key={k}><dt>{labels[k]}</dt><dd>{format(k,total.rows[0]?.[k])}</dd></div>)}</dl>}
+            <div className="gw-tables">{tables.map(([key,label])=><Ranking key={key} title={label} report={data.result[key]} columns={cols}/>)}</div>
+          </section>;
+        })}
+        <p>Conversions ของ Google Ads และ Key events ของ GA4 อาจนับเหตุการณ์เดียวกันได้ จึงแสดงแยกกัน · Search Console ใช้เขตเวลาแปซิฟิก</p>
+      </>}
+  </main>;
+}

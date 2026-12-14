@@ -1,3 +1,4 @@
+import { TEAMDEE, REPORT_SCOPES } from "../_shared/googleWeb.js";
 import { OAUTH_SCOPES } from "../_shared/metaCreative.js";
 import { GOOGLE_ADS_SCOPE, googleAuthorizeUrl } from "../_shared/googleOAuth.js";
 import { corsHeaders, env, graphVersion, json, oauthReturnTarget, publicErrorCode, randomState, requireMember, sha256 } from "../_shared/adsOAuth.ts";
@@ -6,27 +7,31 @@ Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders(request) });
   if (request.method !== "POST") return json(request, { error: "METHOD_NOT_ALLOWED" }, 405);
   try {
-    const { db, user } = await requireMember(request);
+    const { db, user, isLead } = await requireMember(request);
     const body = await request.json().catch(() => ({}));
     const provider = body.provider;
     if (provider !== "meta" && provider !== "google") return json(request, { error: "PROVIDER_NOT_SUPPORTED" }, 400);
     const state = randomState();
     const returnTo = oauthReturnTarget(request, body.returnTo);
+    const reports = provider === "google" && new URL(returnTo).pathname === TEAMDEE.path;
+    if (reports && !isLead) return json(request,{error:"TEAM_LEAD_REQUIRED"},403);
     const { error } = await db.from("ad_oauth_states").insert({
       state_hash: await sha256(state), provider, user_id: user.id, return_to: returnTo,
       expires_at: new Date(Date.now() + 10 * 60_000).toISOString(),
     });
     if (error) throw error;
 
-    /* Google: ขอสิทธิ์ adwords อย่างเดียว · ตัว URL บังคับ access_type=offline + prompt=consent ไว้แล้ว
+    /* Google: ขอเพิ่มสิทธิ์เว็บเฉพาะเมื่อเชื่อมจากหน้ารายงาน TEAMDEE · ตัว URL บังคับ access_type=offline + prompt=consent ไว้แล้ว
        (ขาดสองตัวนี้จะต่อสำเร็จแต่ไม่ได้ refresh token → พรุ่งนี้ดึงข้อมูลไม่ได้) */
     if (provider === "google") {
+      const scopes = reports ? REPORT_SCOPES : [GOOGLE_ADS_SCOPE];
       const authorizeUrl = googleAuthorizeUrl({
+        scopes, loginHint: reports ? TEAMDEE.login : "",
         clientId: env("GOOGLE_OAUTH_CLIENT_ID"),
         redirectUri: env("GOOGLE_OAUTH_REDIRECT_URI"),
         state,
       });
-      return json(request, { authorizeUrl, expiresIn: 600, scopes: [GOOGLE_ADS_SCOPE] });
+      return json(request, { authorizeUrl, expiresIn: 600, scopes });
     }
     const authorize = new URL(`https://www.facebook.com/${graphVersion()}/dialog/oauth`);
     authorize.searchParams.set("client_id", env("META_APP_ID"));

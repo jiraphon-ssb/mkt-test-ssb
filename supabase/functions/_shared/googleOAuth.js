@@ -12,12 +12,13 @@ export const GOOGLE_ADS_SCOPE = "https://www.googleapis.com/auth/adwords";
 const AUTHORIZE_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
 
-export function googleAuthorizeUrl({ clientId, redirectUri, state }) {
+export function googleAuthorizeUrl({ clientId, redirectUri, state, scopes = [GOOGLE_ADS_SCOPE], loginHint = "" }) {
   const url = new URL(AUTHORIZE_ENDPOINT);
   url.searchParams.set("client_id", clientId);
   url.searchParams.set("redirect_uri", redirectUri);
   url.searchParams.set("response_type", "code");
-  url.searchParams.set("scope", GOOGLE_ADS_SCOPE);
+  url.searchParams.set("scope", scopes.join(" "));
+  if (loginHint) url.searchParams.set("login_hint", loginHint);
   url.searchParams.set("access_type", "offline");   // ขอ refresh token
   url.searchParams.set("prompt", "consent");        // บังคับให้ส่ง refresh token มาแม้เคยยินยอมแล้ว
   url.searchParams.set("state", state);
