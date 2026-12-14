@@ -2,7 +2,7 @@ import { adPlatformOf } from "../adsOverview.js";
 import { META_RESULT_EVENTS, OPENAI_RESULT_EVENTS } from "../ads/adsConnectorContract.js";
 
 export const channels = { meta: "Meta Ads", openai: "ChatGPT Ads", google: "Google Ads" };
-export const groups = { check: "ควรตรวจ", test: "น่าทดลอง", watch: "ติดตาม", limited: "ข้อมูลจำกัด", off: "หยุดอยู่" };
+export const groups = { check: "ควรตรวจ", test: "น่าทดลอง", waiting: "รอวัดผล", watch: "ติดตาม", limited: "ข้อมูลจำกัด", off: "หยุดอยู่" };
 export const addDays = (date, n) => new Date(Date.parse(date) + n * 86400000).toISOString().slice(0, 10);
 export const bangkok = (now = new Date()) => new Date(+now + 7 * 3600000).toISOString().slice(0, 10);
 export const windowOf = (today, days) => ({
@@ -159,7 +159,7 @@ export function eventDays(runs, account, w) {
   return events;
 }
 
-export function analyze({ cards, connections = [], snapshots = [], brands, w, demo = false, coverage = [] }) {
+export function campaignFacts({ cards, connections = [], snapshots = [], brands, w, demo = false, coverage = [] }) {
   const buckets = new Map(), facts = [], budgets = new Map(), runs = new Map();
   const conn = new Map((connections ?? []).map((c) => [c.id, c]));
   const names = new Map(brands.map((b) => [b.id, b.name]));
@@ -232,8 +232,14 @@ export function analyze({ cards, connections = [], snapshots = [], brands, w, de
     }
     item.rows.push(fact);
   }
+  return { facts, all: [...buckets.values()] };
+}
+
+export function analyze(input) {
+  const { w } = input;
+  const { facts, all } = campaignFacts(input);
   const rows = [];
-  for (const r of buckets.values()) {
+  for (const r of all) {
     const current = r.rows.filter((f) => f.day >= w.start);
     if (!current.length) continue;
     r.now = measure(current);
@@ -273,5 +279,5 @@ export function analyze({ cards, connections = [], snapshots = [], brands, w, de
       stale: campaigns.some((r) => r.stale),
     };
   });
-  return { rows, totals, all: [...buckets.values()] };
+  return { rows, totals, all };
 }

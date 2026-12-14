@@ -44,3 +44,15 @@ it("never writes ad rows over an imported Google account day",async()=>{
   const {facts}=await collectGoogleFacts({customerId:"123",from:"2026-12-07",to:"2026-12-08",accessToken:"token",importedDays:new Set(["2026-12-07"]),fetch:async()=>Response.json([{results:rows}]),sleep:vi.fn()});
   expect(facts.map(r=>r.fact_date)).toEqual(["2026-12-08"]);
 });
+it("validates historical Optimize dates and bounds both windows in Bangkok", () => {
+  const now = new Date("2026-12-13T18:00Z");
+  const range = (n, end) => reportRange(n, now, true, end);
+  expect(range(3, "2026-12-04")).toEqual({ startDate: "2026-12-02", endDate: "2026-12-04" });
+  expect(range(1, "2026-12-13").startDate).toBe("2026-12-13");
+  for (const end of ["2026-12-14", "2026-11-31", "2026-12-08'", "2026-01-01", null, 0, []]) {
+    expect(() => range(5, end)).toThrow("INVALID_RANGE");
+  }
+  for (const n of [0, -1, 1.5, "7", 91]) expect(() => range(n)).toThrow("INVALID_RANGE");
+  expect(() => range(90, "2026-11-01")).toThrow("INVALID_RANGE");
+  expect(() => reportRange(7, now, false, "2026-12-01")).toThrow("INVALID_RANGE");
+});

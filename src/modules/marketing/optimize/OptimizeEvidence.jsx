@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Dropdown } from "../ui/Dropdown.jsx";
 import { Link } from "react-router-dom";
 import { ArrowUpRight } from "lucide-react";
 import { cash, measure, num } from "./optimizeAnalysis.js";
@@ -180,11 +181,13 @@ export function Economics({ r, w, sales, failed, rows }) {
       {other && cost > 0 && (
         <>
           <h3>เทียบผลชนิดเดียวกันในบัญชี</h3>
-          <select aria-label="แคมเปญที่ใช้เทียบ" value={other.key} onChange={(e) => setPeer(e.target.value)}>
-            {choices.map((x) => (
-              <option value={x.key} key={x.key}>{x.name} · {cash(x.now.cost, r.currency)}/ผล</option>
-            ))}
-          </select>
+          <Dropdown
+            className="cw-campaign-pick"
+            ariaLabel="แคมเปญที่ใช้เทียบ"
+            value={other.key}
+            onChange={setPeer}
+            options={choices.map((x) => [x.key, x.name + " · " + cash(x.now.cost, r.currency) + "/ผล"])}
+          />
           <p>
             เพื่อให้ได้กำไรขั้นต้นต่อค่าแอดเท่ากัน แคมเปญนี้ต้องได้กำไรขั้นต้นต่อผล <strong>{num(cost / other.now.cost)} เท่า</strong>{" "}
             ของอีกแคมเปญ ลองตรวจมูลค่างานและอัตราปิดกับทีมขาย
@@ -215,7 +218,7 @@ export function Economics({ r, w, sales, failed, rows }) {
         </label>
       </div>
       {rate !== "" && value !== "" && !valid && <p role="alert">กรอกกำไรที่มากกว่า 0 และจำนวนงานระหว่าง 0 ถึง 100</p>}
-      <p className="ox-note" aria-live="polite">
+      <p className="cw-callout" aria-live="polite">
         เพดานต้นทุนต่อผลตามสมมติฐาน <strong>{cash(target, r.currency)}</strong>
         <br />
         {cost != null

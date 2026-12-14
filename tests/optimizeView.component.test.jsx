@@ -19,13 +19,12 @@ vi.mock("../src/modules/marketing/ads/useAdsData.js", () => ({ useAdsData: () =>
 vi.mock("../src/modules/marketing/ads/AdsSourceControl.jsx", () => ({ AdsSourceNotice: () => null }));
 vi.mock("../src/modules/marketing/creatives/CreativeMedia.jsx", () => ({ CreativeMedia: () => null }));
 vi.mock("../src/modules/marketing/dash/charts/ChartBox.jsx", () => ({ ChartBox: () => <div data-testid="chart" /> }));
-const { OptimizeView } = await import("../src/modules/marketing/optimize/OptimizeView.jsx");
+const { MetaBudgetView } = await import("../src/modules/marketing/optimize/MetaBudgetView.jsx");
 
 beforeEach(() => { ads = baseAds(); });
 afterEach(() => { cleanup(); sessionStorage.clear(); localStorage.clear(); });
 const view = () => {
-  const result = render(<MemoryRouter initialEntries={["/mkt/optimize"]}><OptimizeView /></MemoryRouter>);
-  fireEvent.click(screen.getByRole("button", { name: /เครื่องมืองบ Meta/ }));
+  const result = render(<MemoryRouter initialEntries={["/mkt/optimize"]}><MetaBudgetView /></MemoryRouter>);
   return result;
 };
 const itemOf = (name) => screen.getByText(name, { selector: ".op-item-name" }).closest("button");

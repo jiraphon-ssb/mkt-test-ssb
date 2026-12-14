@@ -1,14 +1,20 @@
 import { activeMemberUserIds, corsHeaders, decryptTokenFor, env, json, publicErrorCode, requireMember } from "../_shared/adsOAuth.ts";
 import { refreshGoogleAccessToken } from "../_shared/googleOAuth.js";
-import { hasReports, readReports, TEAMDEE } from "../_shared/googleWeb.js";
+import { hasReports, readReports, reportRange, TEAMDEE } from "../_shared/googleWeb.js";
 
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders(request) });
   if (request.method !== "POST") return json(request, {error:"METHOD_NOT_ALLOWED"},405);
   try {
     const { db, isLead } = await requireMember(request);
-    const { days, optimize } = await request.json().catch(() => ({}));
-    if (!(optimize === true ? [7,14,28] : [7,28,90]).includes(days)) return json(request,{error:"INVALID_RANGE"},400);
+    const { days, optimize, endDate } = await request.json().catch(() => ({})) ?? {};
+    const now = new Date();
+    try {
+      if (optimize !== true && ![7, 28, 90].includes(days)) throw new Error("INVALID_RANGE");
+      reportRange(days, now, optimize === true, endDate);
+    } catch {
+      return json(request, {error:"INVALID_RANGE"}, 400);
+    }
     const {data:accounts,error} = await db.from("ad_authorized_accounts").select("authorization_id")
       .eq("external_account_id",TEAMDEE.customer).eq("is_manager",false);
     if (error) throw error;
@@ -23,7 +29,7 @@ Deno.serve(async (request) => {
     if (!auth) return json(request,pending);
     const fresh = await refreshGoogleAccessToken({clientId:env("GOOGLE_OAUTH_CLIENT_ID"), clientSecret:env("GOOGLE_OAUTH_CLIENT_SECRET"),
       refreshToken:await decryptTokenFor(auth,"google"), fetch});
-    const reports = await readReports({token:fresh.accessToken,days,fetch,optimize:optimize === true});
+    const reports = await readReports({token:fresh.accessToken,days,endDate,now,fetch,optimize:optimize === true});
     const {data:connection,error:connectionError} = await db.from("ad_connections").select("id,last_success_at,status")
       .eq("provider","google").eq("brand_id","b_td").eq("external_account_id",TEAMDEE.customer)
       .eq("authorization_id",auth.id).neq("status","disabled").maybeSingle();

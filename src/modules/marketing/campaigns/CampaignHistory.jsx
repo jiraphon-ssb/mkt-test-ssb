@@ -24,7 +24,10 @@ export function CampaignHistory({ events, inventory, route, update, go, onOpen, 
   const scope = (route.ids?.length ? route.ids : (route.item ? [route.item] : [])).map((id) => inventory.index.get(id)).filter(
     Boolean,
   );
+  const target = route.observation;
   const match = (e) =>
+    (!target || (e.node.connectionId === target.account && String(e.node.campaign.externalId) === target.campaign &&
+      e.at === target.at)) &&
     (!scope.length || scope.some((n) => related(e.node, n))) && (!route.field || e.changes.some((c) => c.key === route.field)) &&
     [e.node.name, e.node.brand, e.node.campaign.name, e.node.externalId, e.note, ...e.changes.flatMap((c) => [c.label, c.a, c.b])]
       .join(" ").toLowerCase().includes((route.query ?? "").trim().toLowerCase());
@@ -47,7 +50,7 @@ export function CampaignHistory({ events, inventory, route, update, go, onOpen, 
   const subject = event && reportingNode(event.node);
   const ready = event && to <= through;
   const pair = ready && periodPair(subject, periods);
-  const clear = () => update({ item: "", ids: [], field: "", query: "", event: "", detail: false });
+  const clear = () => update({ observation: null, item: "", ids: [], field: "", query: "", event: "", detail: false });
   return (
     <>
       <div className="cw-between cw-toolbar">
@@ -68,6 +71,7 @@ export function CampaignHistory({ events, inventory, route, update, go, onOpen, 
               onChange={(field) => update({ field, detail: false })}
             />
           )}
+          {target && <button className="cw-link" onClick={clear}>ดูประวัติทั้งหมด</button>}
           {!!scope.length && (
             <button className="cw-link" onClick={clear}>
               ล้างขอบเขต · {scope.length === 1 ? scope[0].name : scope.length + " รายการ"}
@@ -86,7 +90,7 @@ export function CampaignHistory({ events, inventory, route, update, go, onOpen, 
         ? (
           <Empty title="ยังไม่มีประวัติการเปลี่ยนแปลงในขอบเขตนี้">
             <p>ต้องมีข้อมูลการตั้งค่าต่างกันอย่างน้อยสองครั้ง จึงจะเทียบค่าก่อนและหลังได้</p>
-            {events.length > 0 && <button className="cw-link" onClick={clear}>ดูประวัติทั้งหมด</button>}
+            {!target && events.length > 0 && <button className="cw-link" onClick={clear}>ดูประวัติทั้งหมด</button>}
           </Empty>
         )
         : (

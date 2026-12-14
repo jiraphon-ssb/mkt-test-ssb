@@ -8,10 +8,17 @@ export const TEAMDEE = {
 };
 export const REPORT_SCOPES = [GOOGLE_ADS_SCOPE, "https://www.googleapis.com/auth/analytics.readonly", "https://www.googleapis.com/auth/webmasters.readonly"];
 export const hasReports = (scopes) => REPORT_SCOPES.every(scope => scopes?.includes(scope));
-export function reportRange(days, now = new Date()) {
-  if (![7, 14, 28, 90].includes(days)) throw new Error("INVALID_RANGE");
+export function reportRange(days, now = new Date(), optimize = false, endDate = undefined) {
+  if (!Number.isInteger(days) || days < 1 || days > 90 ||
+    (!optimize && (![7, 14, 28, 90].includes(days) || endDate !== undefined))) throw new Error("INVALID_RANGE");
   const day = (offset) => new Date(+now + 7 * 3600000 - offset * 86400000).toISOString().slice(0, 10);
-  return { startDate: day(days), endDate: day(1) };
+  const end = endDate === undefined ? day(1) : endDate;
+  if (typeof end !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(end) || end > day(1) ||
+    !Number.isFinite(Date.parse(end)) || new Date(end).toISOString().slice(0, 10) !== end) throw new Error("INVALID_RANGE");
+  const offset = (Date.parse(day(0)) - Date.parse(end)) / 86400000;
+  // Limit the preceding comparison window as well. Only server-formatted dates enter queries.
+  if (offset + 2 * days - 1 > 200) throw new Error("INVALID_RANGE");
+  return { startDate: day(offset + days - 1), endDate: day(offset) };
 }
 const number = (v) => v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v);
 const metrics = ["sessions", "activeUsers", "keyEvents"];
@@ -30,8 +37,8 @@ const adRow = (row) => {
     clicks: number(m.clicks), impressions: number(m.impressions), conversions: number(m.conversions) };
 };
 
-export async function readReports({ token, days, fetch, optimize = false, now = new Date() }) {
-  const range = reportRange(days, now);
+export async function readReports({ token, days, fetch, optimize = false, now = new Date(), endDate = undefined }) {
+  const range = reportRange(days, now, optimize, endDate);
   async function post(url, body) {
     const res = await fetch(url, { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
       body: JSON.stringify(body), signal: AbortSignal.timeout(18000), redirect: "error" });

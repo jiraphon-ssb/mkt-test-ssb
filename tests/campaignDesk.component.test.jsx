@@ -330,3 +330,20 @@ it("lays out review like the chosen mockup", () => {
   expect(heads[3]).toBe("เปลี่ยนแปลง");
   expect(within(table).getAllByRole("rowheader").some((th) => th.textContent.includes("(เข้าเกณฑ์)"))).toBe(true);
 });
+it("opens the existing history for the exact Optimize account and observation", async () => {
+  const observation = { account: "live", campaign: "1", at: "2026-12-04T02:00:00Z" };
+  const connections = ["live","other"].map(id=>({id,brand_id:"b_td",provider:"google",currency:"USD"}));
+  ads = { cards: [], source: "meta_pilot", pilot: { status:"ready" }, connections };
+  fetchSettings.mockResolvedValue(connections.flatMap(({id}) => [2,4,6].map((day) => ({
+    connection_id:id, object_id:"1",campaign_id:"1",level:"campaign",object_name:id,
+    observed_at:"2026-12-0"+day+"T02:00:00Z",settings:{daily_budget:day*10},
+  }))));
+  render(<MemoryRouter initialEntries={[{ pathname:"/mkt/campaigns", state:{observation} }]}><CampaignsView /></MemoryRouter>);
+  await screen.findByText("$20.00");
+  expect(screen.getByText(/ประวัติที่พบ · 1/)).toBeTruthy();
+  const evidence = within(screen.getByText("$20.00").closest("article"));
+  expect(evidence.getByText("$40.00")).toBeTruthy();
+  expect(evidence.getByRole("heading", {name: "live"})).toBeTruthy();
+  expect(evidence.queryByText("$60.00")).toBeNull();
+  expect(screen.getByText("ก่อนและหลัง 7 วัน")).toBeTruthy();
+});

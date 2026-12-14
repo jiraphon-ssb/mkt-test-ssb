@@ -12,7 +12,7 @@ const monthOf = (iso) => ({ y: Number(iso.slice(0, 4)), m: Number(iso.slice(5, 7
 const addMonths = ({ y, m }, n) => { const d = new Date(y, m + n, 1); return { y: d.getFullYear(), m: d.getMonth() }; };
 const monthIndex = ({ y, m }) => y * 12 + m;
 
-export function DateRangePicker({ period, from, to, onChange, max = isoDay(new Date()), presets = PERIOD_PRESETS, className = "", through = null }) {
+export function DateRangePicker({ period, from, to, onChange, max = isoDay(new Date()), presets = PERIOD_PRESETS, className = "", through = null, rollingThrough = through }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState({ period, from, to });
   const [pending, setPending] = useState(null);
@@ -40,7 +40,7 @@ export function DateRangePicker({ period, from, to, onChange, max = isoDay(new D
 
   const presetLabel = presets.find((p) => p[0] === period)?.[1] ?? "กำหนดเอง";
   // through = วันสุดท้ายที่มีข้อมูล — ช่วง "ล่าสุด/นี้" ในตัวเลือกต้องตรงกับที่หน้าคิดจริง (ตรวจรอบ 28 ก.ย.)
-  const pickPreset = (key) => { const s = toShown(periodRange(key, null, null, new Date(), through)); setDraft({ period: key, ...s }); setPending(null); setView(addMonths(monthOf(s.to), -1)); };
+  const pickPreset = (key) => { const s = toShown(periodRange(key, null, null, new Date(), ["7d", "14d", "30d"].includes(key) ? rollingThrough : through)); setDraft({ period: key, ...s }); setPending(null); setView(addMonths(monthOf(s.to), -1)); };
   const clickDay = (iso) => {
     if (iso > max) return;
     if (!pending) { setPending(iso); setDraft({ period: "custom", from: iso, to: iso }); return; }

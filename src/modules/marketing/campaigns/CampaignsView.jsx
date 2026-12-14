@@ -1,4 +1,5 @@
 /* ตารางสามระดับ + ป๊อปอัปการตั้งค่าตาม mockup · ตารางคงอยู่ขณะดูรายละเอียด */
+import { useLocation } from "react-router-dom";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { exampleSettings } from "./campaignExamples.js";
 import { useCampaignSnapshots } from "./useCampaignSnapshots.js";
@@ -40,9 +41,13 @@ export function CampaignsView() {
   const { data, inBrandScope, brandFilter, brandIds, currentUser } = useApp();
   const todayLocal = isoDay(new Date());
   const [filters, setFilters] = useReportFilters(CAMPAIGN_FILTERS);
-  const [includeHistory, setIncludeHistory] = useState(false);
+  const { state } = useLocation();
+  const [observation] = useState(() => state?.observation);
+  const [includeHistory, setIncludeHistory] = useState(Boolean(observation));
+  const observedFrom = observation && Number.isFinite(Date.parse(observation.at))
+    ? shiftDay(isoDay(new Date(observation.at)), -8) : todayLocal;
   const ads = useAdsData({
-    needFrom: [factsNeedFrom(filters, todayLocal), shiftDay(todayLocal, includeHistory ? -75 : -31)].sort()[0],
+    needFrom: [observedFrom, factsNeedFrom(filters, todayLocal), shiftDay(todayLocal, includeHistory ? -75 : -31)].sort()[0],
     media: true,
   });
   const reportFilters = useMemo(
@@ -84,7 +89,7 @@ export function CampaignsView() {
       ),
     [ads.source, ads.metaBudgets, v.cards, todayLocal],
   );
-  const snapshot = useCampaignSnapshots(ads, todayLocal, v.brands);
+  const snapshot = useCampaignSnapshots(ads, todayLocal, v.brands, observation ? shiftDay(todayLocal, -200) : undefined);
   const examples = useMemo(() => ads.source === "mock" ? exampleSettings(todayLocal) : null, [ads.source, todayLocal]);
   const inventory = useMemo(
     () =>
@@ -155,6 +160,7 @@ export function CampaignsView() {
         snapshot,
         inventory,
         setIncludeHistory,
+        observation,
         v,
         filters: effectiveFilters,
         setFilters,

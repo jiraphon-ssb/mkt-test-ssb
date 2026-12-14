@@ -45,7 +45,9 @@ export function CampaignDesk(props) {
   const [tableState, changeTable] = useState(DEFAULT_TABLE);
   const [active, setActive] = useState("");
   const [editor, edit] = useState(null);
-  const [stack, navigate] = useState([HOME]);
+  const [stack, navigate] = useState(() => props.observation
+    ? [HOME, { page: "history", days: 7, detail: true, observation: props.observation }]
+    : [HOME]);
   /* ช่องให้หน้าควรตรวจวางปุ่มบนหัว (เกณฑ์ · จำนวนวัน) และตัวกรองข้างช่องทาง ตามแบบ campaigns-review */
   const [headSlot, setHeadSlot] = useState(null);
   const [filterSlot, setFilterSlot] = useState(null);
