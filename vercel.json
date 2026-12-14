@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
-    { "source": "/((?!assets/|favicon).*)", "destination": "/index.html" }
+    { "source": "/((?!assets/|favicon|brand/|about[.]html$|privacy[.]html$|google-app[.]css$).*)", "destination": "/index.html" }
   ]
 }
