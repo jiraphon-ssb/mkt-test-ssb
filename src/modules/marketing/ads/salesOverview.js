@@ -30,7 +30,7 @@ export const REVENUE_BASES = ["total", "new", "old"];
 export function revenueOf(x, basis = "total") {
   if (!x) return null;
   if (basis === "new") return x.revenueNew ?? null;
-  if (basis === "old") return x.revenue == null || x.revenueNew == null ? null : Math.max(0, x.revenue - x.revenueNew);
+  if (basis === "old") return x.revenue == null || x.revenueNew == null ? null : x.revenue - x.revenueNew;
   return x.revenue ?? null;
 }
 /** เป้ายอดตามฐาน · เป้าลูกค้าเก่า = เป้ารวม − เป้าลูกค้าใหม่ (ไม่มีเป้าใหม่ หรือเหลือ ≤ 0 = ไม่มีเป้า) */

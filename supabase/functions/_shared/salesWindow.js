@@ -28,7 +28,9 @@ function validate(rows, keys) {
       reject("SALES_PARTIAL_RESULT", "INVALID_N_" + row.kind.toUpperCase());
     if (amounts.includes(row.kind) && !numeric(row.amount))
       reject("SALES_PARTIAL_RESULT", "INVALID_AMOUNT_" + row.kind.toUpperCase());
-    if (amounts.includes(row.kind) && row.kind !== "pay" && +row.amount < 0)
+    // The CRM can return signed book and pay events. Both still have to match
+    // the independent money read, including sign, customer segment and count.
+    if (["won", "canc"].includes(row.kind) && +row.amount < 0)
       reject("SALES_PARTIAL_RESULT", "NEGATIVE_AMOUNT_" + row.kind.toUpperCase());
   }
 }

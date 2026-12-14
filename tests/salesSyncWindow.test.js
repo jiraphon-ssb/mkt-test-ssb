@@ -53,13 +53,34 @@ describe("sales-sync ใช้เฉพาะ API และฐานข้อม
   it("ตรวจ CRM และเป้าแบบอ่านอย่างเดียว ไม่เปิดรอบ ไม่แตะ TMK และไม่คืนรายการขาย", async () => {
     const options = { check: true, validateCrm: true };
     const good = await sync({ options, jk: [] });
-    expect(good.body).toEqual({ check: true, validated: true, ...range, read: 1, days: 9, goals: 0 });
+    expect(good.body).toEqual({ check: true, validated: true, ...range, read: 1, days: 9, goals: 0, negativeBooks: 0 });
     expect(fetch.mock.calls.every(([url]) => url.startsWith(env.SALES_API_URL + "/"))).toBe(true);
     const bad = await sync({ options, count: null });
     expect(bad.body).toEqual({ check: true, validated: false, error: "SALES_PARTIAL_RESULT", phase: "CONTROL", reason: "COUNT_UNAVAILABLE" });
     expect((await sync({ options: { validateCrm: true } })).status).toBe(400);
     expect(startRun).not.toHaveBeenCalled();
     expect(finishRun).not.toHaveBeenCalled();
+    expect(upsert).not.toHaveBeenCalled();
+  });
+  it("คงเครื่องหมายยอดยืนยันที่ตรวจตรงกันทั้งสองชุด ไม่หักซ้ำในยอดยกเลิก", async () => {
+    const main = [book, { ...book, n: 0, amount: "-250.25" }, { ...book, is_new: false, n: 0, amount: -10 }];
+    const result = await sync({ main, control: [...main].reverse(), tasks: ["crm", "goals"] });
+    expect(result.status).toBe(200);
+    expect(upsert).toHaveBeenCalledTimes(1);
+    expect(upsert.mock.calls[0][1][0]).toMatchObject({
+      gross_revenue: 8739.75, revenue_new: 8749.75, orders: 1, orders_new: 1, cancelled: 0, refunds: 0,
+    });
+    expect(finishRun.mock.calls.at(-1)[2].summary.ssb.negativeBooks).toBe(2);
+  });
+  it.each([
+    [[book, { ...book, amount: -10 }], [book, { ...book, amount: 10 }], "CONTROL_VALUES"],
+    [[{ ...book, amount: -10 }], undefined, "NEGATIVE_NEW_DAY"],
+    [[{ ...book, kind: "canc", amount: -10 }], undefined, "NEGATIVE_AMOUNT_CANC"],
+    [[{ ...book, kind: "won", amount: -10 }], undefined, "NEGATIVE_AMOUNT_WON"],
+  ])("ข้อมูลยังไม่พร้อมต้องหยุดทั้งตอนตรวจและตอนเขียน %#", async (main, control, reason) => {
+    const check = await sync({ main, control, options: { check: true, validateCrm: true } });
+    expect(check.body).toMatchObject({ validated: false, reason });
+    expect((await sync({ main, control })).body).toMatchObject({ error: "SALES_PARTIAL_RESULT", reason });
     expect(upsert).not.toHaveBeenCalled();
   });
   it("รับจำนวนแถวที่มีตัวเลขยืนยัน รวมถึงกรณี 0 แถว", () => {

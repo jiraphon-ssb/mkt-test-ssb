@@ -16,6 +16,7 @@ describe("ฐานยอด ลูกค้าเก่า (old)", () => {
     expect(revenueOf(x, "total")).toBe(400000);
     expect(revenueOf(x, "new")).toBe(150000);
     expect(revenueOf(x, "old")).toBe(250000);
+    expect(revenueOf({ revenue: 2200, revenueNew: 2400 }, "old")).toBe(-200);
     expect(revenueOf({ revenue: 400000, revenueNew: null }, "old")).toBeNull();
     expect(revenueOf(null, "old")).toBeNull();
   });

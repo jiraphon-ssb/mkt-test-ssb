@@ -90,9 +90,11 @@ export function factsToDailyRows(facts = [], { from, to, brands = SALES_SOURCE_B
         row.deposit_value += amount;
         break;
       case "book":
+        // Keep the signed value the CRM confirmed. A negative book entry is
+        // already included here, never charge it again as a cancellation.
         row.orders += n;
-        row.gross_revenue += Math.max(0, amount);
-        if (fact.is_new === true) { row.orders_new += n; row.revenue_new += Math.max(0, amount); }
+        row.gross_revenue += amount;
+        if (fact.is_new === true) { row.orders_new += n; row.revenue_new += amount; }
         break;
       case "pay":
         row.cash_received += amount;

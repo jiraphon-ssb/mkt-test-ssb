@@ -248,7 +248,11 @@ Deno.serve(async (request) => {
     const updated = new Date().toISOString();
     const rows = factsToDailyRows(facts, { from, to, confirmedEmpty }).map((row) => ({ ...row, source_updated_at: updated }));
     if (rows.length !== rangeDays * SALES_SOURCE_BRANDS.length) throw fail("SALES_PARTIAL_RESULT", { reason: "DAY_COUNT" });
-    return { read: facts.length, rows };
+    // business_daily_facts.revenue_new has a non-negative check. Reject before
+    // writing if the signed total cannot be represented in the current schema.
+    if (rows.some((row) => row.revenue_new < 0)) throw fail("SALES_PARTIAL_RESULT", { reason: "NEGATIVE_NEW_DAY" });
+    const negativeBooks = facts.filter((f) => f.kind === "book" && Number(f.amount) < 0).length;
+    return { read: facts.length, rows, negativeBooks };
   };
   const readGoals = async (months: string[]) => {
     const [goalRows, targetRows] = await Promise.all([call(goalsUrl(url, months)), call(targetsUrl(url, months))]);
@@ -263,10 +267,10 @@ Deno.serve(async (request) => {
   // a pipeline run or calling any writer, including TMK. No payload or customer data.
   if (validateCrm) {
     try {
-      const { read, rows } = await readCrm();
+      const { read, rows, negativeBooks } = await readCrm();
       phase = "GOALS";
       const goals = await readGoals(goalMonthsFor(today, from, to));
-      return json(request, { check: true, validated: true, from, to, read, days: rows.length, goals: goals.length });
+      return json(request, { check: true, validated: true, from, to, read, days: rows.length, goals: goals.length, negativeBooks });
     } catch (error) {
       const problem = crmProblem(error);
       return json(request, { check: true, validated: false, phase, error: problem.code, reason: problem.reason }, 422);
@@ -359,6 +363,7 @@ Deno.serve(async (request) => {
     const goalMonths = goalMonthsFor(today, from, to);
     if (tasks.includes("jkGoals")) jkGoals = await runJkGoals(goalMonths);
     let factsRead = 0;
+    let negativeBooks = 0;
     let written = 0;
     if (tasks.includes("crm")) {
       let rows;
@@ -366,6 +371,7 @@ Deno.serve(async (request) => {
         const result = await readCrm();
         rows = result.rows;
         factsRead = result.read;
+        negativeBooks = result.negativeBooks;
       } catch (error) {
         const problem = crmProblem(error);
         console.error("[sales-sync] facts", problem.code, phase, problem.reason);
@@ -403,7 +409,7 @@ Deno.serve(async (request) => {
     await finishRun(db, runId, {
       status,
       rowsRead: factsRead + jk.read, rowsWritten: written + jk.written + jkGoals.written,
-      summary: { brands: SALES_SOURCE_BRANDS, goals, months, jk, jkGoals, tasks, retryTasks, ssb: { read: factsRead, written, confirmedEmpty: confirmedEmpty.size } },
+      summary: { brands: SALES_SOURCE_BRANDS, goals, months, jk, jkGoals, tasks, retryTasks, ssb: { read: factsRead, written, negativeBooks, confirmedEmpty: confirmedEmpty.size } },
       errorCode: goals.error ?? jk.error ?? jkGoals.error,
     });
     console.log(`[sales-sync] ${trigger} ${from}→${to} facts=${factsRead} rows=${written} goals=${goals.written} jk=${jk.written}${goals.error ? ` goalsError=${goals.error}` : ""}${jk.error ? ` jkError=${jk.error}` : ""} jkGoals=${jkGoals.written}${jkGoals.error ? ` jkGoalsError=${jkGoals.error}` : ""}`);
