@@ -55,6 +55,46 @@ const options = (provider = "meta") => ({
 });
 
 describe("campaign settings sync", () => {
+  it("reads independent Meta pages together and never writes during verification", async () => {
+    const o = options();
+    let release, started = false;
+    const groupPage = new Promise((resolve) => { release = resolve; });
+    o.fetch.mockImplementation(async (url) => {
+      const path = new URL(url).pathname.split("/").at(-1);
+      if (path === "campaigns") return respond({ data: [campaign] });
+      if (path === "adsets") { started = true; return groupPage; }
+      expect(started).toBe(true);
+      release(respond({ data: [group] }));
+      return respond({ data: [ad] });
+    });
+    expect(await syncAdSettings({ ...o, checkOnly: true, requireInventory: true })).toEqual({ read: 3, written: 0, error: null });
+    expect(o.db.rpc).not.toHaveBeenCalled();
+  });
+  it("rejects missing levels for active accounts and does not write past the worker deadline", async () => {
+    const o = options();
+    o.fetch.mockImplementation(async () => respond({ data: [] }));
+    expect((await syncAdSettings({ ...o, requireInventory: true })).error).toBe("SETTINGS_INCOMPLETE");
+    expect((await syncAdSettings({ ...o, deadline: Date.now() - 1 })).error).toBe("SETTINGS_TIMEOUT");
+    expect(o.db.rpc).not.toHaveBeenCalled();
+  });
+  it("allows a complete 35s Meta read but rejects a slow page after its time limit", async () => {
+    vi.useFakeTimers();
+    try {
+      const o = options();
+      o.fetch.mockImplementation(async (url) => {
+        const name = new URL(url).pathname.split("/").at(-1);
+        if (name === "ads") await new Promise((resolve) => setTimeout(resolve, 35_000));
+        return respond({ data: [{ campaigns: campaign, adsets: group, ads: ad }[name]] });
+      });
+      const fast = syncAdSettings(o);
+      await vi.advanceTimersByTimeAsync(35_001);
+      expect((await fast).read).toBe(3);
+      const late = syncAdSettings({ ...o, deadline: Date.now() + 10_000 });
+      await vi.advanceTimersByTimeAsync(35_001);
+      expect((await late).error).toBe("SETTINGS_TIMEOUT");
+      expect(o.db.rpc).toHaveBeenCalledTimes(1);
+    } finally { vi.useRealTimers(); }
+  });
   it("reads all Graph pages with the token in the header and writes a sanitized snapshot batch only once", async () => {
     const o = options();
     for (

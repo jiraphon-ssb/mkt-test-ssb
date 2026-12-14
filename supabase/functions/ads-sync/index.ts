@@ -26,11 +26,15 @@ Deno.serve(async (request) => {
   let runId: string | null = null;
   let connectionId: string | null = null;
   let authorizationId: string | null = null;
+  const settingsDeadline = Date.now() + 95_000; // allow time for the RPC and reply inside the 110 s cron request
+  let settingsOnly = false;
   try {
     // คนกดเอง = team_lead · pg_cron เรียกผ่าน ads-cron = service role (ไม่มี user ผูกกับ run)
     const auth = isServiceRole(request) ? { db: adminClient(), user: null } : await requireTeamLead(request);
     db = auth.db;
     const body = await request.json().catch(() => ({}));
+    settingsOnly = body.mode === "settings_check" || body.mode === "settings_repair";
+    if (settingsOnly && auth.user) return json(request, { error: "SYNC_MODE_INVALID" }, 403);
     connectionId = typeof body.connectionId === "string" && UUID.test(body.connectionId) ? body.connectionId : null;
     if (!connectionId) throw syncError("CONNECTION_ID_REQUIRED");
 
@@ -51,6 +55,18 @@ Deno.serve(async (request) => {
     // เจ้าของ token ต้องยังเป็นสมาชิกที่ active — คนออกจากทีมแล้ว token ไม่ถูกใช้ต่อ
     if (!(await activeMemberUserIds(db)).has(authorization.user_id)) throw syncError("AUTHORIZATION_NOT_READY");
     if (authorization.expires_at && new Date(authorization.expires_at).getTime() <= Date.now()) throw syncError("META_TOKEN_INVALID");
+
+    // A settings repair is separate from spending and coverage. Do not open a facts
+    // run, touch budgets or change the connection, even on a failed preflight.
+    if (settingsOnly) {
+      if (connection.provider !== "meta") throw syncError("PROVIDER_NOT_SUPPORTED");
+      const checkOnly = body.mode === "settings_check";
+      const settings = await syncAdSettings({
+        db, connection, token: await decryptTokenFor(authorization, "meta"), version: graphVersion(),
+        loginCustomerId: null, fetch, sleep, facts: [], checkOnly, requireInventory: true, deadline: settingsDeadline,
+      });
+      return json(request, { mode: body.mode, ...settings }, settings.error ? 502 : 200);
+    }
 
     const mode = pickSyncMode(body.mode, connection);
     const config = connection.config ?? {};
@@ -147,12 +163,14 @@ Deno.serve(async (request) => {
     // Capture today's settings only. Historical backfills cannot reconstruct past settings.
     const settings = range.to === today ? await syncAdSettings({
       db, connection, token: metaToken ?? googleAccess, version: metaToken ? graphVersion() : null,
-      loginCustomerId: googleLogin, fetch, sleep, facts,
+      loginCustomerId: googleLogin, fetch, sleep, facts, deadline: settingsDeadline,
+      requireInventory: connection.provider === "meta" && facts.length > 0,
     }) : null;
     if (settings?.error) console.error("[ads-sync] settings", settings.error);
     return json(request, { runId, mode, from: range.from, to: range.to, rowsWritten: written, summary, budgets, settings });
   } catch (error) {
     const code = publicSyncCode(error);
+    if (settingsOnly) return json(request, { error: code }, statusFor(code));
     console.error("[ads-sync]", code, error instanceof Error ? error.message : error, (error as { detail?: string })?.detail ?? "");
     if (db && runId) {
       // A lost RPC response must not turn a committed success or a closed stale run into a new failure.

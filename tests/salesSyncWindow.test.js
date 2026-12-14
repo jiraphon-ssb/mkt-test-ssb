@@ -2,14 +2,14 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { exactCount, salesControl } from "../supabase/functions/_shared/salesWindow.js";
 import { FACT_COLUMNS } from "../supabase/functions/_shared/salesBridge.js";
 
-const { upsert, finishRun } = vi.hoisted(() => ({ upsert: vi.fn(), finishRun: vi.fn() }));
+const { upsert, finishRun, startRun } = vi.hoisted(() => ({ upsert: vi.fn(), finishRun: vi.fn(), startRun: vi.fn(() => "test") }));
 vi.mock("../supabase/functions/_shared/adsOAuth.ts", () => ({
   adminClient: () => ({ from: (table) => ({ upsert: (rows) => upsert(table, rows) }) }),
   isServiceRole: () => true, corsHeaders: () => ({}), requireTeamLead: vi.fn(),
   json: (_req, payload, status = 200) => Response.json(payload, { status }),
 }));
 vi.mock("../supabase/functions/_shared/pipelineRuns.ts", () => ({
-  startRun: () => "test", finishRun, runCode: (code, fallback) => code || fallback,
+  startRun, finishRun, runCode: (code, fallback) => code || fallback,
 }));
 
 const range = { from: "2026-09-01", to: "2026-09-03" };
@@ -31,7 +31,7 @@ beforeEach(() => {
 });
 afterAll(() => vi.unstubAllGlobals());
 
-async function sync({ main = [book], total, control = main, count, absent = [], jk, tasks, late = false } = {}) {
+async function sync({ main = [book], total, control = main, count, absent = [], jk, tasks, late = false, options = {} } = {}) {
   if (jk) Object.assign(env, { JK_API_URL: "https://tmk.invalid", JK_API_KEY: "test" });
   const reads = [];
   vi.stubGlobal("fetch", vi.fn(async (target, init) => {
@@ -45,11 +45,23 @@ async function sync({ main = [book], total, control = main, count, absent = [], 
     return url.searchParams.has("or") ? reply(control, count) : reply(main, total);
   }));
   const res = await handler(new Request("https://local.invalid", { method: "POST",
-    body: JSON.stringify(late ? { ...range, to: "2026-09-04" } : { ...range, tasks }) }));
+    body: JSON.stringify(late ? { ...range, to: "2026-09-04" } : { ...range, tasks, ...options }) }));
   return { status: res.status, body: await res.json(), reads };
 }
 
 describe("sales-sync ใช้เฉพาะ API และฐานข้อมูลจำลอง", () => {
+  it("ตรวจ CRM และเป้าแบบอ่านอย่างเดียว ไม่เปิดรอบ ไม่แตะ TMK และไม่คืนรายการขาย", async () => {
+    const options = { check: true, validateCrm: true };
+    const good = await sync({ options, jk: [] });
+    expect(good.body).toEqual({ check: true, validated: true, ...range, read: 1, days: 9, goals: 0 });
+    expect(fetch.mock.calls.every(([url]) => url.startsWith(env.SALES_API_URL + "/"))).toBe(true);
+    const bad = await sync({ options, count: null });
+    expect(bad.body).toEqual({ check: true, validated: false, error: "SALES_PARTIAL_RESULT", phase: "CONTROL", reason: "COUNT_UNAVAILABLE" });
+    expect((await sync({ options: { validateCrm: true } })).status).toBe(400);
+    expect(startRun).not.toHaveBeenCalled();
+    expect(finishRun).not.toHaveBeenCalled();
+    expect(upsert).not.toHaveBeenCalled();
+  });
   it("รับจำนวนแถวที่มีตัวเลขยืนยัน รวมถึงกรณี 0 แถว", () => {
     expect(exactCount("0-1/2")).toBe(2);
     expect(exactCount("*/0")).toBe(0);

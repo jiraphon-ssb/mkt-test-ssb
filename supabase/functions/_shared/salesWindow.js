@@ -7,7 +7,13 @@ const counted = ["inq", "lead", "book", "won", "canc"];
 const keyOf = (row) => row.brand + "|" + row.day;
 const numeric = (value) => (typeof value === "number" || (typeof value === "string" && value.trim() !== "")) &&
   Number.isFinite(Number(value));
-const reject = (code = "SALES_PARTIAL_RESULT") => { throw Object.assign(new Error(code), { code }); };
+// Only fixed validation labels may leave the worker, never a CRM value or row.
+const reject = (code, reason) => { throw Object.assign(new Error(code), { code, reason }); };
+
+export function requireRowCount(rows, count) {
+  if (count == null) reject("SALES_PARTIAL_RESULT", "COUNT_UNAVAILABLE");
+  if (count !== rows.length) reject("SALES_PARTIAL_RESULT", "COUNT_MISMATCH");
+}
 
 export function exactCount(header) {
   const count = /^(?:\d+-\d+|\*)\/(\d+)$/.exec(header ?? "");
@@ -18,8 +24,12 @@ function validate(rows, keys) {
   for (const row of rows) {
     if (!row || Object.keys(row).some((key) => !FACT_COLUMNS.includes(key))) reject("SALES_COLUMN_LEAK");
     if (!keys.has(keyOf(row)) || ![...counted, "pay", "lost", "nosale"].includes(row.kind)) reject("SALES_RESPONSE_INVALID");
-    if (counted.includes(row.kind) && (!numeric(row.n) || !Number.isInteger(+row.n) || +row.n < 0)) reject();
-    if (amounts.includes(row.kind) && (!numeric(row.amount) || (row.kind !== "pay" && +row.amount < 0))) reject();
+    if (counted.includes(row.kind) && (!numeric(row.n) || !Number.isInteger(+row.n) || +row.n < 0))
+      reject("SALES_PARTIAL_RESULT", "INVALID_N_" + row.kind.toUpperCase());
+    if (amounts.includes(row.kind) && !numeric(row.amount))
+      reject("SALES_PARTIAL_RESULT", "INVALID_AMOUNT_" + row.kind.toUpperCase());
+    if (amounts.includes(row.kind) && row.kind !== "pay" && +row.amount < 0)
+      reject("SALES_PARTIAL_RESULT", "NEGATIVE_AMOUNT_" + row.kind.toUpperCase());
   }
 }
 
@@ -42,10 +52,12 @@ export function salesControl(rows, range) {
   return {
     filter: "(" + filters.join(",") + ")",
     confirm(control, total) {
+      requireRowCount(control, total);
       validate(control, keys);
       const expected = rows.filter((r) => amounts.includes(r.kind)).map(signature).sort();
-      if (total !== control.length || control.length !== expected.length ||
-        control.map(signature).sort().some((item, i) => item !== expected[i])) reject();
+      if (control.length !== expected.length) reject("SALES_PARTIAL_RESULT", "CONTROL_SIZE");
+      if (control.map(signature).sort().some((item, i) => item !== expected[i]))
+        reject("SALES_PARTIAL_RESULT", "CONTROL_VALUES");
       return empty;
     },
   };

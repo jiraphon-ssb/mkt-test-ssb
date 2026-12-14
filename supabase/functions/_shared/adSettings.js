@@ -48,7 +48,7 @@ export function metaSettingsUrl(edge, version, accountId) {
   if (!Object.hasOwn(META_FIELDS, edge) || !/^v\d+\.\d+$/.test(version) || !/^\d+$/.test(id)) throw syncError("ACCOUNT_ID_INVALID");
   const url = new URL(`https://graph.facebook.com/${version}/act_${id}/${edge}`);
   url.searchParams.set("fields", META_FIELDS[edge]);
-  url.searchParams.set("limit", edge === "campaigns" ? "200" : "75");
+  url.searchParams.set("limit", edge === "campaigns" ? "200" : edge === "adsets" ? "150" : "100");
   return url.toString();
 }
 function locationText(geo) {
@@ -257,12 +257,13 @@ export function settingsFromReports(facts, connection) {
 export async function readSettings({ connection, version, token, loginCustomerId, fetch, sleep, facts }) {
   const accountId = connection.external_account_id;
   if (connection.provider === "meta") {
-    const blocks = {};
-    for (const edge of Object.keys(META_FIELDS)) {
-      const page = await fetchAllPages(metaSettingsUrl(edge, version, accountId), { fetch, token, sleep, maxRetries: 1 });
-      blocks[edge] = page.rows;
-    }
-    return normalizeMetaSettings(blocks, connection);
+    // Validate the account first. Then overlap the two independent page chains,
+    // keeping cursors sequential within each and committing only complete batches.
+    const readEdge = async (edge) =>
+      (await fetchAllPages(metaSettingsUrl(edge, version, accountId), { fetch, token, sleep, maxRetries: 1 })).rows;
+    const campaigns = await readEdge("campaigns");
+    const [adsets, ads] = await Promise.all([readEdge("adsets"), readEdge("ads")]);
+    return normalizeMetaSettings({ campaigns, adsets, ads }, connection);
   }
   if (connection.provider === "google") {
     const blocks = {};
@@ -289,15 +290,29 @@ export async function readSettings({ connection, version, token, loginCustomerId
   throw syncError("PROVIDER_NOT_SUPPORTED");
 }
 
-export async function syncAdSettings({ db, connection, token, version, loginCustomerId, fetch, sleep, facts, now = new Date() }) {
+export async function syncAdSettings({ db, connection, token, version, loginCustomerId, fetch, sleep, facts, now = new Date(),
+  checkOnly = false, deadline = Infinity, requireInventory = false }) {
   // Optional reads run only after facts have committed. Never surface provider text or credentials.
+  const controller = new AbortController();
+  const budget = Math.min(connection.provider === "meta" ? 75_000 : 25_000, deadline - Date.now());
+  if (budget <= 0) return { read: 0, written: 0, error: "SETTINGS_TIMEOUT" };
+  const timer = setTimeout(() => controller.abort(), budget);
   try {
-    const signal = AbortSignal.timeout(25_000);
-    const guardedFetch = (url, options) => fetch(url, { ...options, redirect: "error", signal });
-    const rows = await readSettings({ connection, token, version, loginCustomerId, fetch: guardedFetch, sleep, facts });
+    const signal = controller.signal;
+    const guardedFetch = (url, options) => {
+      signal.throwIfAborted();
+      return fetch(url, { ...options, redirect: "error", signal });
+    };
+    const pause = async (ms) => { signal.throwIfAborted(); await sleep(ms); };
+    const rows = await readSettings({ connection, token, version, loginCustomerId, fetch: guardedFetch, sleep: pause, facts });
+    signal.throwIfAborted();
     const unique = new Map(rows.map((r) => [r.level + ":" + r.object_id, r]));
     if (unique.size !== rows.length) throw syncError("SETTINGS_ROW_INVALID");
-    if (!rows.length) return { read: 0, written: 0, error: null };
+    if (requireInventory && ["campaign", "adset", "ad"].some((level) => !rows.some((r) => r.level === level))) {
+      return { read: 0, written: 0, error: "SETTINGS_INCOMPLETE" };
+    }
+    if (checkOnly || !rows.length) return { read: rows.length, written: 0, error: null };
+    clearTimeout(timer);
     const { data, error } = await db.rpc("record_ad_settings", {
       p_connection_id: connection.id,
       p_observed_at: now.toISOString(),
@@ -306,6 +321,9 @@ export async function syncAdSettings({ db, connection, token, version, loginCust
     if (error) return { read: rows.length, written: 0, error: "SETTINGS_WRITE_FAILED" };
     return { read: rows.length, written: data, error: null };
   } catch {
-    return { read: 0, written: 0, error: "SETTINGS_READ_FAILED" };
+    return { read: 0, written: 0, error: controller.signal.aborted ? "SETTINGS_TIMEOUT" : "SETTINGS_READ_FAILED" };
+  } finally {
+    clearTimeout(timer);
+    controller.abort();
   }
 }
