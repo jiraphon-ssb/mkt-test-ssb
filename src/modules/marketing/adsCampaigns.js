@@ -9,7 +9,7 @@ import { cardAnchorISO } from "./mktAnalytics.js";
 import { isoDay, periodRange } from "./adsScope.js";
 import { snapshotKey } from "./campaigns/campaignProfiles.js";
 import {
-  ACTION_RULES, adFactRows, adPlatformOf, adsCreativeRows, brandCplIndex, cplKey, adsDailySeries, fillDailySeries, budgetOf, budgetPace,
+  ACTION_RULES, addMetric, adFactRows, adPlatformOf, adsCreativeRows, brandCplIndex, cplKey, adsDailySeries, fillDailySeries, budgetOf, budgetPace,
   change, decideAction, deliveryOf, normalizeAdPlatform, roasOf, share,
 } from "./adsOverview.js";
 
@@ -45,9 +45,15 @@ export function rollup(cards) {
     if (m.spend == null || m.leads == null) t.complete = false;
     t.spend += m.spend ?? 0; t.leads += m.leads ?? 0;
     t.revenue = t.revenue == null || m.revenue == null ? null : t.revenue + m.revenue;   // ไม่รู้แม้ใบเดียว = null ไม่ใช่ ฿0
-    t.impressions += m.impressions ?? 0; t.clicks += m.clicks ?? m.link_clicks ?? 0; t.reach += m.reach ?? 0;
+    t.impressions = addMetric(t.impressions, m.impressions);
+    t.clicks = addMetric(t.clicks, m.clicks);
+    t.reach = addMetric(t.reach, m.reach);
     /* ไม่มีเลย = null (ห้ามเดาจากคลิกทั้งหมด) · ตัวหารนับเฉพาะวันที่มีข้อมูลคลิกลิงก์ (ชุด A ข้อ 15 — ข้อมูลเก่าไม่มีช่องนี้) */
-    if (m.link_clicks != null) { t.linkClicks = (t.linkClicks ?? 0) + m.link_clicks; t.linkImpressions += m.impressions ?? 0; t.linkSpend += m.spend ?? 0; }
+    if (m.link_clicks != null) {
+      t.linkClicks = (t.linkClicks ?? 0) + m.link_clicks;
+      t.linkImpressions = addMetric(t.linkImpressions, m.impressions);
+      t.linkSpend = addMetric(t.linkSpend, m.spend);
+    }
   }
   return t;
 }

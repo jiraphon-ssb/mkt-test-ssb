@@ -8,22 +8,12 @@ import { demoMetaBudgets } from "../optimize/demoBudgets.js";
 import { campaignDeliveryOf, statusSnapshotNote } from "../creatives/creativeStatus.js";
 import { compareRange, dataCutoff, effectiveCompare, isoDay, periodRange, syncedThrough } from "../adsScope.js";
 import { combineTargets, normalizeTargets, periodForTargets, plansFromTargets } from "../adsTargets.js";
-import { campaignSalesSummary, combineGoalTargets, goalTargetsByBrand, plansFromSalesGoals } from "../ads/salesOverview.js";
+import { campaignSalesSummary, salesSpendByBrand, salesTargetsForScope, plansFromSalesGoals } from "../ads/salesOverview.js";
 import { SALES_BRAND_IDS } from "../ads/syncSources.js";
 import { campaignRuleOpts, normalizeOptimizeRules } from "../optimize/optimizeRules.js";
 
 export const campaignBudgetIndex = (snapshots) =>
   latestBudgets(snapshots, (row) => row.connection_id && row.campaign_id ? campaignGroupKey(row) : row.campaign_id);
-
-/* เป้ารวมจากระบบขาย: แบรนด์ที่เลือก หรือถ่วงรวมแบรนด์ที่มีแหล่งยอดขาย (แบรนด์รอเชื่อมไม่ดึงเป้ารวมเป็น null) */
-function realGoalTargets(brands, selectedBrand, salesTargets, salesGoals, goalMonth) {
-  if (selectedBrand !== "all") return salesTargets.get(selectedBrand) ?? {};
-  const rows = new Map((salesGoals ?? []).filter((goal) => String(goal.month).slice(0, 10) === goalMonth).map((goal) => [goal.brand_id, goal]));
-  return combineGoalTargets(brands.filter((b) => SALES_BRAND_IDS.includes(b.id)).map((b) => ({
-    targets: salesTargets.get(b.id) ?? {},
-    weights: { budget: rows.get(b.id)?.ad_budget, revenue: rows.get(b.id)?.sales_target, inquiries: rows.get(b.id)?.inquiry_target },
-  })));
-}
 
 /** ค่าที่ตัวกรองสถานะใช้ — "ไม่มีโฆษณาเปิด" (idle) นับเป็นปิดอยู่ เดิมแถวขึ้นจุดปิดแต่ตัวกรอง "ปิดอยู่" หาไม่เจอ (ทดสอบละเอียด 27 ก.ย.) */
 export const deliveryFilterKey = (row) => { const key = campaignDeliveryOf(row).key; return key === "idle" ? "paused" : key; };
@@ -52,8 +42,9 @@ export function buildCampaignsModel({ data, ads, inBrandScope, brandFilter, filt
     /* ข้อมูลจริง = เป้าและงบ Meta จากระบบขายของพี่ทัช (แท็บเป้าของเราถอดแล้ว) · ข้อมูลจำลอง = ค่าที่เคยบันทึกไว้ในตั้งค่า (สาธิตอย่างเดียว) */
     const real = ads.source === "meta_pilot";
     const goalMonth = `${(period === "mtd" ? todayLocal : shownTo).slice(0, 7)}-01`;
-    const salesTargets = real ? goalTargetsByBrand(ads.salesGoals, goalMonth) : null;
-    const targets = real ? Object.fromEntries(salesTargets) : data.settings?.ads_control?.targets ?? {};
+    const salesTargets = real ? salesTargetsForScope(ads.salesGoals, goalMonth, revenueBasis) : null;
+    const brandIds = brands.filter((b) => selectedBrand === "all" || b.id === selectedBrand).map((b) => b.id);
+    const targets = real ? Object.fromEntries(brands.map(({ id }) => [id, salesTargets([id])])) : data.settings?.ads_control?.targets ?? {};
     const { adBudgets } = real
       ? plansFromSalesGoals({ goals: ads.salesGoals, month })
       : plansFromTargets({ targets, adBudgets: data.ad_budgets ?? [], month, channelsByBrand: adChannelsByBrand(scopedAll, periodRange("mtd", null, null, now)) });
@@ -92,14 +83,16 @@ export function buildCampaignsModel({ data, ads, inBrandScope, brandFilter, filt
     return {
       rows, rules, brands, selectedBrand, byBrand: brandSums.byBrand, cards: scoped, prevRange: before, budgetFor,
       /* เป้า: แบรนด์ที่เลือก หรือรวมทุกแบรนด์ในขอบเขต — ตัวเลขจริงเทียบใน CampaignsTable (ตามมุมมองที่กรองอยู่) */
-      goalTargets: real ? realGoalTargets(brands, selectedBrand, salesTargets, ads.salesGoals, goalMonth)
+      goalTargets: real ? salesTargets(brandIds.filter((id) => SALES_BRAND_IDS.includes(id)))
         : selectedBrand === "all" ? combineTargets(brands.map((b) => targets[b.id])) : normalizeTargets(targets[selectedBrand]),
       targetPeriod: periodForTargets({ monthView: period === "mtd", from: shownFrom, to: dataTo, today: todayLocal }),
       salesSummary: real ? campaignSalesSummary({
         sales: ads.sales, from: shownFrom, to: dataTo, sourceBrandIds: SALES_BRAND_IDS, basis: revenueBasis,
-        brandIds: (selectedBrand === "all" ? brands : brands.filter((b) => b.id === selectedBrand)).map((b) => b.id),
+        brandIds, requireComplete: true,
         names: Object.fromEntries(brands.map((b) => [b.id, b.name])),
-        spendByBrand: Object.fromEntries(brands.map((b) => [b.id, filtered.filter((r) => r.brandId === b.id).reduce((n, r) => n + (r.spend ?? 0), 0)])),
+        spendByBrand: salesSpendByBrand(scopedAll, range, {
+          today: todayLocal, accountHealth: ads.pilot?.summary?.accountHealth, from: ads.pilot?.summary?.from,
+        }),
       }) : null,
       channelList: adsChannelList(scopedAll), scopeEmpty: all.length === 0, dataThrough, cutoff,
       range: dataTo >= todayLocal ? { ...range, provisional: true } : range,

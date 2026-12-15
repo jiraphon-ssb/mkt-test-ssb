@@ -158,8 +158,8 @@ describe("อัตราส่วนภาพรวมนับทุกแบ�
 
   it("ROAS · %Ads · CAC ภาพรวม = ทุกแบรนด์ (รวม JUNTAKARN)", () => {
     expect(item("roas")).toBeCloseTo(1200000 / 150000, 4);        // ไม่ใช่ 1,000,000 ÷ 100,000
-    // %Ads: TEAMDEE หารยอดลูกค้าใหม่ 400,000 · JUNTAKARN หารยอดรวม 200,000 (เป้า TMK ไม่มีเป้าลูกค้าใหม่ — อาร์ต 10 ธ.ค. 69)
-    expect(item("pctAds")).toBeCloseTo(150000 / 600000, 4);
+    expect(item("pctAds")).toBeCloseTo(150000 / 1200000, 4);
+    expect(v.summary.businessRates.pctAds).toBeCloseTo(150000 / 600000, 4);
     expect(item("cac")).toBeCloseTo(150000 / 100, 4);             // ออเดอร์ลูกค้าใหม่ 60 + 40
   });
   it("ขั้น funnel ยังนับเฉพาะแบรนด์ที่เก็บครบ · CPL ใช้ฐานเดียวกับ Lead", () => {
@@ -198,9 +198,11 @@ describe("ฐานของเป้าภาพรวมตรงกับฐ�
     filters: { ...base, period: "custom", from: "2026-09-01", to: "2026-09-01", compare: "previous" },
   });
 
-  it("เป้า ROAS ถ่วงด้วยงบของทุกแบรนด์ (ฐานเดียวกับ ROAS จริง)", () => {
+  it("เป้า ROAS ผสมอยู่เฉพาะเกณฑ์ธุรกิจ และงดถ่วงเพดานหากไม่มีเป้าลูกค้าใหม่", () => {
     // (10 × 200,000 + 5 × 100,000) ÷ 300,000
-    expect(v.goals.overall.roas?.target).toBeCloseTo((10 * 200000 + 5 * 100000) / 300000, 4);
+    expect(v.goals.overall.roas.target).toBeNull();
+    expect(v.goals.overall.business.roas).toBeCloseTo((10 * 200000 + 5 * 100000) / 300000, 4);
+    expect(v.goals.overall.business.pctAds).toBeNull();
   });
   it("เป้าขั้น funnel ยังเป็นของแบรนด์ที่เก็บครบ", () => {
     expect(v.goals.overall.inquiries?.monthTarget).toBe(2000);

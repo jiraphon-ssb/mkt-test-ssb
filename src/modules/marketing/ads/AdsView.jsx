@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import { useApp } from "../useMkt.jsx";
 import { change } from "../adsOverview.js";
 import { paceFlag, paceTone, trendPaceState } from "./paceEngine.js";
-import { fmtCompact, fmtInt, fmtMoney, fmtPct, fmtNum } from "../dash/charts/theme.js";
+import { displayedBalance, fmtCompact, fmtInt, fmtMoney, fmtPct, fmtNum } from "../dash/charts/theme.js";
 import { PlatformIcon } from "./PlatformIcon.jsx";
 import { AdsWorkspace } from "./AdsWorkspace.jsx";
 import { Dropdown } from "../ui/Dropdown.jsx";
@@ -41,7 +41,7 @@ const fmtMetric = (fmt, v) => {
 export function SalePipeline({ items, worstKey = null, row = false, title = true, goals = null, gauge = false, vsLabel = null, previousLabel }) {   // export ไว้ให้เทสระดับหน้าจอเรียกตรงได้
   const stages = gauge ? items.filter(item => !item.unsupported) : items;
   const cards = stages.map((it) => {
-    const d = change(it.value, it.before);
+    const d = it.partial || it.previousPartial ? null : change(it.value, it.before);
     const { good, word: trendWord } = trendOf(d, it.sense === "lower" ? "lower" : "higher");   // < 5% = ทรงตัว (ตรวจรอบ 28 ก.ย.)
     /* ฐานเล็ก (ต่ำกว่า 10) — % แกว่งแรงจากส่วนต่างไม่กี่หน่วย อย่าให้สีตะโกน */
     const tiny = it.fmt === "int" && (it.value ?? 0) < 10 && (it.before ?? 0) < 10;
@@ -49,10 +49,10 @@ export function SalePipeline({ items, worstKey = null, row = false, title = true
     /* โหมด gauge (หน้า Overview): บนจอเหลือแค่ค่าของขั้น + จังหวะ — บริบทที่เหลือย้ายมาอยู่ในไอคอน i
        (อาร์ต 21 ก.ย. 69: "ข้อมูลไม่จำเป็นเยอะเกิน เอาไปอยู่ในไอคอน i เพื่ออธิบายแทน") */
     if (gauge) {
-      const paceValue = goal ? (goal.kind === "higher" ? goal.pace : goal.pct) : null;
+      const paceValue = goal && !it.partial ? (goal.kind === "higher" ? goal.pace : goal.pct) : null;
       /* บริบทที่ไม่ใช้ตัดสินใจ อยู่ในไอคอน i (อาร์ต 21 ก.ย. 69: "ข้อมูลไม่จำเป็นเยอะเกิน") */
       const tip = [it.sub,
-        goal?.pct != null ? `ทำได้ ${fmtNum(goal.pct * 100, 2)}% ของเป้าเดือน` : null,
+        !it.partial && goal?.pct != null ? `ทำได้ ${fmtNum(goal.pct * 100, 2)}% ของเป้าเดือน` : null,
       ].filter(Boolean);
       return (
         <div className="aw-metric ads-stage" key={it.key}>
@@ -68,7 +68,8 @@ export function SalePipeline({ items, worstKey = null, row = false, title = true
           </div>
           <div className="aw-metric-foot">
             {/* ขั้นที่ไม่มีค่าเลย = ประโยคเดียว (รีวิว UX 25 ก.ย.: เดิมไล่ "ยังไม่ตั้งเป้า · เทียบเดือนก่อนไม่ได้" ซ้ำทุกกล่อง) */}
-            {it.value == null ? <span className="zinc">ยังไม่มีข้อมูล</span> : <>
+            {it.value == null ? <span className="zinc">ยังไม่มีข้อมูล</span>
+              : it.partial ? <span className="zinc">เฉพาะวันที่มีข้อมูล</span> : <>
             {vsLabel ? null : goal?.target === 0 ? <span className="zinc">เป้าเป็นศูนย์ จึงไม่คิดเปอร์เซ็นต์</span>
               : goal?.state === "set" && paceValue != null
               ? <span className={goal.tone}><span className="sf-phrase">จังหวะ <b>{fmtNum(paceValue * 100, 2)}%</b></span>{" "}<span className="sf-phrase">{goal.text}</span></span>
@@ -209,6 +210,7 @@ export function ChannelCard({ c, monthView = true, real = false, asOfText: pageA
   const asOfText = c.dataThrough ? thDay(c.dataThrough) : pageAsOf;
   const shouldLabel = asOfText === "วันนี้" ? "ควรใช้วันนี้" : `ควรใช้ถึง ${asOfText}`;
   const hasBudget = c.budget != null && c.pace.used != null;
+  const balance = c.pace.remaining == null ? null : displayedBalance(c.budget, c.spend);
   return (
     <div className="ads-chan-card ch-card">
       {/* ป้ายข้อมูลค้างอยู่ในหัวการ์ด — เดิมเป็นบรรทัดใต้หัว ดันการ์ด Google ต่ำกว่าใบข้าง ๆ (ตรวจ 10 ธ.ค. 69) · เหตุผลเต็มอยู่ใน title + ปุ่ม i ของงบ */}
@@ -258,7 +260,7 @@ export function ChannelCard({ c, monthView = true, real = false, asOfText: pageA
         <dl className="aw-facts ch-facts">
           <div><dt>{shouldLabel}</dt><dd>{fmtMoney(c.pace.expectedSpend)}</dd></div>
           {/* ติดลบ = ใช้เกินงบ — เดิมขึ้น "งบคงเหลือ ฿-7,780.32" (ชุด C ข้อ 13) */}
-          <div><dt>{c.pace.remaining != null && c.pace.remaining < 0 ? "ใช้เกินงบ" : "งบคงเหลือ"}</dt><dd>{c.pace.remaining != null ? fmtMoney(Math.abs(c.pace.remaining)) : "—"}</dd></div>
+          <div><dt>{balance < 0 ? "ใช้เกินงบ" : "งบคงเหลือ"}</dt><dd>{balance != null ? fmtMoney(Math.abs(balance)) : "—"}</dd></div>
           <div><dt>คาดใช้สิ้นเดือน</dt><dd>{c.pace.forecast != null ? fmtMoney(c.pace.forecast) : "—"}</dd></div>
           <div><dt>เฉลี่ย/วัน</dt><dd>{c.pace.average != null ? fmtMoney(c.pace.average) : "—"}</dd></div>
           <div><dt>เหลือเวลา</dt><dd>{c.pace.daysLeft != null ? `${c.pace.daysLeft} วัน` : "—"}</dd></div>

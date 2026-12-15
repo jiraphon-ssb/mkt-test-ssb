@@ -19,6 +19,14 @@ const goals = {
 const show = () => render(<SalePipeline row gauge items={items} goals={goals} worstKey="qualified" />);
 
 describe("SalePipeline โหมด gauge", () => {
+  it("วันที่กรอกไม่ครบยังแสดงจำนวนที่ทราบ แต่งดตัดสินจังหวะและการเปลี่ยนแปลง", () => {
+    render(<SalePipeline row gauge items={[{ ...items[0], partial:true, before:1000 }, { ...items[1], previousPartial:true }]} goals={goals} />);
+    const first=screen.getByText("1,293").closest(".aw-metric");
+    expect(first.textContent).toContain("เฉพาะวันที่มีข้อมูล");
+    expect(first.textContent).not.toMatch(/เหนือแผน|เดือนก่อน|124\.13%/);
+    expect(screen.getByText("เทียบเดือนก่อนไม่ได้")).toBeTruthy();
+    expect(screen.getByText("ข้อมูลไม่ครบช่วง")).toBeTruthy();
+  });
   it("บนจอเหลือ ค่า + จังหวะ + สถานะ — เป้าเดือน/ทำได้/ที่มา ต้องไม่อยู่บนจอ", () => {
     show();
     // ค่าจริง / เป้าเดือน คู่กัน (อาร์ตขอ 21 ก.ย. ค่ำ)

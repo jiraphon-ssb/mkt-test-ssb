@@ -98,7 +98,8 @@ export function factsToDailyRows(facts = [], { from, to, brands = SALES_SOURCE_B
         // Keep the signed value the CRM confirmed. A negative book entry is
         // already included here, never charge it again as a cancellation.
         row.orders += n;
-        if (n > 0 && typeof fact.is_new !== "boolean") row.orders_split_known = false;
+        // A signed adjustment can change sales even when it adds no orders.
+        if ((n > 0 || amount !== 0) && typeof fact.is_new !== "boolean") row.orders_split_known = false;
         row.gross_revenue += amount;
         if (fact.is_new === true) { row.orders_new += n; row.revenue_new += amount; }
         break;

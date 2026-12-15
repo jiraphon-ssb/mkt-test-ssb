@@ -116,6 +116,12 @@ export function fmtNum(value, digits = 2) {
 /** ค่าตัด 2 ตำแหน่งแบบเดียวกับที่ fmtNum แสดง — ใช้ตัดสินเกณฑ์ให้ตรงกับตัวเลขบนจอ
     คูณ 100 ก่อนแล้วล้างเศษ float (8.2×100 = 819.9999… ถ้าตัดตรงๆ ได้ 8.19 · รีวิวโค้ด 28 ก.ย.) */
 export const trunc2 = (x) => Math.trunc(Number((x * 100).toFixed(6))) / 100;
+// Google ส่งเศษสตางค์ คงความละเอียดเต็มไว้คิดอัตรา แต่ผลต่างบนจอต้องบวกกลับเป็นยอดที่แสดงได้
+export function displayedBalance(budget, spend) {
+  if (unknown(budget) || unknown(spend)) return null;
+  const cents = value => Math.round(trunc2(Number(toNum(value).toFixed(6))) * 100);
+  return (cents(budget) - cents(spend)) / 100;
+}
 export const fmtInt = (value) => {
   if (unknown(value)) return "—";
   const n = toNum(value) + 0;   // -0 → 0 (เดิมขึ้น "-0")

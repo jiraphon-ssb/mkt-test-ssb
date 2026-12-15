@@ -2,10 +2,10 @@
 import { scopeFreshness } from "../ads/adsFreshness.js";
 import { analyticsCards } from "../mktAnalytics.js";
 import { summarize } from "../campaigns/campaignInsights.js";
-import { adFactRows, adsDailySeries, adChannelsByBrand, adsByBrandChannel, adsChannelList, adsCompanySummary, adsSalePipeline, filterByChannel, revenueBasisCards, share } from "../adsOverview.js";
+import { adFactRows, adsDailySeries, adChannelsByBrand, adsByBrandChannel, adsChannelList, adsCompanySummary, adsSalePipeline, change, filterByChannel, revenueBasisCards, share } from "../adsOverview.js";
 import { compareRange, dataCutoff, syncedThrough, effectiveCompare, isoDay, periodRange, sameDatesLastMonth, rangeLabel } from "../adsScope.js";
 import { combineTargets, goalsFor, normalizeTargets, periodForTargets, pipelineValues, plansFromTargets } from "../adsTargets.js";
-import { applySalesToBrands, applySalesToSummary, cashSummary, combineGoalTargets, goalTargetsByBrand, plansFromSalesGoals, salesFactsByBrand, salesPipeline } from "./salesOverview.js";
+import { applySalesToBrands, applySalesToSummary, cashSummary, salesSpendByBrand, salesTargetsForScope, plansFromSalesGoals, salesFactsByBrand, salesPipeline } from "./salesOverview.js";
 import { FUNNEL_STAGE_KEYS, funnelStagesOf, metricCoverage } from "./salesFacts.js";
 import { SALES_BRAND_IDS } from "./syncSources.js";
 import { monthClockAsOf, paceOf } from "./paceEngine.js";
@@ -31,7 +31,7 @@ function metaChats(rows) {
 export function buildOverviewModel({ data, ads, inBrandScope, brandFilter, filters }) {
   /* เดือนนี้มีเป้า/จังหวะ/คาดการณ์รายเดือน · ช่วงอื่นคิดเฉพาะวันที่เลือกและเทียบช่วงก่อน
      ห้ามเอายอดช่วงสั้นไปหารเป้าทั้งเดือน — AdsWorkspace แยกการนำเสนอตาม monthView */
-  const { period = "mtd", from: customFrom = null, to: customTo = null, compare: chosenCompare, channel, basis: revenueBasis } = filters;
+  const { period = "mtd", from: customFrom = null, to: customTo = null, compare: chosenCompare, channel, basis: revenueBasis = "total" } = filters;
   const compare = effectiveCompare(period, chosenCompare);
     const brands = (data.brands ?? []).filter(({ id, active }) => active !== false &&
       (brandFilter === "all" || brandFilter === id || (brandFilter === "multi" && inBrandScope({ brand_id: id }))));
@@ -79,10 +79,15 @@ export function buildOverviewModel({ data, ads, inBrandScope, brandFilter, filte
         month: planMonth, channelsByBrand: adChannelsByBrand(scopedAll, monthView ? monthRange : range),
       });
     const planDay = monthView ? paceDay : shownTo;
+    const spendCoverage = { today, accountHealth: ads.pilot?.summary?.accountHealth, from: ads.pilot?.summary?.from };
+    const currentSpend = real ? salesSpendByBrand(scopedAll, sumRange, spendCoverage) : null;
+    const previousSpend = real ? salesSpendByBrand(scopedAll, prevRange, spendCoverage) : null;
     const metaTotals = adsByBrandChannel(scopedAll, sumRange, brands, plans.adBudgets, planDay, plans.salesTargets, prevRange).map((row) => {
-      const own = ads.pilot?.summary?.accountHealth?.filter((a) => a.brandId === row.id) ?? [];
-      const unavailable = own.some((a) => a.blocked || !a.through || (dataTo > a.through && dataTo < today));
-      return unavailable ? { ...row, incompleteAds: true, spend: null, spendChangePct: null } : row;
+      if (!real) return row;
+      const spend = currentSpend[row.id] ?? null;
+      const prevSpend = previousSpend[row.id] ?? null;
+      const incompleteAds = spend == null && !row.channels.some((c) => c.foreignCurrency);
+      return { ...row, spend, prevSpend, incompleteAds, spendChangePct: change(spend, prevSpend) };
     });
     const selectedRows = adFactRows(scoped, sumRange);
     const dayRange = (r) => ({ requireComplete: true, from: isoDay(new Date(r.start)), to: isoDay(new Date(new Date(r.end).getTime() - 1)), today });
@@ -160,31 +165,30 @@ export function buildOverviewModel({ data, ads, inBrandScope, brandFilter, filte
       });
       const allRatios = new Map(["roas", "pctAds", "cac"].map((key) => [key, allPipeline.items.find((item) => item.key === key)]));
       overallPipeline = { ...overallPipeline, items: overallPipeline.items.map((item) => allRatios.get(item.key) ?? item) };
-      const targets = goalTargetsByBrand(ads.salesGoals, goalMonth, revenueBasis);
-      const goalRows = new Map((ads.salesGoals ?? []).filter((goal) => String(goal.month).slice(0, 10) === goalMonth).map((goal) => [goal.brand_id, goal]));
       /* เป้าภาพรวมต้องนับ "ชุดแบรนด์เดียวกับตัวเลขจริงที่มันเทียบ" — ซึ่งบนการ์ดภาพรวมมีสองชุด
            · ขั้น funnel + CPL = แบรนด์ที่เก็บครบทุกขั้น (JUNTAKARN ไม่มี Lead/มัดจำ)
            · ROAS + %Ads = ทุกแบรนด์ที่มีแหล่งยอดขาย (เหมือนตัวเลขจริงที่รวม JUNTAKARN)
          ถ้าใช้ชุดเดียวกันหมด จะได้เป้าคนทัก 6,566 เทียบของจริง 2,769 หรือเป้า ROAS 8.76 เทียบของจริง 8.04 */
-      const goalEntry = (id) => ({
-        targets: targets.get(id) ?? {},
-        weights: { budget: goalRows.get(id)?.ad_budget, revenue: goalRows.get(id)?.sales_target, inquiries: goalRows.get(id)?.inquiry_target },
-      });
-      const targetsFor = (ids) => ids.every((id) => targets.has(id)) ? combineGoalTargets(ids.map(goalEntry), { requireAll: true }) : {};
+      const targetsFor = salesTargetsForScope(ads.salesGoals, goalMonth, revenueBasis);
       const funnelTargets = targetsFor(funnelIds);
       const allTargets = targetsFor(connectedIds);
+      const progress = (pipeline, targets) => ({
+        ...goalsFor(pipelineValues(pipeline), targets, targetPeriod),
+        business: targets.business ?? null,
+      });
       goals = {
-        overall: goalsFor(pipelineValues(overallPipeline), { ...funnelTargets, roas: allTargets.roas, pctAds: allTargets.pctAds }, targetPeriod),
-        byBrand: Object.fromEntries(brandTotals.map((brand) => [brand.id, goalsFor(pipelineValues(pipelines[brand.id]), targets.get(brand.id) ?? {}, targetPeriod)])),
+        overall: progress(overallPipeline, { ...funnelTargets, roas: allTargets.roas, pctAds: allTargets.pctAds, business: allTargets.business }),
+        byBrand: Object.fromEntries(brandTotals.map(({ id }) => [id, progress(pipelines[id], targetsFor([id]))])),
       };
     } else {
       /* ข้อมูลจำลอง: เป้าจากหน้าตั้งค่าเดิม */
       pipelines = Object.fromEntries(brands.map((brand) => [brand.id, adsSalePipeline(scopedAll.filter((card) => card.brand_id === brand.id), range, before)]));
       overallPipeline = adsSalePipeline(scopedAll, range, before);
       const savedTargets = data.settings?.ads_control?.targets ?? {};
+      const demoTargets = (targets) => revenueBasis === "total" ? targets : { ...targets, roas: null, pctAds: null };
       goals = {
-        overall: goalsFor({ ...pipelineValues(overallPipeline), pctAds: share(summary.spend, summary.revenue) }, combineTargets(brands.map((brand) => savedTargets[brand.id])), targetPeriod),
-        byBrand: Object.fromEntries(brandTotals.map((brand) => [brand.id, goalsFor({ ...pipelineValues(pipelines[brand.id]), pctAds: brand.pctAds }, normalizeTargets(savedTargets[brand.id]), targetPeriod)])),
+        overall: goalsFor({ ...pipelineValues(overallPipeline), pctAds: share(summary.spend, summary.revenue) }, demoTargets(combineTargets(brands.map((brand) => savedTargets[brand.id]))), targetPeriod),
+        byBrand: Object.fromEntries(brandTotals.map((brand) => [brand.id, goalsFor({ ...pipelineValues(pipelines[brand.id]), pctAds: brand.pctAds }, demoTargets(normalizeTargets(savedTargets[brand.id])), targetPeriod)])),
       };
     }
     /* ---------- ชั้นตัดสินใจของหน้า Overview (รื้อ 21 ก.ย. 69) ----------
@@ -227,7 +231,7 @@ export function buildOverviewModel({ data, ads, inBrandScope, brandFilter, filte
       overallPipeline, funnelBrandIds, funnelExcluded: funnelExcludedNames,
       goals,
       clock, asOf: paceClock.asOf,
-      spendThrough, dataThrough, cutoff,
+      spendThrough, dataThrough, cutoff, spendCoverage,
       overallPace, partialPace,
       /* เงินจริงจากระบบขาย (สเปก 2026-09-26) — ข้อมูลตัวอย่างไม่มีระบบขาย = null (ไม่แสดงกล่อง) */
       cash: real ? cashSummary({ sales, brands: brandTotals }) : null,

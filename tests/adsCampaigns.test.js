@@ -27,6 +27,12 @@ const cb = [
 const opts = { brands: BRANDS, adBudgets: budgets, campaignBudgets: cb, today: "2026-07-15", prevRange: PREV };
 
 describe("campaignRows", () => {
+  it("คลิกทั้งหมดไม่ครบ คง CTR ลิงก์แยกไว้โดยไม่ตีความว่าโฆษณาเริ่มล้า", () => {
+    const later = card("b", 14, { metrics: { ...card("b", 14).metrics, clicks: null, link_clicks: 10 } });
+    const [row] = campaignRows([card("a", 1), later], RANGE, opts);
+    expect(row).toMatchObject({ clicks: null, ctr: null, cpc: null, cpm: 50, linkCtr: 10 / 20000 });
+    expect(row.creatives[0]).toMatchObject({ ctr: null, cpc: null, ctrDrop: null, fatigue: false, linkCtr: 10 / 20000 });
+  });
   it("รวมการ์ดเป็นแถวต่อ แบรนด์×แพลตฟอร์ม×แคมเปญ เรียงค่าแอด และคิดอัตราส่วนจากผลรวม", () => {
     const rows = campaignRows(cards, RANGE, opts);
     expect(rows.map((r) => r.name)).toEqual(["Always-on — คนเคยทัก", "Prospecting — กลุ่มใหม่"]);

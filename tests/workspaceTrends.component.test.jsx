@@ -29,6 +29,62 @@ const series = (label) => chart.last.data.datasets.find((d) => d.label === label
 const mode = (name) => fireEvent.click(screen.getByRole("button", { name }));
 
 describe("WorkspaceTrends — ข้อมูลจริง", () => {
+  it("CPC กับ CTR ปิดยอดที่คลิกไม่ครบทั้งหัวกราฟและสะสม แต่ยังเห็นวันที่มีข้อมูล", () => {
+    const scoped = [card("b_td",1,{ spend:100, clicks:20 }), card("b_td",2,{ spend:300, clicks:null, link_clicks:5 })];
+    render(<WorkspaceTrends v={{ ...v, scoped }} sales={sales}/>);
+    try {
+      mode("CPC");
+      mode("สะสม");
+      expect(total()).toBe("—");
+      expect(series("ช่วงนี้")).toEqual([5, null]);
+      expect(screen.getByText("ข้อมูลคลิกทั้งหมดไม่ครบช่วงที่เลือก")).toBeTruthy();
+      mode("CTR ทั้งหมด");
+      expect(total()).toBe("—");
+      expect(series("ช่วงนี้")).toEqual([0.02, null]);
+      mode("CPM");
+      expect(total()).toBe("฿200.00");
+      expect(series("ช่วงนี้")).toEqual([100, 200]);
+    } finally { mode("เส้น"); }
+  });
+  it("ข้อมูลขาดช่วง สกุลเงินต่างกัน และยอดคลิกศูนย์ มีเหตุผลแยกกัน", () => {
+    const scoped = [card("b_td",1,{spend:100, clicks:0})];
+    const graph = patch => <WorkspaceTrends v={{...v,scoped,...patch}} sales={sales}/>;
+    const page=render(graph({}));
+    mode("CTR ทั้งหมด");
+    expect(total()).toBe("0.00%");
+    mode("CPC");
+    expect(screen.getByText("ไม่มีคลิกในช่วงนี้")).toBeTruthy();
+    mode("ค่าแอด");
+    page.rerender(graph({scoped:[{...scoped[0],currency:"USD"}]}));
+    expect(total()).toBe("—");
+    expect(screen.getByText(/สกุลเงินอื่น/)).toBeTruthy();
+    page.rerender(graph({spendCoverage:{accountHealth:[{brandId:"b_td",blocked:true}]}}));
+    expect(total()).toBe("—");
+    expect(screen.getByText(/โฆษณายังไม่ครบ/)).toBeTruthy();
+  });
+  it("สลับกลุ่มแล้ว %Ads เปลี่ยนทั้งหัวกราฟ รายวัน และสะสมจากผลรวม", () => {
+    const cards = [...v.scoped, card("b_td", 2, { spend: 500 })];
+    const graph = revenueBasis => <WorkspaceTrends v={{ ...v, scopedAll: cards, revenueBasis }} sales={sales}/>;
+    const page = render(graph("total"));
+    try {
+      mode("%Ads");
+      mode("เส้น");
+      expect(total()).toBe("5.00%");
+      page.rerender(graph("new"));
+      expect(total()).toBe("30.00%");
+      expect(screen.getByText("ลูกค้าใหม่")).toBeTruthy();
+      expect(series("ช่วงนี้")).toEqual([0.2, null]);
+      mode("สะสม");
+      expect(series("ช่วงนี้")).toEqual([0.2, 0.3]);
+      page.rerender(graph("old"));
+      expect(total()).toBe("6.00%");
+      expect(screen.getByText("ลูกค้าเก่า")).toBeTruthy();
+      expect(series("ช่วงนี้")).toEqual([1000 / 15000, 0.06]);
+    } finally {
+      mode("เส้น");
+    }
+  });
+
   it("scrolls narrow metric tabs without changing the selection", () => {
     vi.stubGlobal("matchMedia", media => ({ matches: media.includes("max-width") }));
     try {
@@ -259,6 +315,16 @@ describe("WorkspaceTrends — รูปแบบกราฟ เส้น / แ�
 describe("WorkspaceTrends — ขั้น funnel ใช้ชุดแบรนด์เดียวกับกล่อง funnel", () => {
   const jt = [{ brand_id: "b_jt", fact_date: "2026-09-01", gross_revenue: 9000, revenue_new: 9000, inquiries: 30, inquiry_filled: true, qualified_leads: null, deposits: null, orders: 5, orders_new: 5 }, { brand_id: "b_jt", fact_date: "2026-09-02", source: "tmk", gross_revenue: 0, revenue_new: 0, inquiries: 0, inquiry_filled: false, orders: 0, orders_new: 0 }];
   const vF = { ...v, brands: [v.brands[0], { id: "b_jt", name: "JUNTAKARN" }], funnelBrandIds: ["b_td"], funnelExcluded: ["JUNTAKARN"] };
+  it("การแยกแบรนด์ในกราฟใช้ชุดเดียวกับตัวหาร และบอกฐาน CPL กับ CAC เมื่อดูลูกค้าเก่า", () => {
+    render(<WorkspaceTrends v={{...vF, revenueBasis:"old"}} sales={[...sales, ...jt]}/>);
+    mode("ค่าแอดต่อ Lead");
+    fireEvent.click(screen.getByRole("checkbox"));
+    expect(screen.getByText("ทุกกลุ่มลูกค้า")).toBeTruthy();
+    expect(chart.last.data.datasets.map(d=>d.label)).toEqual(["TEAMDEE"]);
+    mode("CAC");
+    expect(screen.getByText("ต่อออเดอร์ลูกค้าใหม่")).toBeTruthy();
+    expect(chart.last.data.datasets.map(d=>d.label)).toEqual(["TEAMDEE","JUNTAKARN"]);
+  });
   it("คนทัก / ยืนยันออเดอร์ / ค่าแอดต่อ Lead ไม่รวม JUNTAKARN · ยอดขายยังรวม", () => {
     render(<WorkspaceTrends v={vF} sales={[...sales, ...jt]} />);
     fireEvent.click(screen.getByRole("button", { name: "คนทัก" }));

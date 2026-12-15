@@ -35,6 +35,25 @@ const ads = (status = "ready") => ({ source: "meta_pilot", pilot: { status, erro
 const show = (v, adsProp = ads()) => render(<MemoryRouter><AdsWorkspace v={v} ads={adsProp} controls={null}
   ChannelCard={() => null} SalePipeline={() => null} settings={{}} updateAdsControl={() => {}} toast={() => {}} /></MemoryRouter>);
 
+it.each([true, false])("แยกเกณฑ์ธุรกิจออกจาก %Ads ลูกค้าเก่า · โหมดเดือน %s", monthView => {
+  const v = model({ monthView, revenueBasis: "old",
+    summary: { ...model().summary, pctAds: 0.25, adsBase: 100000, businessRates: { pctAds: 0.1, roas: 10 } },
+    goals: { overall: { business: { basis: "mixed", roas: 8, pctAds: 0.12 } } },
+    overallPipeline: { items: [{ key: "roas", value: 4, before: 5 }, { key: "pctAds", value: 0.25, before: 0.2 }] },
+  });
+  const { container } = show(v);
+  const primary = container.querySelector(".aw-efficiency");
+  expect(primary.textContent).toContain("ต่อยอดลูกค้าเก่า");
+  expect(primary.textContent).toContain("25.00%");
+  expect(primary.textContent).not.toMatch(/ต้องแก้|ยังไม่ตั้งเป้า|≤|≥|10\.00%/);
+  expect(primary.querySelector(".pg")).toBeNull();
+  const benchmark = screen.getByLabelText("เกณฑ์ธุรกิจ").textContent;
+  expect(benchmark).toContain("10.00%");
+  expect(benchmark).toContain("JUNTAKARN ใช้ยอดรวม");
+  expect(benchmark.includes("เพดาน ≤ 12.00%")).toBe(monthView);
+  expect(benchmark.includes("เป้า ≥ 8.00×")).toBe(monthView);
+});
+
 it("เป้าครบบางแบรนด์แสดงทั้งยอดจริงทุกแบรนด์และอัตราของกลุ่มเดียวกัน", () => {
   const partialTarget = { count: 3, total: 4, revenue: 1678250, target: 3356500 };
   const { container } = show(model({ revenueBasis: "new",
@@ -257,7 +276,8 @@ describe("ตัวกรองช่วงวันที่บน Overview", (
     const boxes = container.querySelectorAll(".aw-efficiency .aw-metric");
     expect(boxes).toHaveLength(2);
     expect(boxes[0].querySelector(".aw-metric-num").textContent).toBe("8.78×");
-    expect(boxes[0].querySelector(".aw-metric-head small").textContent).toBe("15 – 21 ก.ย.");
+    expect(boxes[0].querySelector(".aw-metric-head small").textContent).toBe("ยอดรวม");
+    expect(boxes[1].querySelector(".aw-metric-head small").textContent).toBe("ต่อยอดรวม");
     const foot = boxes[0].querySelector(".aw-metric-foot").textContent;
     expect(foot).toContain("สูงกว่าช่วงก่อนหน้า 9.75%");
     expect(foot).not.toContain("ยังไม่ตั้งเป้า");
@@ -415,6 +435,13 @@ describe("ภาพรวม — โหลดไม่สำเร็จ / ม�
 
 /* ชุด C ข้อ 13: งบติดลบเคยขึ้น "งบคงเหลือ ฿-7,780.32" → ต้องเป็น "ใช้เกินงบ ฿7,780.32" */
 describe("ใช้เกินงบ", () => {
+  it("ยอดจ่ายที่มีเศษสตางค์บวกงบคงเหลือแล้วตรงกับงบที่แสดง", () => {
+    const spend = 184535.401175, budget = 438000;
+    const { container } = show(model({ overallPace: paceSet(1825399,4100000,spend,budget), summary: { ...model().summary, spend, budget } }));
+    const text = container.querySelector(".aw-budget").textContent;
+    expect(text).toContain("฿184,535.40");
+    expect(text).toContain("งบคงเหลือ฿253,464.60");
+  });
   it("ค่าแอดเกินงบ = ป้าย 'ใช้เกินงบ' กับยอดบวก ไม่ใช่งบคงเหลือติดลบ", () => {
     const over = paceSet(1825399, 4100000, 262780.32, 255000);
     const { container } = show(model({ overallPace: over, summary: { ...model().summary, spend: 262780.32 } }));

@@ -772,6 +772,28 @@ describe("กระดานตัวชี้วัดและแนวโน�
       measured_at: "2026-07-22T09:00:00.000Z", ...over }),
   });
   const by = (board, key) => board.find((c) => c.key === key);
+  it("ยอดคลิกไม่ครบ แม้มีคลิกลิงก์ก็ไม่ใช้แทน ส่วนยอดแสดงผลกับ CPM ยังคำนวณได้", () => {
+    const cards = [shot("a"), shot("b", { clicks: null, link_clicks: 5 })];
+    const expected = { clicks: null, ctr: null, cpc: null, impressions: 200000, cpm: 20 };
+    const board = adsMetricBoard(cards, RANGE);
+    for (const [key, value] of Object.entries(expected)) expect(by(board, key)).toMatchObject({ value, series: [value] });
+    expect(adsKpis(cards, RANGE, PREV).delivery).toMatchObject(expected);
+    expect(adsDailySeries(cards, RANGE)[0]).toMatchObject(expected);
+    expect(adsByBrandChannel(cards, RANGE, [{ id: cards[0].brand_id }])[0].channels[0].delivery).toMatchObject(expected);
+  });
+  it("กรอกคลิก 0 ได้ CTR 0 แต่ไม่มีต้นทุนต่อคลิก และไม่มีแถวไม่ใช่ค่าแอดศูนย์", () => {
+    const board = adsMetricBoard([shot("a", { clicks: 0 })], RANGE);
+    expect(by(board, "ctr").value).toBe(0);
+    expect(by(board, "cpc").value).toBeNull();
+    expect(by(board, "clicks").value).toBe(0);
+    expect(by(adsMetricBoard([], RANGE), "spend").value).toBeNull();
+  });
+  it("ยอดแสดงผลหรือค่าแอดบางรายการหาย ไม่ทำให้ CPM เป็นศูนย์หรือสรุปจากคนละฐาน", () => {
+    const incomplete = adsDailySeries([shot("a"), shot("b", { impressions: null })], RANGE)[0];
+    expect(incomplete).toMatchObject({ ctr: null, frequency: null, cpm: null, cpc: 1 });
+    const noSpend = adsDailySeries([shot("a"), shot("b", { spend: null })], RANGE)[0];
+    expect(noSpend).toMatchObject({ spend: null, cpc: null, cpm: null, roas: null, ctr: 0.02 });
+  });
   it("คำนวณค่าหลักครบ และ delta มีค่าช่วงก่อนให้เทียบ", () => {
     const prevCard = shot("p1", { measured_at: "2026-07-15T09:00:00.000Z", spend: 1000 }, { });
     const board = adsMetricBoard([shot("a1"), prevCard], RANGE, PREV);

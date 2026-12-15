@@ -135,11 +135,7 @@ export function adsKpis(cards, range, prev) {
   const leadsNow = completeSum(nowRows, (c) => c.metrics?.leads);
   const leadsBefore = completeSum(beforeRows, (c) => c.metrics?.leads);
   const sumMetric = (rows, field) => completeSum(rows, (c) => c.metrics?.[field]);
-  const impressionSum = sumMetric(nowRows, "impressions");
-  const impressions = impressionSum > 0 ? impressionSum : null;
-  const reach = sumMetric(nowRows, "reach");
-  const clickSum = completeSum(nowRows, (c) => c.metrics?.clicks ?? c.metrics?.link_clicks);
-  const clicks = impressions == null ? null : clickSum;
+  const { reach, delivery } = adReportMetrics(nowRows);
   const latest = nowRows.map((c) => c.metrics?.measured_at).filter(Boolean).sort().at(-1) ?? null;
   const known = (field) => nowRows.filter((c) => c.metrics?.[field] != null).length;
   return {
@@ -149,13 +145,7 @@ export function adsKpis(cards, range, prev) {
     pctAds: { value: share(spendNow, revNow), before: share(spendBefore, revBefore), lower: true },
     cpl: { value: share(spendNow, leadsNow), before: share(spendBefore, leadsBefore), lower: true },
     reach: { value: reach, before: sumMetric(beforeRows, "reach"), lower: false },
-    delivery: {
-      impressions, reach, clicks,
-      frequency: share(impressions, reach),
-      cpm: impressions > 0 ? (spendNow / impressions) * 1000 : null,
-      ctr: share(clicks, impressions),
-      cpc: share(spendNow, clicks),
-    },
+    delivery,
     quality: {
       rows: nowRows.length,
       latest,
@@ -218,8 +208,8 @@ export function adsByChannel(cards, allCards, range, channels = []) {
    ซึ่ง rollupByChannel เดิมไม่พก มาได้ */
 function adsChannelBreakdown(cards, range) {
   const acc = new Map();
-  for (const r of adsRollup(cards, range).rows) {
-    const ch = adPlatformOf(r.card);
+  for (const card of adFactRows(cards, range)) {
+    const ch = adPlatformOf(card);
     if (!ch) continue;
     let row = acc.get(ch);
     if (!row) {
@@ -227,27 +217,27 @@ function adsChannelBreakdown(cards, range) {
       acc.set(ch, row);
     }
     /* วันสุดท้ายที่ไฟล์มี — นับเฉพาะช่องทางที่ข้อมูลมาจากไฟล์ล้วน (ช่องทางที่ดึงทุกเช้า วันที่ไม่มีแถว = ไม่ได้ใช้เงินจริง) */
-    if (r.card.file_import) {
-      const day = String(r.card.fact_date ?? "").slice(0, 10);
+    if (card.file_import) {
+      const day = String(card.fact_date ?? "").slice(0, 10);
       if (day && (row.fileThrough == null || day > row.fileThrough)) row.fileThrough = day;
     } else row.hasLiveRows = true;
-    const m = r.card.metrics ?? {};
-    const label = r.card.result_label ?? m.result_label;
+    const m = card.metrics ?? {};
+    const label = card.result_label ?? m.result_label;
     if (label) row.labels.add(label);
-    (row.events ??= new Set()).add(r.card.result_event ?? m.result_event ?? label ?? "");
-    if (r.card.result_verified === false || m.leads == null || row.events.size > 1) row.unknownResults = true;
-    if (r.card.currency && r.card.currency !== "THB") row.foreignCurrency = true;
-    row.spend += r.spend;
-    row.leads += r.leads;
+    (row.events ??= new Set()).add(card.result_event ?? m.result_event ?? label ?? "");
+    if (card.result_verified === false || m.leads == null || row.events.size > 1) row.unknownResults = true;
+    if (card.currency && card.currency !== "THB") row.foreignCurrency = true;
+    row.spend = addMetric(row.spend, m.spend);
+    row.leads = addMetric(row.leads, m.leads);
     row.revenue = row.revenue == null || m.revenue == null ? null : row.revenue + m.revenue;   // ไม่รู้แม้ใบเดียว = รวมไม่ได้ (null ≠ ฿0)
-    row.impressions += m.impressions ?? 0;
-    row.clicks += m.clicks ?? m.link_clicks ?? 0;
-    row.reach += m.reach ?? 0;
+    row.impressions = addMetric(row.impressions, m.impressions);
+    row.clicks = addMetric(row.clicks, m.clicks);
+    row.reach = addMetric(row.reach, m.reach);
     /* แคมเปญย่อย — ใบไหนไม่ระบุ จัดเข้า "ไม่ระบุแคมเปญ" ไม่ทิ้งเงิน */
-    const name = r.card.campaign ?? r.card.brief?.campaign ?? "ไม่ระบุแคมเปญ";
+    const name = card.campaign ?? card.brief?.campaign ?? "ไม่ระบุแคมเปญ";
     const cur = row.camp.get(name) ?? { name, spend: 0, leads: 0, revenue: 0 };
-    cur.spend += r.spend;
-    cur.leads += r.leads;
+    cur.spend = addMetric(cur.spend, m.spend);
+    cur.leads = addMetric(cur.leads, m.leads);
     cur.revenue = cur.revenue == null || m.revenue == null ? null : cur.revenue + m.revenue;
     row.camp.set(name, cur);
   }
@@ -268,44 +258,44 @@ function adsChannelBreakdown(cards, range) {
 /** ตัวเลขการส่ง (delivery) ที่มีเฉพาะระดับแพลตฟอร์ม — ชั้นแบรนด์ไม่มี จึงไม่ซ้ำกัน */
 export function deliveryOf({ spend, impressions, clicks, reach }) {
   return {
-    impressions: impressions || null,
-    clicks: clicks || null,
-    reach: reach || null,
+    impressions: impressions ?? null,
+    clicks: clicks ?? null,
+    reach: reach ?? null,
     ctr: share(clicks, impressions),
     cpc: share(spend, clicks),
-    cpm: impressions > 0 ? (spend / impressions) * 1000 : null,
+    cpm: impressions > 0 && spend != null ? (spend / impressions) * 1000 : null,
     frequency: share(impressions, reach),
   };
+}
+
+// ช่องว่างทำให้ผลรวมของฟิลด์นั้นไม่ครบเท่านั้น คลิกทั้งหมดแยกจากคลิกลิงก์เสมอ
+export const addMetric = (total, value) => total != null && Number.isFinite(value) ? total + value : null;
+
+/** สูตรเดียวสำหรับหัวกราฟ จุดรายวัน และช่วงสะสม คำนวณอัตราจากยอดรวมของแถวชุดเดียวกัน */
+export function adReportMetrics(rows) {
+  const sum = (key) => rows.length ? completeSum(rows, c => c.metrics?.[key]) : null;
+  const platforms = [...new Set(rows.map(adPlatformOf).filter(Boolean))];
+  const single = platforms.length === 1;
+  const spend = sum("spend");
+  const revenue = sum("revenue");
+  const leads = sum("leads");
+  const reach = single ? sum("reach") : null;
+  const delivery = deliveryOf({ spend, impressions: sum("impressions"), clicks: sum("clicks"), reach });
+  return { platforms, single, delivery, spend, leads, revenue, roas: roasOf(revenue, spend), cpl: share(spend, leads), ...delivery };
 }
 
 /** ชุดตัวเลขรายวันของช่วง — ใช้วาด sparkline (วันที่ไม่มีค่าแอดคืน null ไม่ใช่ 0) */
 export function adsDailySeries(cards, range) {
   const byDay = new Map();
   for (const c of adFactRows(cards, range)) {
-    const iso = cardAnchorISO(c);
-    if (!iso) continue;
-    const k = dayKey(iso);
-    const cur = byDay.get(k) ?? { day: k, spend: 0, leads: 0, revenue: 0, impressions: 0, clicks: 0, reach: 0 };
-    const m = c.metrics ?? {};
-    cur.spend += m.spend ?? 0;
-    cur.leads += m.leads ?? 0;
-    cur.revenue = cur.revenue == null || m.revenue == null ? null : cur.revenue + m.revenue;
-    cur.impressions += m.impressions ?? 0;
-    cur.clicks += m.clicks ?? m.link_clicks ?? 0;
-    cur.reach += m.reach ?? 0;
-    byDay.set(k, cur);
+    const day = dayKey(cardAnchorISO(c));
+    if (!byDay.has(day)) byDay.set(day, []);
+    byDay.get(day).push(c);
   }
-  return [...byDay.values()]
-    .sort((a, b) => a.day.localeCompare(b.day))
-    .map((d) => ({
-      ...d,
-      cpl: d.leads > 0 ? d.spend / d.leads : null,
-      roas: roasOf(d.revenue, d.spend),
-      ctr: share(d.clicks, d.impressions),
-      cpc: share(d.spend, d.clicks),
-      cpm: d.impressions > 0 ? (d.spend / d.impressions) * 1000 : null,
-      frequency: share(d.impressions, d.reach),
-    }));
+  return [...byDay.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([day, rows]) => {
+    const { spend, leads, revenue, cpl, roas, delivery } = adReportMetrics(rows);
+    return { day, spend, leads, revenue, cpl, roas, ...delivery };
+  });
 }
 
 /** เติมวันที่ไม่มีข้อมูลในช่วงให้ครบทุกวัน (ทุกค่าเป็น null ไม่ใช่ 0) — กราฟรายวันต้องมีแกนเวลาจริง ไม่ยุบวันที่หายไปให้ชิดกัน */
@@ -826,12 +816,12 @@ export function adsCreativeRows(cards, range, brands = [], rules = ACTION_RULES,
     pc.leads += m.leads ?? 0;
     pc.revenue = pc.revenue == null || m.revenue == null ? null : pc.revenue + m.revenue;
     pc.purchases = pc.purchases === null || m.purchases == null ? null : (pc.purchases ?? 0) + m.purchases;
-    pc.impressions += m.impressions ?? 0;
-    pc.clicks += m.clicks ?? m.link_clicks ?? 0;
+    pc.impressions = addMetric(pc.impressions, m.impressions);
+    pc.clicks = addMetric(pc.clicks, m.clicks);
     /* คลิกลิงก์: นับเฉพาะวันที่ Meta ส่งมา · ไม่มีเลยทั้งแถว = null (ห้ามเดาจากคลิกทั้งหมด) — สเปก 2026-09-26 */
     if (m.link_clicks != null) {   // ตัวหารนับเฉพาะวันที่มีข้อมูลคลิกลิงก์ (ชุด A ข้อ 15)
-      pc.linkClicks = (pc.linkClicks ?? 0) + m.link_clicks; pc.linkImpressions += m.impressions ?? 0;
-      row.linkClicks = (row.linkClicks ?? 0) + m.link_clicks; row.linkImpressions += m.impressions ?? 0; row.linkSpend += m.spend ?? 0;
+      pc.linkClicks = (pc.linkClicks ?? 0) + m.link_clicks; pc.linkImpressions = addMetric(pc.linkImpressions, m.impressions);
+      row.linkClicks = (row.linkClicks ?? 0) + m.link_clicks; row.linkImpressions = addMetric(row.linkImpressions, m.impressions); row.linkSpend = addMetric(row.linkSpend, m.spend);
     }
     if (c.ad_group) pc.adsets.add(c.ad_group);
     // โพสต์เดียวอาจอยู่หลายชุดโฆษณาในแคมเปญเดียว — มีตัวไหนเปิด = ถือว่าเปิดในแคมเปญนั้น
@@ -846,12 +836,12 @@ export function adsCreativeRows(cards, range, brands = [], rules = ACTION_RULES,
     row.revenue = row.revenue == null || m.revenue == null ? null : row.revenue + m.revenue;
     // การซื้อ: แถวไหนไม่รู้ (บัญชีไม่วัด) ทั้งชิ้น = ไม่รู้ ไม่ใช่ 0 (กติกาเดียวกับยอด)
     row.purchases = row.purchases === null || m.purchases == null ? null : (row.purchases ?? 0) + m.purchases;
-    row.impressions += m.impressions ?? 0;
-    row.clicks += m.clicks ?? m.link_clicks ?? 0;
-    row.reach += m.reach ?? 0;
+    row.impressions = addMetric(row.impressions, m.impressions);
+    row.clicks = addMetric(row.clicks, m.clicks);
+    row.reach = addMetric(row.reach, m.reach);
     const half = (cardAnchorISO(c) ?? "") < mid ? row.early : row.late;
-    half.imp += m.impressions ?? 0;
-    half.clk += m.clicks ?? m.link_clicks ?? 0;
+    half.imp = addMetric(half.imp, m.impressions);
+    half.clk = addMetric(half.clk, m.clicks);
   }
   const rows = [...acc.values()].map(({ early, late, campaigns, resultEvents, resultLabels, currencies, byCampaign, spendDays, ...row }) => {
     const comparable = row.complete && !row.unverified && resultEvents.size <= 1 && resultLabels.size <= 1 && currencies.size <= 1;
@@ -933,18 +923,8 @@ function withBrandCplAdvice(rows, brandCpl, rules = ACTION_RULES) {
 export function adsMetricBoard(cards, range, prev = null) {
   const build = (r) => {
     const rows = adFactRows(cards, r);
-    const platforms = [...new Set(rows.map(adPlatformOf).filter(Boolean))];
-    const resultTypes = [...new Set(platforms.map(resultLabelOf))];
-    const plain = (pick) => {
-      const total = rows.reduce((n, c) => n + (pick(c.metrics ?? {}) ?? 0), 0);
-      return total > 0 ? total : null;
-    };
-    const spend = completeSum(rows, (c) => c.metrics?.spend);
-    const revenue = adsRevenue(rows, r);
-    const leads = completeSum(rows, (c) => c.metrics?.leads);
-    const impressions = plain((m) => m.impressions);
-    const clicks = plain((m) => m.clicks ?? m.link_clicks);
-    const reach = plain((m) => m.reach);
+    const metrics = adReportMetrics(rows);
+    const resultTypes = [...new Set(metrics.platforms.map(resultLabelOf))];
     /* คนทัก: นับเฉพาะฟิลด์จริง — fallback เป็นลีดจะได้เลขซ้ำกับการ์ด Leads */
     const realInquiry = rows.filter((c) => (c.metrics?.inquiries ?? c.metrics?.chats) != null);
     const inquiry = realInquiry.length === rows.length && rows.length > 0
@@ -956,21 +936,12 @@ export function adsMetricBoard(cards, range, prev = null) {
     else if (resultTypes.length > 1) cprReason = "ผลลัพธ์หลายชนิด (ลีด/ออเดอร์/คอนเวอร์ชัน) รวมกันไม่ได้";
     else if (resultTypes[0] === "ลีด") cprReason = "ผลลัพธ์ตอนนี้คือลีดทั้งหมด — ค่าเดียวกับ CPL";
     else {
-      const results = plain((m) => (resultTypes[0] === "ออเดอร์" ? m.orders : m.conversions));
-      cpr = share(spend, results);
+      const field = resultTypes[0] === "ออเดอร์" ? "orders" : "conversions";
+      const results = completeSum(rows, c => c.metrics?.[field]);
+      cpr = share(metrics.spend, results);
       if (cpr == null) cprReason = "ข้อมูลผลลัพธ์ยังไม่ครบ";
     }
-    const single = platforms.length === 1;
-    return {
-      rows: rows.length, platforms, single,
-      spend, revenue, leads, impressions, clicks, reach, inquiry, cpr, cprReason,
-      roas: roasOf(revenue, spend),
-      cpl: share(spend, leads),
-      ctr: share(clicks, impressions),
-      cpc: share(spend, clicks),
-      cpm: impressions > 0 && spend != null ? (spend / impressions) * 1000 : null,
-      frequency: single ? share(impressions, reach) : null,
-    };
+    return { rows: rows.length, ...metrics, inquiry, cpr, cprReason };
   };
   const now = build(range);
   const before = prev ? build(prev) : null;
@@ -999,7 +970,7 @@ export function adsMetricBoard(cards, range, prev = null) {
       { reason: now.cpl == null ? empty ?? "ยังไม่มีลีดในช่วงนี้" : null }),
     card("cpr", "CPR", "ต้นทุนต่อผลลัพธ์", "lower", "money", now.cpr,
       { series: [], prevSeries: [], reason: now.cprReason }),
-    card("ctr", "CTR", "อัตราคลิกลิงก์", "higher", "pct2", now.ctr,
+    card("ctr", "CTR", "อัตราคลิกทั้งหมด", "higher", "pct2", now.ctr,
       { reason: now.ctr == null ? empty ?? "ไม่มีข้อมูลการแสดงผล/คลิก" : null }),
     card("cpc", "CPC", "ต้นทุนต่อคลิก", "lower", "money", now.cpc,
       { reason: now.cpc == null ? empty ?? "ไม่มีข้อมูลคลิก" : null }),
@@ -1011,7 +982,7 @@ export function adsMetricBoard(cards, range, prev = null) {
       { reason: now.frequency == null ? (now.single ? empty ?? "ไม่มีข้อมูล Reach" : crossPlatform) : null }),
     card("impressions", "Impressions", "จำนวนแสดงผล", "neutral", "compact", now.impressions,
       { reason: now.impressions == null ? empty ?? "ไม่มีข้อมูลการแสดงผล" : null }),
-    card("clicks", "Clicks", "คลิกลิงก์", "higher", "int", now.clicks,
+    card("clicks", "Clicks", "คลิกทั้งหมด", "higher", "int", now.clicks,
       { reason: now.clicks == null ? empty ?? "ไม่มีข้อมูลคลิก" : null }),
   ];
 }

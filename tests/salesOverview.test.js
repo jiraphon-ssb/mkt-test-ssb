@@ -106,9 +106,9 @@ describe("applySalesToBrands — ทับตัวเลขระดับแ�
   const row = (id, patch = {}) => ({ id, name: id, spend: 10000, revenue: 55555, revTarget: 1000000, pace: { expected: 0.5 }, channels: [], ...patch });
   const sales = new Map([["b_td", { revenue: 400000, revenueNew: 200000, orders: 20, ordersNew: 10, leads: 50 }]]);
   const prev = new Map([["b_td", { revenue: 320000, revenueNew: 100000 }]]);
-  it("ยอด ROAS %Ads(ต่อยอดใหม่) CPL CAC จากยอดจริง · จังหวะเทียบเป้า", () => {
+  it("ฐานรวมใช้ยอดรวมทั้ง ROAS และ %Ads แยกเกณฑ์ธุรกิจจากค่าหลัก", () => {
     const [td] = applySalesToBrands([row("b_td")], { sales, prevSales: prev, basis: "total", sourceBrandIds: ["b_td"] });
-    expect(td).toMatchObject({ salesSource: "sales", revenue: 400000, prevRevenue: 320000, revPct: 0.4, roas: 40, roasNew: 20, pctAds: 0.05, cpl: 200, cac: 1000 });
+    expect(td).toMatchObject({ salesSource: "sales", revenue: 400000, prevRevenue: 320000, revPct: 0.4, roas: 40, roasNew: 20, pctAds: 0.025, businessRates: { roas: 20, pctAds: 0.05 }, cpl: 200, cac: 1000 });
     expect(td.revChangePct).toBeCloseTo(25);
     expect(td.revPace.expectedToDate).toBe(500000);
   });
@@ -139,12 +139,12 @@ describe("applySalesToSummary — ภาพรวมรวมเฉพาะแ�
     expect(out.budgetExcluded).toEqual(["JUNTAKARN"]);
   });
 
-  it("%Ads ภาพรวม = ค่าแอดของแบรนด์ที่มียอด ÷ ยอดลูกค้าใหม่รวม (ไม่เอาค่าแอดแบรนด์รอเชื่อม และไม่หารยอดรวม)", () => {
+  it("%Ads ภาพรวมใช้ยอดที่เลือกและไม่นับค่าแอดแบรนด์รอเชื่อม", () => {
     const rows = [
       { id: "b_td", name: "TEAMDEE", salesSource: "sales", revenue: 400000, revenueNew: 100000, spend: 10000 },
       { id: "b_jt", name: "JUNTAKARN", salesSource: "waiting", revenue: null, revenueNew: null, spend: 5000 },
     ];
-    expect(applySalesToSummary({ spend: 15000 }, rows, "2026-09-15").pctAds).toBeCloseTo(0.1);
+    expect(applySalesToSummary({ spend: 15000 }, rows, "2026-09-15").pctAds).toBeCloseTo(0.025, 6);
   });
 
   it("ยังตั้งเป้าและงบไม่ครบ งดเทียบยอดกับแผนเฉพาะบางแบรนด์", () => {
@@ -171,20 +171,25 @@ describe("applySalesToSummary — ภาพรวมรวมเฉพาะแ�
 
 describe("salesPipeline — funnel จริง + คนทักคู่กัน + เหตุผลเมื่อไม่มีข้อมูล", () => {
   const sales = { inquiries: 400, inquiryFilledDays: 5, days: 7, leads: 60, deposits: 20, orders: 10, revenue: 300000, revenueNew: 150000, ordersNew: 5 };
-  it("4 ขั้น + อัตราแปลง + คอขวด · คนทักบอกทั้งทีมกรอกและจาก Meta", () => {
+  it("คนทักกรอก 5/7 วัน แสดงยอดจริงและตัดขั้นนี้ออกจากการเทียบคอขวด", () => {
     const p = salesPipeline({ sales, metaInquiries: 520, spend: 30000, basis: "total", depositsSince: "2026-09-01", from: "2026-09-10" });
     const byKey = Object.fromEntries(p.items.map((it) => [it.key, it]));
     expect(byKey.inquiries).toMatchObject({ value: 400, label: "คนทัก (ทีมกรอก)" });
     expect(byKey.inquiries.sub).toContain("จากแอด Meta 520");
     expect(byKey.inquiries.sub).toContain("ทีมกรอก 5/7 วัน");
-    expect(byKey.qualified).toMatchObject({ value: 60, conv: 0.15 });
+    expect(byKey.qualified).toMatchObject({ value: 60, conv: null });
     expect(byKey.deposits.conv).toBeCloseTo(1 / 3);
     expect(byKey.closed).toMatchObject({ value: 10, conv: 0.5 });
-    expect(p.worstKey).toBe("qualified");
+    expect(p.worstKey).toBe("deposits");
     expect(byKey.roas.value).toBe(10);
-    expect(byKey.pctAds.value).toBeCloseTo(0.2);
+    expect(byKey.pctAds.value).toBeCloseTo(0.1);
     expect(byKey.cpl.value).toBe(500);
     expect(p.estimated).toBe(false);
+  });
+  it("เมื่อคนทักครบ 7/7 วัน คิดอัตราแปลงได้ครบทั้ง 3 ช่วง", () => {
+    const p = salesPipeline({ sales:{...sales,inquiryFilledDays:7}, depositsSince:"2026-09-01", from:"2026-09-10" });
+    expect(p.items.slice(1,4).map(it=>it.conv)).toEqual([0.15, 1 / 3, 0.5]);
+    expect(p.worstKey).toBe("qualified");
   });
   it("ทีมไม่กรอกคนทักเลย = null + ทีมยังไม่กรอก (ไม่ใช่ 0) · อัตราแปลงลีดคิดไม่ได้", () => {
     const p = salesPipeline({ sales: { ...sales, inquiries: 0, inquiryFilledDays: 0 }, metaInquiries: 520, spend: 30000, depositsSince: "2026-09-01", from: "2026-09-10" });
@@ -219,7 +224,7 @@ describe("campaignSalesSummary — แถบยอดจริงบนหน้
     const out = campaignSalesSummary({ sales, brandIds: ["b_td", "b_ta", "b_jt"], spendByBrand, names, from: "2026-09-01", to: "2026-09-17", sourceBrandIds: ["b_td", "b_ta", "b_jk"] });
     expect(out).toMatchObject({ revenue: 80000, revenueNew: 60000, orders: 4, spend: 15000, excludedWaiting: ["JUNTAKARN"], excludedNoData: [] });
     expect(out.roas).toBeCloseTo(80000 / 15000);
-    expect(out.pctAds).toBeCloseTo(15000 / 60000);
+    expect(out.pctAds).toBeCloseTo(15000 / 80000);
   });
 
   it("basis new = การ์ดใช้ยอดลูกค้าใหม่ · ROAS คิดจากยอดใหม่ (ปุ่มยอดใหม่/ยอดรวมในหน้าแคมเปญต้องมีผล)", () => {
@@ -270,7 +275,7 @@ describe("salesTrendValue — กราฟแนวโน้มใช้ตั�
     expect(salesTrendValue({ sales, key: "revenue", brandIds: [], ...day1 })).toBeNull();
   });
 
-  it("Lead · ยืนยันออเดอร์ = จำนวนในระบบขาย · CAC = ค่าแอด ÷ ออเดอร์ลูกค้าใหม่ · %Ads = ค่าแอด ÷ ยอดใหม่", () => {
+  it("Lead · ยืนยันออเดอร์ = จำนวนในระบบขาย · CAC ต่อออเดอร์ลูกค้าใหม่ · %Ads ตามฐาน", () => {
     const rows = [
       { brand_id: "b_td", fact_date: "2026-09-01", gross_revenue: 50000, revenue_new: 20000, qualified_leads: 10, orders: 3, orders_new: 2, deposits: 4 },
       { brand_id: "b_ta", fact_date: "2026-09-01", gross_revenue: 10000, revenue_new: 10000, qualified_leads: 5, orders: 1, orders_new: 1, deposits: 0 },
@@ -278,7 +283,8 @@ describe("salesTrendValue — กราฟแนวโน้มใช้ตั�
     expect(salesTrendValue({ sales: rows, key: "leads", brandIds: both, ...day1 })).toBe(15);
     expect(salesTrendValue({ sales: rows, key: "orders", brandIds: both, ...day1 })).toBe(4);
     expect(salesTrendValue({ sales: rows, key: "cac", brandIds: both, spend: 6000, ...day1 })).toBe(2000);
-    expect(salesTrendValue({ sales: rows, key: "pctAds", brandIds: both, spend: 6000, ...day1 })).toBe(0.2);
+    expect(salesTrendValue({ sales: rows, key: "pctAds", brandIds: both, spend: 6000, ...day1 })).toBe(0.1);
+    expect(salesTrendValue({ sales: rows, key: "pctAds", brandIds: both, spend: 6000, basis: "new", ...day1 })).toBe(0.2);
     expect(salesTrendValue({ sales: rows, key: "cac", brandIds: both, spend: null, ...day1 })).toBeNull();
   });
 
@@ -468,7 +474,7 @@ describe("%Ads ของ JUNTAKARN วัดต่อยอดรวม", () => 
     expect(out.get("b_jt").adsBase).toBe(50000);
     expect(out.get("b_td").adsBase).toBe(30000);
   });
-  it("ค่าจริง: การ์ดแบรนด์ · ภาพรวม · funnel · หน้าแคมเปญ · กราฟ หารด้วย adsBase ชุดเดียวกัน", () => {
+  it("ตัวเลขหลักใช้ยอดรวม แยกเกณฑ์เดิมของแต่ละแบรนด์ออกมาต่างหาก", () => {
     const facts = [
       fact("b_jt", "2026-12-01", { gross_revenue: 50000, revenue_new: 20000 }),
       fact("b_td", "2026-12-01", { gross_revenue: 80000, revenue_new: 30000 }),
@@ -477,11 +483,14 @@ describe("%Ads ของ JUNTAKARN วัดต่อยอดรวม", () => 
     const rows = [{ id: "b_jt", name: "JUNTAKARN", spend: 10000, pace: {} }, { id: "b_td", name: "TEAMDEE", spend: 6000, pace: {} }];
     const brands = applySalesToBrands(rows, { sales, sourceBrandIds: ["b_jt", "b_td"] });
     expect(brands[0].pctAds).toBeCloseTo(0.2);          // 10,000 ÷ ยอดรวม 50,000 (ไม่ใช่ ÷ ยอดใหม่ 20,000 = 50%)
-    expect(brands[1].pctAds).toBeCloseTo(0.2);          // 6,000 ÷ ยอดใหม่ 30,000
-    expect(applySalesToSummary({ spend: 16000 }, brands, "2026-12-01").pctAds).toBeCloseTo(16000 / 80000);
+    expect(brands[1].pctAds).toBeCloseTo(6000 / 80000);
+    expect(brands[1].businessRates.pctAds).toBeCloseTo(0.2);
+    const summary = applySalesToSummary({ spend: 16000 }, brands, "2026-12-01");
+    expect(summary.pctAds).toBeCloseTo(16000 / 130000, 6);
+    expect(summary.businessRates.pctAds).toBeCloseTo(16000 / 80000, 6);
     const jt = salesPipeline({ sales: sales.get("b_jt"), spend: 10000 }).items.find((it) => it.key === "pctAds");
     expect(jt.value).toBeCloseTo(0.2);
-    expect(campaignSalesSummary({ sales: facts, brandIds: ["b_jt", "b_td"], spendByBrand: { b_jt: 10000, b_td: 6000 }, from: "2026-12-01", to: "2026-12-01", sourceBrandIds: ["b_jt", "b_td"] }).pctAds).toBeCloseTo(0.2);
+    expect(campaignSalesSummary({ sales: facts, brandIds: ["b_jt", "b_td"], spendByBrand: { b_jt: 10000, b_td: 6000 }, from: "2026-12-01", to: "2026-12-01", sourceBrandIds: ["b_jt", "b_td"] }).pctAds).toBeCloseTo(16000 / 130000, 6);
     expect(salesTrendValue({ sales: facts, key: "pctAds", brandIds: ["b_jt"], spend: 10000, from: "2026-12-01", to: "2026-12-01" })).toBeCloseTo(0.2);
   });
 });

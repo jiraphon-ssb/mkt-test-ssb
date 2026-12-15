@@ -4,7 +4,7 @@ import { useId, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { ArrowDown, ChartNoAxesCombined, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Gauge, Info, ListChecks, Target, Wallet } from 'lucide-react';
 import { BrandMark } from './BrandMark.jsx';
-import { fmtMoney, fmtPct, fmtNum } from '../dash/charts/theme.js';
+import { displayedBalance, fmtMoney, fmtPct, fmtNum } from '../dash/charts/theme.js';
 import { change, share, spendBasisNote, spendBasisTitle } from '../adsOverview.js';
 import './adsWorkspace.css';
 import { WorkspaceTrends } from './WorkspaceTrends.jsx';
@@ -20,7 +20,7 @@ import { byUrgency, decideLine } from './overviewActions.js';
 import { DataPending, isDataPending } from './DataPending.jsx';
 import { costPerNoun, trendOf } from './glossary.js';
 import { metricText } from '../campaigns/campaignInsights.js';
-import { pctAdsOnTotal } from './salesOverview.js';
+import { REVENUE_LABEL } from './salesOverview.js';
 
 /* ป้ายมุมการ์ด — ระบบเดียวทั้งหน้า (hero · งบ · กล่องตัวชี้วัด) ตระกูลเดียวกับ "หล่นแรงสุด" ของ funnel */
 const Flag = ({ flag }) => flag ? <StatusBadge className="aw-flag" tone={flag.tone}>{flag.text}</StatusBadge> : null;
@@ -42,23 +42,18 @@ const MINI_W = 108;   // เท่ากับหน้าปัดของข�
 /* item = แถวจาก pipeline (มี value/before/sense) ไว้บอกดีขึ้น/แย่ลงเทียบเดือนก่อน (อาร์ตขอ 21 ก.ย. ค่ำ)
    sense "lower" = ยิ่งน้อยยิ่งดี (%Ads) — ลูกศรลงต้องแปลว่าดีขึ้น ไม่ใช่แย่ลง */
 /* ฐานยอดขาย 3 แบบ (ปุ่ม ยอดขาย · รวม/ลูกค้าใหม่/ลูกค้าเก่า) — ชื่อเดียวกันทั้งหน้า */
-const REVENUE_LABEL = { total: 'ยอดรวม', new: 'ยอดลูกค้าใหม่', old: 'ยอดลูกค้าเก่า' };
 const TARGET_LABEL = { total: 'เป้าทั้งเดือน', new: 'เป้าลูกค้าใหม่', old: 'เป้าลูกค้าเก่า' };
 const funnelLabel = (real, basis) => real && (basis === 'new' || basis === 'old')
   ? <><span className="ui-separator"> · </span><span className="ui-line">{basis === 'new' ? 'ลูกค้าใหม่' : 'ลูกค้าเก่า'} ยกเว้นคนทัก</span></> : null;
 
-/* %Ads ต่อยอดลูกค้าใหม่ · JUNTAKARN ต่อยอดรวม (เป้า TMK ไม่มีเป้าลูกค้าใหม่ — PCT_ADS_TOTAL_BASIS) ภาพรวมจึงต้องบอกว่าผสมสองฐาน */
-const pctAdsSub = (picked) => !picked
-  ? <>ต่อยอดลูกค้าใหม่ <span className="aw-total-basis">JUNTAKARN ต่อยอดรวม</span></>
-  : pctAdsOnTotal(picked.id) ? 'ต่อยอดรวม' : 'ต่อยอดลูกค้าใหม่';
-
 /* ยอดขายยังไม่มา = บอกเหตุผล ไม่ใช่ขีดเปล่า — ใช้ทั้งเดือนนี้และช่วงที่เลือก */
-const noSales = (row) => row?.incomplete ? 'ข้อมูลยอดขายไม่ครบ' : row?.salesSource === 'waiting' ? 'รอเชื่อมแหล่งข้อมูล' : row?.salesSource === 'none' ? 'ยังไม่มีข้อมูลยอดขาย' : null;
+const noSales = (row) => row?.splitIncomplete ? 'ข้อมูลยอดขายแยกกลุ่มไม่ครบ' : row?.incomplete ? 'ข้อมูลยอดขายไม่ครบ' : row?.salesSource === 'waiting' ? 'รอเชื่อมแหล่งข้อมูล' : row?.salesSource === 'none' ? 'ยังไม่มีข้อมูลยอดขาย' : null;
 
 /* vsLabel = โหมดช่วงที่เลือก: ไม่มีเป้า → ไม่พูดเรื่องเป้า · เทียบกับช่วงก่อนหน้าแทนเดือนก่อน */
 function ScopeNote({ head, month = false }) {
   const result = head.selectedChannel;
   const messages = [];
+  if (head.splitIncomplete) messages.push(`${head.splitExcluded?.join(' · ') || head.name} มีข้อมูลลูกค้าใหม่และเก่าไม่ครบ ดูยอดทั้งหมดได้ที่ “รวม”`);
   if (head.excludedNoData?.length) messages.push(`ข้อมูลยอดขายไม่ครบสำหรับ ${head.excludedNoData.join(' · ')} จึงยังไม่สรุปยอดรวมและผลตอบแทน`);
   else if (head.incomplete) messages.push(`ข้อมูลยอดขายไม่ครบสำหรับ ${head.name} จึงยังไม่สรุปยอดรวมและผลตอบแทน`);
   if (!month && head.excludedWaiting?.length) messages.push(`ยอดขายและผลตอบแทนยังไม่รวม ${head.excludedWaiting.join(' · ')} ที่รอเชื่อมระบบขาย`);
@@ -79,13 +74,13 @@ function ScopeNote({ head, month = false }) {
       </dl>
       {result.mixedCurrency && <p>มีหลายสกุลเงิน จึงไม่รวมค่าแอด</p>}
       {(result.unverified || result.mixedEvents) && <p>ประเภทผลลัพธ์ต่างกันหรือยังยืนยันไม่ได้ จึงไม่รวมจำนวนและต้นทุนต่อผลลัพธ์</p>}
-      <p>ยอดขาย งบ และ ROAS รวมทุกช่องทาง</p>
+      <p>ยอดขาย งบ ROAS และ %Ads รวมทุกช่องทาง</p>
     </>}
     {messages.map((text) => <p key={text}><Info size={16} aria-hidden="true"/>{text}</p>)}
   </section>;
 }
 
-function Metric({ name, sub, value, goal, metric, empty, item, vsLabel = null }) {
+function Metric({ name, sub, value, goal, metric, empty, item, vsLabel = null, separateGoal = false }) {
   const kind = goal?.kind ?? (metric === 'pctAds' ? 'rate_lower' : 'rate_higher');
   const tone = paceTone(goal?.paceState);
   const d = item ? change(item.value, item.before) : null;
@@ -105,7 +100,9 @@ function Metric({ name, sub, value, goal, metric, empty, item, vsLabel = null })
     {/* สองประโยคเต็ม มีประธานครบ (direct-labeling) — เป้าย้ายขึ้นตัวเลขใหญ่แล้ว บรรทัดนี้ไม่พูดซ้ำ */}
     <div className="aw-metric-foot">
       {empty ? <span className="ads-muted">{empty}</span> : <>
-        {vsLabel ? null : goal?.pct == null
+        {vsLabel ? null : separateGoal
+          ? item?.before != null && <span className="zinc">เดือนก่อน <b>{fmtTarget(metric, item.before)}</b></span>
+          : goal?.pct == null
           ? <span className="zinc">{goal?.target === 0 ? 'เป้าเป็นศูนย์ จึงเทียบไม่ได้' : goal?.target != null ? 'ข้อมูลยังไม่ครบ' : 'ยังไม่ตั้งเป้า'}</span>
           : <span>
             {kind !== 'rate_lower' && <span className="zinc">ทำได้ </span>}
@@ -114,12 +111,63 @@ function Metric({ name, sub, value, goal, metric, empty, item, vsLabel = null })
           </span>}
         {d == null ? <span className="ads-muted">เทียบ{vsLabel ?? 'เดือนก่อน'}ไม่ได้</span>
           : <span className="zinc">
-            {d >= 0 ? 'สูงกว่า' : 'ต่ำกว่า'}{vsLabel ?? 'เดือนก่อน'} {fmtNum(Math.abs(d), 2)}%
+            {d === 0 ? 'เท่ากับ' : d > 0 ? 'สูงกว่า' : 'ต่ำกว่า'}{vsLabel ?? 'เดือนก่อน'} <span className="ui-unit">{fmtNum(Math.abs(d), 2)}%</span>
             {trendWord && <span className="aw-verdict"><span> · </span><b className={good == null ? 'ads-muted' : good ? 'ads-good' : 'ads-over'}>{trendWord}</b></span>}
           </span>}
       </>}
     </div>
   </div>;
+}
+
+/* ตัวเลขหลักยึดกลุ่มที่เลือก เกณฑ์ของแบรนด์จะแสดงแยกเฉพาะเมื่อใช้ยอดคนละกลุ่ม */
+function BusinessRates({ head, business, month }) {
+  if (!business || !head.businessRates || head.incomplete || head.splitIncomplete) return null;
+  const { roas, pctAds } = head.businessRates;
+  const mixed = business.basis === 'mixed';
+  return <aside className="aw-business" aria-label="เกณฑ์ธุรกิจ">
+    <div>
+      <strong>เกณฑ์ธุรกิจ</strong>
+      <span>{mixed ? 'ยอดลูกค้าใหม่' : REVENUE_LABEL[business.basis]}</span>
+      {mixed && <span>JUNTAKARN ใช้ยอดรวม</span>}
+    </div>
+    {head.adsBase == null ? <span>ข้อมูลยอดขายแยกกลุ่มไม่ครบ</span> : <>
+      <div><span>ROAS <b>{fmtTarget('roas', roas)}</b></span>
+        {month && business.roas != null && <span>เป้า ≥ {fmtTarget('roas', business.roas)}</span>}</div>
+      <div><span>%Ads <b>{pct(pctAds)}</b></span>
+        {month && business.pctAds != null && <span>เพดาน ≤ {pct(business.pctAds)}</span>}</div>
+    </>}
+  </aside>;
+}
+
+function Efficiency({ v, head, pipeline, goals, real, partialFrom }) {
+  const label = REVENUE_LABEL[v.revenueBasis] ?? REVENUE_LABEL.total;
+  const blocked = partialFrom || ((head.incompleteAds || head.foreignCurrency) && head.includedSpend == null);
+  const missing = partialFrom || head.incompleteAds ? 'ค่าแอดในช่วงนี้ไม่ครบ'
+    : head.foreignCurrency ? 'ค่าแอดต่างสกุลเงิน' : noSales(head);
+  const month = v.monthView;
+  const separate = Boolean(goals?.business);
+  return <>
+    <section className="aw-panel aw-efficiency">
+      <h2 className="aw-section-label">{month && <ChartNoAxesCombined size={17} aria-hidden="true"/>}ประสิทธิภาพ
+        {real && <span className="zinc">{spendBasisNote(head)}{['new','old'].includes(v.revenueBasis) && <span className="ui-unit"> · ทุกกลุ่มลูกค้า</span>}</span>}
+      </h2>
+      <div className="aw-metrics">
+        {['roas', 'pctAds'].map(metric => {
+          const item = pipeline?.items.find(i => i.key === metric);
+          const isAds = metric === 'pctAds';
+          const actual = blocked ? null : isAds ? head.pctAds : item?.value;
+          const sub = real ? (isAds ? `ต่อ${label}` : label) : month ? null : v.rangeLabel;
+          const reason = isAds && head.revenue != null && head.revenue <= 0 ? 'ยอดขายไม่เป็นบวก'
+            : !isAds && (head.includedSpend ?? head.spend) === 0 ? 'ไม่มีค่าแอด' : 'ข้อมูลยังไม่ครบ';
+          return <Metric key={metric} name={isAds ? '%Ads' : 'ROAS'} sub={sub} metric={metric}
+            value={fmtTarget(metric, actual)} empty={actual == null ? missing ?? reason : null}
+            item={blocked ? null : item} goal={month && !blocked && !separate ? goals?.[metric] : null}
+            separateGoal={separate} vsLabel={month ? null : v.compareLabel}/>;
+        })}
+      </div>
+    </section>
+    {!blocked && <BusinessRates head={head} business={goals?.business} month={month}/>}
+  </>;
 }
 
 /* แถบเป้า (bullet bar) — ขีดคือจังหวะที่ควรถึงวันนี้ ไม่ใช่เส้นตกแต่ง */
@@ -217,15 +265,13 @@ function SalesJourney({ v, pipeline, real, overview, SalePipeline, goals = null 
   </section>;
 }
 
-function RangeWorkspace({ v, ads, controls, setSelected, picked, head, ChannelCard, SalePipeline, todayOnly = false }) {
+function RangeWorkspace({ v, ads, controls, setSelected, picked, head, goals, ChannelCard, SalePipeline, todayOnly = false }) {
   const overview = !picked;
   const s = v.summary;
   const real = ads.source === 'meta_pilot';
   const revenueLabel = REVENUE_LABEL[v.revenueBasis] ?? 'ยอดรวม';
   const pipeline = overview ? v.overallPipeline : v.pipelines[picked.id];
   const partialFrom = spendFrom(v, ads);
-  const roas = partialFrom ? null : pipeline?.items.find(x => x.key === 'roas')?.value;
-  const pctAds = partialFrom ? null : head.pctAds !== undefined ? head.pctAds : share(head.spend, head.revenue);
   const deltaText = (value) => value == null ? `เทียบ${v.compareLabel}ไม่ได้` : `${value >= 0 ? '▲' : '▼'} ${fmtNum(Math.abs(value), 2)}% เทียบ${v.compareLabel}`;
   const deltaTone = (value, lower = false) => value == null || value === 0 ? 'zinc' : (lower ? value < 0 : value > 0) ? 'emerald' : 'rose';
   const todayPending = isDataPending({ real, range: v.range, dataThrough: v.dataThrough, hasData: s.spend > 0 || s.revenue > 0 });
@@ -266,17 +312,7 @@ function RangeWorkspace({ v, ads, controls, setSelected, picked, head, ChannelCa
         </section>
 
         {/* แบบเดียวกับเดือนนี้ (อาร์ต 9 ธ.ค. 69 "ทำไมไม่เอาแบบหน้าแรก") — ยอดขาย/ค่าแอดอยู่บนการ์ดยอดแล้ว ไม่พูดซ้ำ · สูตรเอาออก */}
-        <section className="aw-panel aw-efficiency">
-          <h2 className="aw-section-label">ประสิทธิภาพ{real && <span className="zinc">{spendBasisNote(head)}</span>}</h2>
-          <div className="aw-metrics">
-            <Metric name="ROAS" sub={v.rangeLabel} value={roas == null ? '—' : `${fmtNum(roas, 2)}×`} metric="roas" vsLabel={v.compareLabel}
-              empty={partialFrom ? 'ค่าแอดในช่วงนี้ไม่ครบ' : roas == null ? noSales(head) : null}
-              item={partialFrom ? null : pipeline?.items.find(i => i.key === 'roas')}/>
-            <Metric name="%Ads" sub={real ? pctAdsSub(picked) : v.rangeLabel} value={pct(pctAds)} metric="pctAds" vsLabel={v.compareLabel}
-              empty={partialFrom ? 'ค่าแอดในช่วงนี้ไม่ครบ' : pctAds == null ? noSales(head) : null}
-              item={partialFrom ? null : pipeline?.items.find(i => i.key === 'pctAds')}/>
-          </div>
-        </section>
+        <Efficiency {...{ v, head, pipeline, goals, real, partialFrom }}/>
 
         <SalesJourney {...{ v, pipeline, real, overview, SalePipeline }}/>
 
@@ -331,14 +367,13 @@ export function AdsWorkspace({ v, ads, controls, ChannelCard, SalePipeline, sett
   const fileStaleThrough = fileStale.map((c) => c.dataThrough).sort()[0] ?? null;
   const pipeline = overview ? v.overallPipeline : v.pipelines[picked.id];
   const goals = overview ? v.goals?.overall : v.goals?.byBrand?.[picked?.id];
-  const roas = pipeline?.items.find(x => x.key === 'roas')?.value;
 
   if (new URLSearchParams(search).get('panel') === 'settings') {
     return <AdsControlCenter brands={v.brands} saved={settings?.ads_control} onSave={updateAdsControl} toast={toast} ads={ads}/>;
   }
   if (!head) return <main className="aw"><section className="aw-panel">ไม่มีแบรนด์ในขอบเขตที่เลือก</section></main>;
   if (!v.monthView) return <RangeWorkspace v={v} ads={ads} controls={controls} todayOnly={todayOnly} setSelected={setSelected}
-    picked={picked} head={head} ChannelCard={ChannelCard} SalePipeline={SalePipeline}/>;
+    picked={picked} head={head} goals={goals} ChannelCard={ChannelCard} SalePipeline={SalePipeline}/>
 
   /* วันที่ 1 (หรือวันที่ 2 ก่อน 09:00) ยังไม่มีวันไหนของเดือนนี้ที่ข้อมูลครบ — ช่วงว่าง ขึ้นกล่องข้อมูลยังไม่เข้า แทน ฿0.00 · ทำได้ 0% (รีวิวโค้ด 28 ก.ย.) */
   const monthPending = isDataPending({ real, range: v.range, dataThrough: v.dataThrough, hasData: s.spend > 0 || s.revenue > 0 });
@@ -355,6 +390,7 @@ export function AdsWorkspace({ v, ads, controls, ChannelCard, SalePipeline, sett
   const decide = noSales(head) || head?.targetExcluded?.length || zeroTarget || noSegment ? null : decideLine(rev);
 
   const budgetPace = p2?.budget;
+  const balance = budgetPace?.remaining == null ? null : displayedBalance(head.budget, head.spend);
   return <main className="aw aw-month-view">
     <section className="aw-toolbar aw-toolbar--bare" aria-label="ตัวกรองรายงาน">
       {/* h1 = สิ่งที่กำลังดู (ภาพรวมทุกแบรนด์ / ชื่อแบรนด์) — ชื่อหน้าอยู่บนปุ่มเมนูลอยแล้ว ไม่ต้องพูดซ้ำ */}
@@ -428,17 +464,7 @@ export function AdsWorkspace({ v, ads, controls, ChannelCard, SalePipeline, sett
 
       {/* แถบเดียว 3 ช่อง: ROAS · %Ads · ค่าแอดเทียบงบ — หน้าปัดเล็กขนาดเท่ากันทุกช่อง */}
       <div className="aw-middle aw-middle--strip">
-        <section className="aw-panel aw-efficiency">
-          <h2 className="aw-section-label"><ChartNoAxesCombined size={17} aria-hidden="true"/>ประสิทธิภาพ{real && <span className="zinc">{spendBasisNote(head)}</span>}</h2>
-          <div className="aw-metrics">
-            <Metric name="ROAS" value={roas == null || spendFrom(v, ads) ? '—' : `${fmtNum(roas, 2)}×`}
-              goal={spendFrom(v, ads) ? null : goals?.roas} metric="roas" empty={spendFrom(v, ads) ? 'ค่าแอดในช่วงนี้ไม่ครบ' : roas == null ? noSales(head) : null}
-              item={spendFrom(v, ads) ? null : pipeline?.items.find(i => i.key === 'roas')}/>
-            <Metric name="%Ads" sub={real ? pctAdsSub(picked) : null} value={spendFrom(v, ads) ? '—' : pct(head.pctAds)}
-              goal={spendFrom(v, ads) ? null : goals?.pctAds} metric="pctAds" empty={spendFrom(v, ads) ? 'ค่าแอดในช่วงนี้ไม่ครบ' : head.pctAds == null ? noSales(head) : null}
-              item={spendFrom(v, ads) ? null : pipeline?.items.find(i => i.key === 'pctAds')}/>
-          </div>
-        </section>
+        <Efficiency {...{ v, head, pipeline, goals, real }} partialFrom={spendFrom(v, ads)}/>
 
         <section className="aw-panel aw-budget">
           <h2 className="aw-section-label">
@@ -468,7 +494,7 @@ export function AdsWorkspace({ v, ads, controls, ChannelCard, SalePipeline, sett
               </div>
               <dl className="aw-facts">
                 <div><dt>ควรใช้ถึง{asOfGap}{asOfText}</dt><dd>{money(budgetPace?.expectedToDate)}</dd></div>
-                <div><dt>{budgetPace?.remaining < 0 ? 'ใช้เกินงบ' : 'งบคงเหลือ'}</dt><dd>{money(budgetPace?.remaining == null ? null : Math.abs(budgetPace.remaining))}</dd></div>
+                <div><dt>{balance < 0 ? 'ใช้เกินงบ' : 'งบคงเหลือ'}</dt><dd>{money(balance == null ? null : Math.abs(balance))}</dd></div>
                 <div><dt>คาดใช้สิ้นเดือน</dt><dd>{money(budgetPace?.forecast)}</dd></div>
               </dl>
               {fileStaleThrough && <p className="aw-file-stale">{fileStaleNames.join(' · ')} ข้อมูลจากไฟล์มีถึง {thDay(fileStaleThrough)} · จังหวะงบรวมอาจต่ำกว่าจริงจนกว่าจะอัปโหลดครบ</p>}

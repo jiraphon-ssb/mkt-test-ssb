@@ -2,13 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { IconButton } from '../../../foundation/design/controls.jsx';
 import { compactLayout } from '../../../foundation/design/compact.js';
-import { adFactRows, adsMetricBoard, adsRevenue, adsSalePipeline, adsChannelList, filterByChannel, change, share } from '../adsOverview.js';
+import { adFactRows, adReportMetrics, adsRevenue, adsSalePipeline, adsChannelList, filterByChannel, change, share } from '../adsOverview.js';
 import { ChartBox } from '../dash/charts/ChartBox.jsx';
 import { useMediaQuery } from '../ui/useMediaQuery.js';
 import { baseOpts, chartColor, chartFont, fmtMoney, fmtPct, fmtCompact, lineSeries, barSeries, dayLabel, fmtNum, fmtInt } from '../dash/charts/theme.js';
 import { isoDay } from '../adsScope.js';
 import { METRIC_LABEL } from './glossary.js';
-import { SALES_TREND_KEYS, SPEND_TREND_KEYS, salesTrendValue } from './salesOverview.js';
+import { SALES_TREND_KEYS, SPEND_TREND_KEYS, missingAdBrands, salesSpend, salesSpendByBrand, salesTrendValue } from './salesOverview.js';
+import { ADS_PROVIDERS } from './adsConnectorContract.js';
 import { LEADS_TRACKED_SINCE, funnelStagesOf, metricCoverage } from './salesFacts.js';
 import { SALES_BRAND_IDS } from './syncSources.js';
 import { ADDITIVE_TREND_KEYS, TREND_MODES, canCumulate, cumulativeSeries, targetPaceSeries } from './trendSeries.js';
@@ -33,15 +34,34 @@ const slotStyle = (slot) => ({ color: colors[slot % colors.length], dashed: slot
 /* กติกาสีจังหวะ (รื้อ UI 9 ธ.ค. 69): ค่าจริง = หมึกสว่าง · ช่วงเทียบ = เทา · เป้า = น้ำเงินแผน (สีเดียวที่ใช้กับแผน/เป้า) */
 const ACTUAL='#DCE1EA', COMPARE='#6F788B', TARGET='#5B93F5';
 const MODE_KEY='aw-trend-mode';
+function adValue(cards, range, key, src) {
+  if (src?.spendCoverage) {
+    const missing = missingAdBrands(range, src.spendCoverage);
+    if (!missing || src.brandIds.some(id=>missing.has(id))) return {value:null, note:'ข้อมูลโฆษณายังไม่ครบช่วงที่เลือก'};
+  }
+  const rows=adFactRows(cards,range);
+  if (!rows.length) return {value:null, note:'ไม่มีข้อมูลโฆษณาในช่วงนี้'};
+  if (['spend','cpc','cpm'].includes(key) && rows.some(c=>c.currency && c.currency!=='THB'))
+    return {value:null, note:'ค่าแอดมีสกุลเงินอื่น จึงสรุปเป็นบาทไม่ได้'};
+  const report=adReportMetrics(rows);
+  const value=report[key] ?? null;
+  if(value!=null) return {value};
+  const note=key==='frequency' ? !report.single ? 'ดูความถี่ได้เมื่อเลือกช่องทางเดียว' : 'ข้อมูลการเข้าถึงไม่ครบหรือเป็นศูนย์'
+    : ['ctr','cpc'].includes(key)&&report.clicks==null ? 'ข้อมูลคลิกทั้งหมดไม่ครบช่วงที่เลือก'
+    : key==='cpc'&&report.clicks===0 ? 'ไม่มีคลิกในช่วงนี้'
+    : ['ctr','cpm','impressions'].includes(key)&&!report.impressions ? 'ข้อมูลการแสดงผลไม่ครบหรือเป็นศูนย์'
+    : 'ข้อมูลค่าแอดยังไม่ครบช่วงที่เลือก';
+  return {value, note};
+}
 function valueFor(cards, range, key) {
   if(key==='revenue') return adsRevenue(cards,range);
   if(['inquiry','leads','deposits','orders','pctAds','cac'].includes(key)){
     const items=adsSalePipeline(cards,range).items;
     const item=(k)=>items.find(i=>i.key===k)?.value ?? null;
-    if(key==='cac') return share(adsMetricBoard(cards,range).find(m=>m.key==='spend')?.value ?? null,item('closed'));
+    if(key==='cac') return share(adValue(cards,range,'spend').value,item('closed'));
     return item({inquiry:'inquiries',leads:'qualified',deposits:'deposits',orders:'closed',pctAds:'pctAds'}[key]);
   }
-  return adsMetricBoard(cards,range).find(m=>m.key===key)?.value ?? null;
+  return adValue(cards,range,key).value;
 }
 function dates(range) {
   const out=[];
@@ -52,15 +72,12 @@ const nextDay=(iso)=>{const end=new Date(iso);end.setUTCDate(end.getUTCDate()+1)
 /* ข้อมูลจริง: ยอดขาย · ROAS · คนทัก · Lead · ออเดอร์ · CPL · CAC · %Ads มาจากระบบขาย (นิยามเดียวกับ hero/funnel ด้านบน) ค่าแอดหารจาก Meta ทุกช่องทาง
    src = { sales, brandIds, spendCards, basis, coverage } · ไม่มี src = ของ Meta ตามเดิม (ข้อมูลจำลอง / แท็บ CTR CPC CPM ฯลฯ) */
 function metricValue(cards, range, key, src) {
-  if(!src) {
-    if (['spend','cpc','cpm'].includes(key) && adFactRows(cards, range).some(c=>c.currency && c.currency!=='THB')) return null;
-    return valueFor(cards,range,key);
-  }
+  if(!src) return valueFor(cards,range,key);
+  if(src.adOnly) return adValue(cards,range,key,src).value;
   let spend=null;
   if(SPEND_TREND_KEYS.includes(key)) {
-    const rows=adFactRows(src.spendCards,range);
-    if(rows.some(c=>c.currency && c.currency!=='THB') || src.brandIds.some(id=>!rows.some(c=>c.brand_id===id))) return null;
-    spend=adsMetricBoard(src.spendCards,range).find(m=>m.key==='spend')?.value ?? null;
+    spend=salesSpend(src.brandIds,salesSpendByBrand(src.spendCards,range,src.spendCoverage));
+    if(spend==null) return null;
   }
   return salesTrendValue({sales:src.sales,requireComplete:true,key,brandIds:src.brandIds,spend,basis:src.basis,coverage:src.coverage,from:isoDay(new Date(range.start)),to:isoDay(new Date(new Date(range.end)-1))});
 }
@@ -105,17 +122,31 @@ export function WorkspaceTrends({v,brandId,sales=null,spendFrom=null}) {
   const result=useMemo(()=>{
     const cards=brandId?v.scoped.filter(c=>c.brand_id===brandId):v.scoped;
     if(blank){const days=dates(v.range);return {days,priorDays:dates(v.before),datasets:[],current:null,before:null,delta:null,openFrom:null,target:null,splitOn:false,funnelOnly:false};}
-    const srcFor=(ids)=>{const brandIds=ids.filter(id=>SALES_BRAND_IDS.includes(id));return fromSales?{sales,brandIds,basis:v.revenueBasis,coverage,spendCards:(v.scopedAll??v.scoped).filter(c=>brandIds.includes(c.brand_id))}:null;};
+    const srcFor=(ids,channel=v.summary?.selectedChannel?.channel)=>{
+      if(!sales) return null;
+      if(!fromSales) {
+        const provider=ADS_PROVIDERS.find(p=>p.name===channel)?.id;
+        const spendCoverage=provider&&v.spendCoverage ? {...v.spendCoverage,accountHealth:v.spendCoverage.accountHealth?.filter(a=>a.provider===provider)} : v.spendCoverage;
+        return {adOnly:true,brandIds:ids,spendCoverage};
+      }
+      const brandIds=ids.filter(id=>SALES_BRAND_IDS.includes(id));
+      return {sales,brandIds,basis:v.revenueBasis,coverage,spendCoverage:v.spendCoverage,spendCards:(v.scopedAll??v.scoped).filter(c=>brandIds.includes(c.brand_id))};
+    };
     const funnelOnly=!brandId&&fromSales&&FUNNEL_TREND_KEYS.includes(key)&&Array.isArray(v.funnelBrandIds);
-    const main=srcFor(brandId?[brandId]:v.brands.map(b=>b.id).filter(id=>!funnelOnly||v.funnelBrandIds.includes(id)));
+    const brands=v.brands.filter(b=>!funnelOnly||v.funnelBrandIds.includes(b.id));
+    const main=srcFor(brandId?[brandId]:brands.map(b=>b.id));
     const days=dates(v.range), priorDays=dates(v.before);
     // วันนี้ยังไม่จบ — เส้น/แท่งช่วงท้ายเป็นสีจาง (ช่วงเทียบเป็นวันที่จบแล้ว ไม่ต้อง)
     const todayIso=isoDay(new Date());
     const openAt=days.findIndex(d=>isoDay(new Date(d))===todayIso);
     const lastIndex=(()=>{const i=days.findIndex(d=>isoDay(new Date(d))>todayIso);return i<0?null:i-1;})();
     const build=(c,ds,src,last)=>mode==='cumulative'?running(c,ds,key,src,last):{daily:null,data:series(c,ds,key,src)};
-    const groups=brandId?adsChannelList(cards).map(name=>({name,cards:filterByChannel(cards,name),src:null})):v.brands.map((b,i)=>({slot:BRAND_SLOT[b.id]??Object.keys(BRAND_SLOT).length+i,name:fromSales&&!SALES_BRAND_IDS.includes(b.id)?`${b.name} (รอเชื่อม)`:b.name,cards:cards.filter(c=>c.brand_id===b.id),src:srcFor([b.id])}));
-    const current=metricValue(cards,v.range,key,main),before=metricValue(cards,v.before,key,main);
+    const groups=brandId?adsChannelList(cards).map(name=>({name,cards:filterByChannel(cards,name),src:srcFor([brandId],name)})):brands.map((b,i)=>({slot:BRAND_SLOT[b.id]??Object.keys(BRAND_SLOT).length+i,name:fromSales&&!SALES_BRAND_IDS.includes(b.id)?`${b.name} (รอเชื่อม)`:b.name,cards:cards.filter(c=>c.brand_id===b.id),src:srcFor([b.id])}));
+    const report=main?.adOnly ? adValue(cards,v.range,key,main) : null;
+    const current=report ? report.value : metricValue(cards,v.range,key,main),before=metricValue(cards,v.before,key,main);
+    const pipeline=brandId?v.pipelines?.[brandId]:v.overallPipeline;
+    const stage=fromSales&&key!=='cpl'&&pipeline?.items.find(item=>item.key===STAGE_OF[key]);
+    const delta=stage?.partial||stage?.previousPartial ? null : change(current,before);
     const splitOn=split&&canSplit;
     const datasets=splitOn?groups.map((g,i)=>{const st=slotStyle(g.slot??i);return {kind:'main',label:g.name,color:st.color,dashed:st.dashed,...build(g.cards,days,g.src,lastIndex)};})
       :[{kind:'main',label:'ช่วงนี้',color:ACTUAL,...build(cards,days,main,lastIndex)},{kind:'compare',label:'ช่วงเทียบ',color:COMPARE,...(()=>{const r=build(cards,priorDays,main,null);return {data:r.data.slice(0,days.length),daily:r.daily?.slice(0,days.length) ?? null};})()}];
@@ -123,7 +154,7 @@ export function WorkspaceTrends({v,brandId,sales=null,spendFrom=null}) {
     const target=mode==='cumulative'&&v.monthView&&!splitOn&&ADDITIVE_TREND_KEYS.includes(key)&&!waiting?monthTarget(v,brandId,key):null;
     const pace=targetPaceSeries(days,target);
     if(pace) datasets.push({kind:'target',label:'เป้าตามจังหวะ',color:TARGET,data:pace,daily:null});
-    return {days,priorDays,datasets,current,before,delta:change(current,before),openFrom:openAt>0?openAt:null,target,splitOn,funnelOnly};
+    return {days,priorDays,datasets,current,before,delta,partial:stage?.partial,note:report?.note,openFrom:openAt>0?openAt:null,target,splitOn,funnelOnly};
   },[v,brandId,key,split,sales,fromSales,canSplit,mode,coverage,waiting,blank]);
   // Lead ก่อนระบบขายเก็บจริงย้ายมาจาก sheet — ช่วงที่คร่อมวันนั้นบอกเหตุผลจริง ไม่ใช่ "ยังไม่มีข้อมูล"
   const leadsCut=['leads','cpl'].includes(key)&&isoDay(new Date(v.range.start))<LEADS_TRACKED_SINCE;
@@ -168,7 +199,11 @@ export function WorkspaceTrends({v,brandId,sales=null,spendFrom=null}) {
   const axisText = { font, color: chartColor.inkSoft() };
   const cumulativeBlocked=chosenMode==='cumulative'&&mode!=='cumulative';
   const needsTarget=mode==='cumulative'&&v.monthView&&!result.splitOn&&additive&&!waiting&&!blank&&result.target==null;
-  const segment=fromSales && ['new','old'].includes(v.revenueBasis) && ['revenue','roas','leads','deposits','orders'].includes(key);
+  const segment=fromSales && ['new','old'].includes(v.revenueBasis) && ['revenue','roas','pctAds','leads','deposits','orders'].includes(key);
+  const head=brandId?v.brands.find(b=>b.id===brandId):v.summary;
+  const splitMissing=segment && (['leads','orders','deposits'].includes(key)||head?.splitIncomplete);
+  const ratioNote=fromSales&&key==='pctAds'&&head?.revenue<=0&&head?.revenue!=null?'ยอดขายไม่เป็นบวก จึงคำนวณ %Ads ไม่ได้'
+    :fromSales&&key==='roas'&&(head?.includedSpend??head?.spend)===0?'ไม่มีค่าแอด จึงคำนวณ ROAS ไม่ได้':null;
   const partialTarget=key==='revenue'&&!brandId?v.summary?.partialTarget:null;
   return <section className="aw-panel aw-trends"><h2 className="aw-section-label">ตัวชี้วัดและแนวโน้ม <span>{/* ป้ายช่วงชุดเดียวกับหัวหน้า — ช่วงว่าง (วันที่ 1 เดือนนี้) ไม่ขึ้น "1 ต.ค. – 30 ก.ย." (รีวิวโค้ด 28 ก.ย.) */}{v.rangeLabel ?? (new Date(v.range.end) > new Date(v.range.start) ? `${dayTh(v.range.start)} – ${dayTh(new Date(v.range.end)-1)}` : dayTh(v.range.start))}</span></h2>
     <div className="aw-trend-controls"><MetricTabs>{shownMetrics.map(([k,l])=><button key={k} aria-pressed={key===k} aria-selected={key===k} onClick={(e)=>{setKey(k);e.currentTarget.scrollIntoView?.({block:'nearest',inline:'nearest'});}}>{l}</button>)}</MetricTabs>
@@ -180,11 +215,15 @@ export function WorkspaceTrends({v,brandId,sales=null,spendFrom=null}) {
       <div className="aw-trend-num">
         <b>{format(key,result.current)}</b>
         {segment&&<span>{v.revenueBasis==='new'?'ลูกค้าใหม่':'ลูกค้าเก่า'}</span>}
+        {fromSales&&key==='cac'&&<span>ต่อออเดอร์ลูกค้าใหม่</span>}
+        {fromSales&&['inquiry','cpl'].includes(key)&&['new','old'].includes(v.revenueBasis)&&<span>ทุกกลุ่มลูกค้า</span>}
+        {key==='frequency'&&result.current!=null&&<span>เฉลี่ยถ่วงตามการเข้าถึงรายโฆษณาแต่ละวัน</span>}
+        {result.partial&&result.current!=null&&<span>เฉพาะวันที่มีข้อมูล</span>}
         <span>{result.delta==null?'เทียบไม่ได้':`${result.delta>=0?'+':''}${fmtNum(result.delta, 2)}%`} · {v.compareLabel}</span>
-        {result.funnelOnly&&!result.splitOn&&v.funnelExcluded?.length>0&&<span className="aw-chip">ไม่รวม {v.funnelExcluded.join(' · ')}</span>}
+        {result.funnelOnly&&v.funnelExcluded?.length>0&&<span className="aw-chip">ไม่รวม {v.funnelExcluded.join(' · ')}</span>}
       </div>
     </div>
-    {result.current==null&&<p className="aw-key">{segment&&!blank&&!waiting&&!leadsCut&&['leads','orders','deposits'].includes(key)?'ข้อมูลแยกกลุ่มลูกค้ายังไม่ครบช่วงที่เลือก':emptyNote}</p>}
+    {result.current==null&&<p className="aw-key">{blank||waiting||leadsCut ? emptyNote : splitMissing ? 'ข้อมูลแยกกลุ่มลูกค้ายังไม่ครบช่วงที่เลือก' : result.note ?? ratioNote ?? emptyNote}</p>}
     {cumulativeBlocked&&<p className="aw-key">{label} นับคนซ้ำข้ามวันได้ จึงแสดงรายวัน</p>}
     <ChartBox type={chartType} height={340} ariaLabel={`${label}${mode==='cumulative'?'สะสม':'รายวัน'}`} data={{labels:result.days.map(dayLabel),datasets:result.datasets.map(paint)}} options={baseOpts({
       plugins: {
