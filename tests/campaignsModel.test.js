@@ -20,6 +20,12 @@ const build = (filters = {}, ads = {}) => buildCampaignsModel({
 });
 
 describe("buildCampaignsModel — สถานะ / ค้นหา / โหลด", () => {
+  it("เก็บค่าแอดที่ไม่แยกแคมเปญให้ยอดรวม แต่ไม่นับเป็นแคมเปญ", () => {
+    const file = { ...card("file", null, null, 1234, null), account_level: true };
+    const result = build({}, { cards: [...cards, file] });
+    expect(result.cards.some((c) => c.account_level)).toBe(true);
+    expect(result.rows.map((r) => r.key)).toEqual(build().rows.map((r) => r.key));
+  });
   /* อาร์ต 9 ธ.ค. 69 "ลบกลุ่มเป้าหมายออก" — model ไม่คำนวณมุมนี้แล้ว */
   it("ไม่มีแถวกลุ่มเป้าหมายใน model", () => {
     expect(build()).not.toHaveProperty("audiences");

@@ -15,7 +15,7 @@ const LEVEL_TAB = { campaign: "", adset: "adset", ad: "ad" };
 export const drillFilters = (node) => ({ tab: LEVEL_TAB[node.children[0].kind], fc: node.c, fs: node.kind === "adset" ? node.s : "", q: "" });
 export const nodeWord = (node) =>
   node.kind === "campaign"
-    ? node.accountOnly ? "บัญชี" : "แคมเปญ"
+    ? "แคมเปญ"
     : node.pmax
     ? (node.kind === "adset" ? "กลุ่มชิ้นงาน" : "ชิ้นงาน")
     : node.kind === "adset"
@@ -49,10 +49,17 @@ export function buildCampaignInventory(
     ).map((c) => [c.id, c]),
   );
   const groups = new Map();
+  const accountCards = [];
   for (const card of [...cards].sort((a, b) => String(observed(b)).localeCompare(String(observed(a))))) {
     if (card.track !== "project" || adPlatformOf(card) == null || String(card.id).startsWith("hist")) continue;
     if (selectedBrand !== "all" && card.brand_id !== selectedBrand) continue;
     if (channel !== "all" && adPlatformOf(card) !== channel) continue;
+    // ค่าใช้จ่ายจากไฟล์ที่ไม่ระบุแคมเปญมีไว้สรุปยอดเท่านั้น
+    // ห้ามสร้างรายการให้เลือกเทียบ เจาะระดับ หรือนับเป็นงาน Optimize
+    if (card.account_level) {
+      accountCards.push(card);
+      continue;
+    }
     const key = campaignGroupKey(card);
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(card);
@@ -76,14 +83,13 @@ export function buildCampaignInventory(
         null,
       connectionId: basis.connection_id,
       accountId: basis.account_id || accounts.get(basis.connection_id)?.external_account_id,
-      accountOnly: !!basis.account_level,
     };
     node.campaign = campaign ?? node;
     node.currency = currencyOf(rows.length ? rows : [basis]);
     const labels = new Set(rows.map((r) => r.result_label ?? r.metrics?.result_label).filter(Boolean));
     node.resultLabel = labels.size > 1 ? "ผลลัพธ์หลายประเภท" : [...labels][0];
     node.snapshots = node.externalId ? profiles.get(snapshotKey(node.connectionId, kind, node.externalId)) ?? [] : [];
-    if (demoDay && !node.accountOnly && !node.snapshots.length) {
+    if (demoDay && !node.snapshots.length) {
       node.snapshots = demoProfile(node, demoDay, campaignBudgets?.get(node.campaign.externalId || node.c));
     }
     node.profile = node.snapshots[0]?.settings ?? {};
@@ -110,9 +116,7 @@ export function buildCampaignInventory(
   };
   const roots = [...groups].map(([c, rows]) => {
     const name = rows[0].campaign ?? rows[0].brief?.campaign ?? NO_CAMPAIGN;
-    const accountOnly = rows.every((r) => r.account_level);
-    const root = make({ c, s: "", a: "" }, "campaign", accountOnly ? "ยอดรวมบัญชี" : name, rows, null);
-    if (accountOnly) return root;
+    const root = make({ c, s: "", a: "" }, "campaign", name, rows, null);
     if (rows.some((r) => r.ad_group || r.ad_group_id)) {
       root.children = [...grouped(rows, adsetKeyOf)].map(([s, items]) => {
         const set = make({ c, s, a: "" }, "adset", adsetNameOf(items[0]), items, root, root);
@@ -156,7 +160,8 @@ export function buildCampaignInventory(
     a.brand.localeCompare(b.brand, "th") || Number(a.name === NO_CAMPAIGN) - Number(b.name === NO_CAMPAIGN) ||
     a.name.localeCompare(b.name, "th")
   );
-  const aliases = new Map();
+  // ลิงก์ชื่อเก่าที่เคยชี้ไปยอดบัญชีต้องไม่ไปเปิดแคมเปญชื่อเดียวกัน
+  const aliases = new Map(accountCards.map((card) => [campaignNameKey(card), null]));
   for (const root of roots) {
     for (const key of new Set(root.cards.map(campaignNameKey))) {
       aliases.set(key, aliases.has(key) ? null : root.c);
@@ -183,7 +188,7 @@ export function buildCampaignInventory(
       node.status = { on: false, label: node.campaign.status.on === false ? "แคมเปญปิด" : "กลุ่มปิด" };
     }
   }
-  return { roots, index, aliases };
+  return { roots, index, aliases, accountCards };
 }
 
 /** ค้นชื่อ/ID ทุกชั้น แสดงต้นทางของผลค้นด้วย · แม่ตรงคำค้น = แสดงลูกทั้งกลุ่ม */

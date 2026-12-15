@@ -122,7 +122,7 @@ export function CampaignExplorer({ inventory, selected, filters, onSelect, onLis
         <h2 id="cx-entity" ref={headRef} tabIndex={-1}>{selected.name}</h2>
         <div className="cx-view-bar">
           <div className="cx-view-tabs" role="tablist" aria-label="มุมมองรายการ">{[["settings", "การตั้งค่า", SlidersHorizontal], ["results", "ผลลัพธ์", ChartNoAxesColumn]].map(([key, label, Icon]) => <button key={key} type="button" id={`cx-${key}-tab`} role="tab" aria-selected={filters.view === key} aria-controls="cx-panel" onClick={() => onView(key)}><Icon size={15} aria-hidden="true" />{label}</button>)}</div>
-          {go && !selected.accountOnly && <NodeLinks node={selected} go={go} page="settings"/>}
+          {go && <NodeLinks node={selected} go={go} page="settings"/>}
           {onDrill && selected.children.length > 0 && <button type="button" className="cx-drill" title="เปิดในตาราง" onClick={() => onDrill(selected)}>{selected.children.length} {nodeWord(selected.children[0])}<ChevronRight size={14} aria-hidden="true" /></button>}
         </div>
         <AssetHint node={selected}/>

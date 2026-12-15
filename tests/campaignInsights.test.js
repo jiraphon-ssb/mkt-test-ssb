@@ -16,6 +16,7 @@ import {
   columnKeys,
   columnLabels,
   ledgerRow,
+  spendByCurrency,
   usageByCurrency,
   valuesForNode,
 } from "../src/modules/marketing/campaigns/campaignColumns.js";
@@ -199,6 +200,18 @@ describe("channel-specific display", () => {
         for (const k of fields) expect(columnLabels("ผลลัพธ์")[k]).toBeTruthy();
       }
     }
+  });
+  it("แยกยอดจากไฟล์ตามสกุลเงิน ไม่นับวันซ้ำและไม่อ้างช่วงต่อเนื่องเมื่อข้อมูลขาดวัน", () => {
+    const file = (currency, day, spend) => ({
+      currency, account_level:true, fact_date:"2026-12-0" + day, metrics:{spend},
+    });
+    const totals = spendByCurrency([{ values:{ currency:"THB", spend:100 } }], [
+      file("THB",1,15), file("THB",1,5), file("THB",3,20), file("USD",2,4), file("USD",3,null),
+    ]);
+    expect(totals).toEqual([
+      {currency:"THB", spend:100, unassigned:40, period:"2 วัน"},
+      {currency:"USD", spend:null, unassigned:4, period:"2 ธ.ค."},
+    ]);
   });
   it("uses known active adset budgets once and separates totals by currency", () => {
     const daily = (on, budget) => ({ kind: "adset", status: { on }, profile: { daily_budget: budget } });

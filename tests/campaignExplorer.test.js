@@ -27,8 +27,10 @@ describe("campaign settings inventory", () => {
     const total = card("file", { ...common, account_level: true, ad_id: "__account__" });
     const real = card("ad", { ...common, campaign_id: "11" });
     const inv = inventory([total, real]);
-    expect(inv.roots).toHaveLength(2);
-    expect(inv.roots.find((r) => r.cards.includes(total)).children).toHaveLength(0);
+    expect(inv.roots).toHaveLength(1);
+    expect(inv.roots[0].cards).toEqual([real]);
+    expect(inv.accountCards).toEqual([total]);
+    expect([...inv.index.values()].some(node => node.cards.includes(total))).toBe(false);
     expect(findInventoryNode(inv, { c: campaignNameKey(total) })).toBeNull();
   });
   it("ไม่เอางานคอนเทนต์หรือ phantom มาเป็นแคมเปญ และใช้สถานะแคมเปญจาก snapshot เมื่อมี", () => {

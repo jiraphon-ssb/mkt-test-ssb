@@ -147,14 +147,6 @@ const aliases = {
   "จัดสรรงบที่": "budget_level",
 };
 export function explorerSettings(node, budget, campaignMeta = null) {
-  if (node.accountOnly) {
-    return {
-      note: "รายการนี้เป็นยอดรวมทั้งบัญชี ดูยอดใช้จ่ายได้ในผลลัพธ์ ข้อมูลที่นำเข้าไม่ได้แยกรายแคมเปญ",
-      groups: [],
-      missing: "ยังไม่มีข้อมูล",
-      reference: [["แบรนด์", node.brand], ["ช่องทาง", node.platform], ["รหัสบัญชี", node.accountId]],
-    };
-  }
   const data = baseSettings(node, budget, campaignMeta);
   const profile = node.profile ?? {};
   const used = new Set();

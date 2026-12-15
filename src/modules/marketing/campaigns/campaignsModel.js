@@ -48,7 +48,8 @@ export function buildCampaignsModel({ data, ads, inBrandScope, brandFilter, filt
     const { adBudgets } = real
       ? plansFromSalesGoals({ goals: ads.salesGoals, month })
       : plansFromTargets({ targets, adBudgets: data.ad_budgets ?? [], month, channelsByBrand: adChannelsByBrand(scopedAll, periodRange("mtd", null, null, now)) });
-    const all = campaignRows(scoped, range, {
+    // เก็บยอดระดับบัญชีใน cards สำหรับสรุปค่าใช้จ่าย แต่ไม่จัดอันดับหรือประเมินเป็นแคมเปญ
+    const all = campaignRows(scoped.filter((card) => !card.account_level), range, {
       brands, adBudgets, campaignBudgets: data.campaign_budgets ?? [],
       today: todayLocal, prevRange: before, roasFromMeta: !real, dataThrough,
     });

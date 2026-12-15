@@ -240,7 +240,8 @@ export function CampaignDesk(props) {
     q,
   ].filter(Boolean);
   const targetedHistory = screen === "history" && (route.observation !== undefined || !!route.event);
-  const noScope = !inventory.roots.length && !optimizing && !targetedHistory;
+  const accountFacts = useMemo(() => adFactRows(inventory.accountCards ?? [], v.range), [inventory.accountCards, v.range]);
+  const noScope = !inventory.roots.length && !(table && accountFacts.length) && !optimizing && !targetedHistory;
   const invalidBrand = filters.brand !== "all" && filters.brand !== v.selectedBrand;
   const yesterday = shiftDay(todayLocal, -1);
   const openHistory = () => {
@@ -420,6 +421,7 @@ export function CampaignDesk(props) {
             <>
               <div hidden={!table}>
                 <CampaignLedger
+                  accountFacts={accountFacts}
                   {...{
                     inventory,
                     filtered,

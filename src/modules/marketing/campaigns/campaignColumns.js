@@ -1,6 +1,6 @@
-import { isoDay } from "../adsScope.js";
+import { daysInclusive, isoDay } from "../adsScope.js";
 import { printable, PROFILE_FIELDS } from "./campaignProfiles.js";
-import { metricLabels, periodPair, resultName } from "./campaignInsights.js";
+import { metricLabels, periodPair, resultName, spanText } from "./campaignInsights.js";
 
 export const columnLabels = (noun) => ({ ...PROFILE_FIELDS, ...metricLabels(noun) });
 export const PRESETS = {
@@ -145,13 +145,30 @@ export function usageByCurrency(rows) {
   return [...totals.values()];
 }
 // ยอดใช้ไปรวมแยกสกุลเงิน · แถวที่ไม่รู้ยอดไม่นับเป็นศูนย์
-export function spendByCurrency(rows) {
+export function spendByCurrency(rows, accountFacts = []) {
   const totals = new Map();
+  const group = (currency) => {
+    if (!totals.has(currency)) totals.set(currency, { currency, spend: null, unassigned: null, dates: new Set() });
+    return totals.get(currency);
+  };
   for (const { values: v } of rows) {
     if (!v.currency || v.spend == null) continue;
-    totals.set(v.currency, (totals.get(v.currency) ?? 0) + v.spend);
+    const t = group(v.currency);
+    t.spend = (t.spend ?? 0) + v.spend;
   }
-  return [...totals].map(([currency, spend]) => ({ currency, spend }));
+  // factsToAdCards เลือกข้อมูลที่ละเอียดที่สุดของแต่ละบัญชีและวันให้แล้ว
+  for (const card of accountFacts) {
+    if (!card.account_level || !Number.isFinite(card.metrics?.spend)) continue;
+    const t = group(card.currency ?? "THB");
+    t.unassigned = (t.unassigned ?? 0) + card.metrics.spend;
+    if (card.fact_date) t.dates.add(card.fact_date);
+  }
+  return [...totals.values()].map(({ currency, spend, unassigned, dates }) => {
+    const days = [...dates].sort();
+    const period = !days.length ? null : days.length === daysInclusive(days[0], days.at(-1))
+      ? spanText(days[0], days.at(-1)) : `${days.length} วัน`;
+    return { currency, spend, unassigned, period };
+  });
 }
 export function sortRows(rows, key, dir) {
   const sign = dir === "asc" ? 1 : -1;

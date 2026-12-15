@@ -17,6 +17,7 @@ const SIZES = [20, 50, 100];
 export function CampaignLedger(
   {
     inventory,
+    accountFacts = [],
     filtered,
     v,
     filters,
@@ -78,6 +79,9 @@ export function CampaignLedger(
   });
   const nouns = new Set(rows.map((r) => resultName(r.node)));
   const totals = keys.includes("usage") ? usageByCurrency(rows) : [];
+  // ค่าแอดที่ไม่แยกแคมเปญผูกกับคำค้น สถานะ หรือรายการที่เจาะลงไปไม่ได้
+  const showAccountSpend = kind === "campaign" && !filters.fc && !filters.fs && !filters.q.trim() && filters.status === "all";
+  const spend = spendByCurrency(rows, showAccountSpend ? accountFacts : []);
   const labels = columnLabels(nouns.size === 1 ? [...nouns][0] : "ผลลัพธ์");
   const picked = (desk.picks || []).filter((id) => rows.some((row) => row.node.id === id));
   const toggle = (node) =>
@@ -140,7 +144,6 @@ export function CampaignLedger(
                 {node.parent?.kind === "adset" && <span><ArrowRight size={12} aria-hidden="true" /><UnitText>{node.parent.name}</UnitText></span>}
               </small>
             ) : <small title={path}>{path}</small>}
-            {node.accountId && <small title={node.accountId}>บัญชี {node.accountId}</small>}
             {node.children.length > 0 && (
               <button
                 className="cw-inline"
@@ -374,7 +377,9 @@ export function CampaignLedger(
               </table>
             </div>
           )
-          : (
+          : showAccountSpend && accountFacts.length ? (
+            <p className="cw-caption">ช่วงนี้มีเฉพาะค่าใช้จ่ายที่ยังไม่แยกแคมเปญ</p>
+          ) : (
             <div className="cx-empty">
               <h3>ไม่พบรายการตามตัวกรอง</h3>
               <p>ลองเปลี่ยนคำค้นหรือสถานะ</p>
@@ -383,12 +388,16 @@ export function CampaignLedger(
               </button>
             </div>
           )}
-        {rows.length > 0 && (
+        {(rows.length > 0 || spend.length > 0) && (
           <p className="cg-foot">
-            {rows.length} รายการ
-            {spendByCurrency(rows).map((t) => (
-              <span key={t.currency}>
-                {" · "}ใช้ไปรวม <strong>{metricText("spend", t.spend, t.currency)}</strong>
+            {rows.length > 0 && <span>{rows.length} รายการ</span>}
+            {spend.map(({ currency, spend: listed, unassigned, period }) => (
+              <span key={currency} className={unassigned == null ? undefined : "cg-spend-split"}>
+                {unassigned == null ? <>{" · "}ใช้ไปรวม <strong>{metricText("spend", listed, currency)}</strong></> : <>
+                  {listed != null && <span>ในตาราง <strong>{metricText("spend", listed, currency)}</strong></span>}
+                  <span>ไม่แยกแคมเปญ{period && ` (${period})`} <strong>{metricText("spend", unassigned, currency)}</strong></span>
+                  {listed != null && <span>ใช้ไปรวม <strong>{metricText("spend", listed + unassigned, currency)}</strong></span>}
+                </>}
               </span>
             ))}
           </p>

@@ -863,12 +863,15 @@ it("matches budgets, status and results to the connection when the Meta name and
   };
   fetchSettings.mockResolvedValue([]);
   view("mtd");
-  await screen.findByText(/บัญชี acct-A/);
-  const rows = Array.from(screen.getByRole("table").querySelectorAll("tbody tr"));
+  const table = await screen.findByRole("table");
+  expect(table.innerHTML).not.toMatch(/acct-A|acct-B/);
+  const rows = Array.from(table.querySelectorAll("tbody tr"));
   expect(rows).toHaveLength(2);
-  const row = (account) => rows.find((r) => r.textContent.includes(account)).textContent;
-  expect(row("acct-A")).toMatch(/ใช้งาน.*฿60.00.*฿100.00/);
-  expect(row("acct-B")).toMatch(/หยุดชั่วคราว.*฿310.00.*฿900.00/);
+  for (const [account, values] of [["acct-A", /ใช้งาน.*฿60.00.*฿100.00/], ["acct-B", /หยุดชั่วคราว.*฿310.00.*฿900.00/]]) {
+    fireEvent.change(screen.getByLabelText("ค้นหาในตาราง"), { target: { value: account } });
+    expect(table.querySelectorAll("tbody tr")).toHaveLength(1);
+    expect(table.textContent).toMatch(values);
+  }
 });
 it("reopens a saved Optimize observation on the same account and date, even with identical campaign IDs", async () => {
   ads = { cards: [], source: "meta_pilot", pilot: { status: "ready" }, connections: historyAccounts };
@@ -919,7 +922,49 @@ it.each([
   click("ดูประวัติทั้งหมด");
   expect(screen.getByText(/ประวัติที่พบ · 2/)).toBeTruthy();
 });
-it("keeps account-only ChatGPT imports apart in the ledger, settings, search and comparison", async () => {
+it.each([false, true])("แยกค่าใช้จ่าย Google ออกจากเจ็ดแคมเปญและซ่อนเลขบัญชี (มือถือ %s)", async (phone) => {
+  vi.stubGlobal("matchMedia", (media) => ({
+    media, matches: phone && media === "(max-width: 680px)", addEventListener() {}, removeEventListener() {},
+  }));
+  try {
+    const connections = [{ ...historyAccounts[0], provider: "google" }];
+    const facts = [
+      { level: "account", fact_date: "2026-11-30", spend: 50000 },
+      ...Array.from({ length: 7 }, (_, i) => ({
+        level: "account", fact_date: "2026-12-0" + (i + 1), spend: i ? 1000 : 1050.40,
+      })),
+      // วันเดียวกันมีทั้งยอดไฟล์และข้อมูลรายแคมเปญ ให้นับจากแคมเปญครั้งเดียว
+      { level: "account", fact_date: "2026-12-08", spend: 3490.25 },
+      ...[1200.25, 525, 510, 505, 300, 250, 200].map((spend, i) => ({
+        level: "ad", fact_date: "2026-12-08", campaign_id: "c" + i, campaign_name: "Search " + i,
+        ad_group_id: "g" + i, ad_group_name: "Group " + i, ad_id: "ad" + i, spend, leads: 2,
+      })),
+    ].map((f) => ({ ...f, connection_id: "A" }));
+    ads = { cards: factsToAdCards(facts, connections), source: "meta_pilot", pilot: { status: "ready" }, connections };
+    fetchSettings.mockResolvedValue([]);
+    view("mtd&channel=Google+Ads");
+    await screen.findByRole("tab", { name: "แคมเปญ 7" });
+    const panel = document.querySelector(".cg");
+    expect(panel.innerHTML).not.toMatch(/acct-A|ยอดรวมบัญชี/);
+    expect(within(panel).getAllByRole("checkbox", { name: /เพื่อเทียบ/ })).toHaveLength(7);
+    const foot = () => panel.querySelector(".cg-foot").textContent;
+    expect(foot()).toMatch(/7 รายการ.*฿3,490\.25.*1–7 ธ\.ค\..*฿7,050\.40.*฿10,540\.65/);
+    if (!phone) {
+      fireEvent.change(screen.getByLabelText("ค้นหาในตาราง"), { target: { value: "Search 0" } });
+      expect(foot()).toBe("1 รายการ · ใช้ไปรวม ฿1,200.25");
+      click("ล้างคำค้นในตาราง");
+    }
+    click("ดูกลุ่มโฆษณาใน Search 0");
+    expect(foot()).toBe("1 รายการ · ใช้ไปรวม ฿1,200.25");
+    expect(panel.innerHTML).not.toContain("acct-A");
+    click("ดูโฆษณาใน Group 0");
+    expect(foot()).toBe("1 รายการ · ใช้ไปรวม ฿1,200.25");
+    expect(panel.innerHTML).not.toContain("acct-A");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+it("สรุปค่าแอด ChatGPT จากไฟล์โดยไม่สร้างแคมเปญหรือรายการให้เทียบ", async () => {
   const connections = historyAccounts.map((link) => ({ ...link, provider: "openai", config: { source: "file" } }));
   const facts = connections.map(({ id }, i) => ({
     connection_id: id, level: "account", fact_date: "2026-12-10", spend: i ? 900 : 100,
@@ -928,32 +973,11 @@ it("keeps account-only ChatGPT imports apart in the ledger, settings, search and
   ads = { cards: factsToAdCards(facts, connections), source: "meta_pilot", pilot: { status: "ready" }, connections };
   fetchSettings.mockResolvedValue([]);
   viewWithHistory("period=mtd");
-  const rows = () => Array.from(screen.getByRole("table").querySelectorAll("tbody tr"));
-  expect(rows()).toHaveLength(2);
-  const keys = [];
-  for (const [account, spend] of [["acct-A", "฿100.00"], ["acct-B", "฿900.00"]]) {
-    const row = rows().find((tr) => tr.textContent.includes(account));
-    expect(row.textContent).toContain(spend);
-    fireEvent.click(within(row).getByRole("checkbox"));
-    fireEvent.click(within(row).getByRole("button", { name: /ดูการตั้งค่า/ }));
-    keys.push(currentParams().get("c"));
-    expect(inDialog().getByText(account)).toBeTruthy();
-    expect(inDialog().queryByRole("button", { name: "Optimize แอด" })).toBeNull();
-    expect(inDialog().getByText(/รายการนี้เป็นยอดรวมทั้งบัญชี/)).toBeTruthy();
-    tab("ผลลัพธ์");
-    expect(inDialog().getByRole("tabpanel").querySelector(".cx-metrics dd").textContent).toBe(spend);
-    click("ปิดรายละเอียด กลับตาราง");
-  }
-  expect(keys[0]).not.toBe(keys[1]);
-  click("เปรียบเทียบ 2 รายการ");
-  const matrix = screen.getByRole("table", { name: "เปรียบเทียบรายการ" });
-  expect(matrix.textContent).toMatch(/acct-A.*acct-B/);
-  expect(matrix.textContent).toMatch(/฿100.00.*฿900.00/);
-  click("กลับตาราง");
-  fireEvent.change(screen.getByLabelText("ค้นหาในตาราง"), { target: { value: "acct-B" } });
-  expect(rows()).toHaveLength(1);
-  expect(rows()[0].textContent).toContain("฿900.00");
-  click("ล้างคำค้นในตาราง");
+  await screen.findByRole("tab", { name: "แคมเปญ 0" });
+  expect(document.querySelector(".cg-foot").textContent).toContain("฿1,000.00");
+  expect(screen.queryByRole("table")).toBeNull();
+  expect(screen.queryByRole("checkbox", { name: /เพื่อเทียบ/ })).toBeNull();
+  expect(document.querySelector(".cg").textContent).not.toMatch(/ยอดรวมบัญชี|acct-A|acct-B|ไม่พบรายการตามตัวกรอง/);
   click("Optimize แอด");
   expect(await screen.findByText(/บางวันมีเฉพาะยอดบัญชี/)).toBeTruthy();
   expect(document.querySelectorAll(".ox-item")).toHaveLength(0);

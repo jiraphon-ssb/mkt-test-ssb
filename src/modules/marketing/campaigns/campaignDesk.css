@@ -328,6 +328,13 @@
 .cx .cg-table tbody tr:last-child > * { border-bottom: 0; }
 .cx .cg-foot { display: flex; flex-wrap: wrap; gap: 0 4px; margin: 0; padding: 12px 20px; border-top: 1px solid var(--line); color: var(--ink-soft); font-size: var(--text-caption); }
 .cx .cg-foot strong { color: var(--ink); font-weight: var(--font-weight-semibold); font-variant-numeric: tabular-nums; }
+.cx .cg-spend-split { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.cx .cg-foot:has(.cg-spend-split) { gap: 6px 18px; }
+.cx .cg-spend-split strong { white-space: nowrap; }
+@media (max-width: 680px) {
+  .cx .cg-spend-split { display: grid; width: 100%; }
+  .cx .cg-spend-split > span { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 6px; }
+}
 .cx .cg .pgn { margin: 0; padding: 0 20px 12px; }
 .cx #cg-list > .cw-caption { padding: 0 20px 12px; margin: 0; }
 /* ตัวเลือกแบรนด์ข้างชื่อ และสถานะในหัวตาราง ไม่มีกรอบตามแบบ */
