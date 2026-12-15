@@ -417,38 +417,78 @@
 .aw-section-label { font-size:14px; font-weight:600; }
 
 /* hero: ซ้ายยอดเทียบเป้า · ขวาจังหวะ (พื้นอ่อนกว่า แยกโซนคำตอบ) */
-.aw-hero--split { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); padding:0; overflow:hidden; border-color:var(--hairline); border-radius:16px; }
-.aw-hero--split .aw-hero-main { padding:26px 28px; min-width:0; display:flex; flex-direction:column; }
-.aw-hero--split .aw-hero-top { margin-bottom:6px; }
-.aw-revenue { font-family:var(--font-display); font-weight:600; font-size:clamp(30px,3.4vw,48px); letter-spacing:-.02em; line-height:1.15; margin-top:6px; }
-.aw-revenue small { font-family:var(--font-sans); font-size:clamp(14px,1.1vw,17px); }   /* ช่องว่างอยู่นอก <small> (JSX) — ตกบรรทัดแล้วช่องว่างหายเอง ไม่เยื้อง (เดิม margin-left เยื้อง 5px ที่ 320) */
+
+.aw-hero--split {
+  display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); padding:0; overflow:hidden;
+  border:1px solid var(--line); border-radius:18px; box-shadow:0 10px 32px #050b171a;
+  background:linear-gradient(115deg,color-mix(in srgb,var(--surface-2) 55%,var(--surface)),var(--surface) 68%);
+}
+.aw-hero--split .aw-hero-main { padding:24px 28px; min-width:0; display:flex; flex-direction:column; gap:20px; justify-content:space-between; }
+.aw-hero--split .aw-hero-top { margin-bottom:8px; }
+.aw-hero--split .aw-eyebrow, .aw-hero--split .aw-hero-side h2, .aw-middle--strip h2.aw-section-label {
+  display:flex; align-items:center; flex-wrap:wrap; gap:5px 8px; margin:0; font-size:15px; font-weight:600; color:var(--ink);
+}
+.aw-hero--split .aw-eyebrow svg, .aw-hero-side h2 svg, .aw-middle--strip h2 svg { color:var(--ink-soft); }
+.aw-hero--split .aw-hero-side h2 span { font-size:12.5px; font-weight:400; color:var(--ink-soft); }
+.aw-month-view .aw-flag { display:inline-flex; align-items:center; gap:6px; border-color:transparent; }
+.aw-month-view .aw-flag::before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor; }
+.aw-month-view .aw-flag--rose { background:var(--bad-soft); }
+.aw-month-view .aw-flag--amber { background:var(--warn-soft); }
+.aw-revenue { font-family:var(--font-display); font-weight:600; font-size:clamp(30px,3.55vw,52px); letter-spacing:-.025em; line-height:1.18; margin-top:6px; }
+.aw-revenue small { font-family:var(--font-display); font-size:clamp(15px,1.28vw,20px); color:var(--plan-ink); font-weight:500; }
 .aw-hero--split .aw-hero-sub { font-size:13px; margin:6px 0 0; }
-.aw-hero--split .aw-hero-sub b { color:var(--ink); font-family:var(--font-display); font-weight:600; }
-.aw-partial-target { display:grid; gap:3px; margin:12px 0; padding-left:12px; border-left:3px solid var(--hairline); color:var(--ink-soft); font-size:13px; font-variant-numeric:tabular-nums; }
+.aw-hero--split .aw-hero-sub b { color:var(--ink); font-family:var(--font-display); font-size:15px; font-weight:600; }
+.aw-partial-target {
+  display:flex; flex-wrap:wrap; gap:2px 18px; margin-top:14px; padding-left:14px; border-left:2px solid var(--plan);
+  color:var(--ink-soft); font-size:13px; font-variant-numeric:tabular-nums;
+}
 .aw-partial-target b { color:var(--ink); font-weight:600; }
+.aw-partial-target > b { width:100%; color:var(--plan-ink); }
 .aw-partial-target span span { white-space:nowrap; }
 .aw-brandtable .aw-target-subset { display:block; white-space:normal; }
 .aw-plan-ink { color:var(--plan-ink); }
-.aw-hero--split .aw-facts { grid-template-columns:repeat(3,minmax(0,1fr)); gap:18px 24px; margin-top:auto; padding-top:18px; border-top:1px solid var(--hairline); }
-.aw-hero--split .aw-facts dd, .aw-middle--strip .aw-facts dd { font-family:var(--font-display); font-weight:600; }
-
-.aw-hero--split > .aw-hero-side { display:flex; flex-direction:column; align-items:stretch; gap:6px; padding:22px 26px 24px; border-left:1px solid var(--hairline); }   /* พื้นเดียวกับฝั่งซ้าย (อาร์ต 9 ธ.ค. 69 "ทำไมพื้นคนละสี") — แยกด้วยเส้นบางเท่านั้น */
-/* ตัวเลขกลางหน้าปัดใหญ่ — SVG ถูกขยาย 340/240 = 1.42 เท่า 34 หน่วยจึงขึ้นจอ 48px เท่ายอดขายจริง
-   ลดเหลือ 26 หน่วย (ราว 37px) ให้ยอดขายเป็นตัวเลขแรกที่ตาเห็น (ตรวจ UI 9 ธ.ค. 69) */
-.aw-hero-gauge .pg-value { font-size:26px; }
-.aw-hero--split .aw-hero-side h2 { margin:0; font-size:14px; font-weight:600; display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 10px; }
-.aw-hero--split .aw-hero-side h2 span { font-size:12px; font-weight:400; color:var(--ink-faint); }
+.aw-hero--split .aw-facts { grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; margin:0; padding-top:16px; border-top:1px solid var(--line); }
+.aw-hero--split .aw-facts dt { font-size:12.5px; }
+.aw-hero--split .aw-facts dd, .aw-middle--strip .aw-facts dd { font:600 clamp(15px,1.32vw,18px)/1.4 var(--font-display); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.aw-hero--split > .aw-hero-side { display:flex; flex-direction:column; align-items:stretch; justify-content:space-between; gap:10px; min-width:0; padding:24px 28px; border-left:1px solid var(--line); }
 .aw-hero-gauge { display:flex; justify-content:center; }
-.aw-hero-gauge .pg { width:100%; max-width:340px; }
-.aw-hero-read { display:grid; gap:12px; }
-.aw-hero-read .aw-decide { max-width:none; text-align:left; border-top:0; padding:0; font-size:12.5px; }
-.aw-hero-read .aw-decide b { font-size:15px; white-space:normal; }
-.aw-gauge-key { display:flex; flex-wrap:wrap; gap:6px 16px; margin:0; font-size:12px; color:var(--ink-faint); }
+.aw-hero-gauge .pg { width:100%; max-width:310px; position:relative; }
+.aw-hero-gauge .pg-value { font-size:26px; }
+.aw-hero-gauge .pg-caption, .aw-hero-gauge .pg-end { fill:var(--ink-soft); }
+.aw-hero-gauge .pg-val { filter:drop-shadow(0 0 5px color-mix(in srgb,currentColor 14%,transparent)); }
+.aw-hero-gauge .pg-state { font-size:14px; font-weight:600; }
+.aw-hero-side:has(.aw-decide) .pg:not(.amber) :is(.pg-state, .pg-reason) { display:none; }
+.aw-hero--split .aw-hero-main:not(:has(.aw-trace)) { justify-content:center; gap:28px; }
+.aw-hero-read:empty { display:none; }
+.aw-hero-read .aw-decide { max-width:none; text-align:center; border:0; padding:0; font-size:13px; line-height:1.6; }
+.aw-hero-read .aw-decide b { font-size:17px; white-space:normal; }
+.aw-gauge-key { display:flex; flex-wrap:wrap; justify-content:center; gap:6px 16px; margin:0; font-size:12px; color:var(--ink-soft); }
 .aw-gauge-key span { display:inline-flex; align-items:center; gap:6px; }
 .aw-gauge-key span:first-child svg { color:var(--plan); }
 .aw-gauge-key .k-bad { fill:var(--bad-fill); } .aw-gauge-key .k-warn { fill:var(--warn-fill); } .aw-gauge-key .k-ok { fill:var(--ok-fill); }
 
-/* แถบเดียว 3 ช่อง: ROAS · %Ads · ค่าแอดเทียบงบ — กรอบเดียวกัน คั่นด้วยเส้น ไม่ใช่การ์ดซ้อนการ์ด */
+.aw-trace { min-width:0; margin:0; }
+.aw-trace figcaption { display:flex; align-items:center; flex-wrap:wrap; gap:4px 14px; color:var(--ink-soft); font-size:12px; }
+.aw-trace figcaption span { display:inline-flex; align-items:center; gap:6px; }
+.aw-trace figcaption span:last-child { margin-left:auto; }
+.aw-trace .aw-actual-key { color:var(--ink); }
+.aw-trace .aw-plan-key { color:var(--plan-ink); }
+.aw-trace .aw-actual-key::before, .aw-trace .aw-plan-key::before { content:""; width:16px; border-top:2px solid currentColor; }
+.aw-trace .aw-plan-key::before { border-top-style:dashed; }
+.aw-plot { position:relative; height:92px; margin:4px 4px 0; color:var(--ink); }
+.aw-plot svg { width:100%; height:100%; overflow:visible; }
+.aw-plot svg :is(path,line,polyline) { vector-effect:non-scaling-stroke; }
+.aw-plot-grid { stroke:var(--line); }
+.aw-plot-plan { stroke:var(--color-plan-400); stroke-width:1.75; stroke-dasharray:5 5; }
+.aw-plot input[type=range] { position:absolute; inset:0; height:100%; width:100%; opacity:0; cursor:crosshair; touch-action:pan-y; }
+.aw-plot:has(:focus-visible) { outline:2px solid var(--focus); outline-offset:5px; }
+.aw-plot-pin { position:absolute; width:8px; height:8px; border-radius:50%; transform:translate(-50%,-50%); background:currentColor; box-shadow:0 0 0 5px #ffffff1c; }
+.aw-plot-hair { position:absolute; top:0; bottom:0; border-left:1px dashed var(--ink-soft); }
+.aw-plot-tip { position:absolute; top:0; display:grid; gap:3px; min-width:min(188px,100%); padding:8px 12px; font-size:12px; color:var(--ink-soft); background:var(--bg); border:1px solid var(--line); border-radius:9px; box-shadow:0 6px 12px #0002; }
+.aw-plot-tip span { display:flex; justify-content:space-between; gap:8px; }
+.aw-plot-tip b { color:var(--ink); font-weight:600; }
+.aw-plot-tip span:last-child b { color:var(--plan-ink); }
+
 .aw-middle--strip { grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:0; background:var(--surface); border:1px solid var(--hairline); border-radius:14px; overflow:hidden; }
 .aw-middle--strip > .aw-panel { border:0; border-radius:0; background:transparent; padding:20px 22px; }
 .aw-middle--strip > .aw-budget { border-left:1px solid var(--hairline); }
@@ -472,8 +512,6 @@
 .aw-journey .ads-stage .aw-metric-num { font-size:22px; }
 
 @media (max-width:1180px){
-  .aw-hero--split { grid-template-columns:minmax(0,1fr); }
-  .aw-hero--split > .aw-hero-side { border-left:0; border-top:1px solid var(--hairline); }
   .aw-middle--strip { grid-template-columns:minmax(0,1fr); }
   .aw-middle--strip > .aw-budget { border-left:0; border-top:1px solid var(--hairline); }
 }
@@ -656,27 +694,77 @@
   .mkt-root .imp-h-name { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; white-space:normal; overflow-wrap:anywhere; }
 }
 
-/* Keep the most urgent brand links above the monthly gauges. */
-.aw-review { border-top:1px solid var(--hairline); padding-top:10px; min-width:0; }
-.aw-review-head { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:13px; }
-.aw-review-items { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr)); gap:8px; margin-top:4px; }
-.mkt-root .aw-review button { background:transparent; font:inherit; color:var(--ink); cursor:pointer; }
-.mkt-root .aw-review-head button { color:var(--aw-accent); font-size:12px; min-height:32px; }
+
+/* Urgent brands stay ahead of the dial. On phones the queue opens in place. */
+.aw-review { min-width:0; }
+.aw-review-head, .aw-review-head strong, .aw-review-head button { display:flex; align-items:center; gap:7px; font-size:13px; }
+.aw-review-head { justify-content:space-between; flex-wrap:wrap; margin-bottom:5px; }
+.aw-review-items:not([hidden]) { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr)); gap:10px; }
+.mkt-root .aw-review button { background:transparent; color:var(--ink); cursor:pointer; }
+.mkt-root .aw-review-head button { min-height:34px; font-weight:600; }
+.mkt-root .aw-review-head .aw-review-jump { color:var(--plan-ink); font-size:12.5px; font-weight:500; }
+.aw-review-toggle[aria-expanded=true] svg:last-child { transform:rotate(180deg); }
 .mkt-root .aw-review-items button {
-  display:grid; grid-template-columns:auto 1fr auto; align-items:center; min-width:0; text-align:left; gap:10px;
-  padding:9px 12px; min-height:42px; border-radius:8px; border:1px solid var(--hairline);
-  background:var(--surface); font-size:13px; overflow-wrap:anywhere; line-height:1.5;
+  display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; text-align:left; gap:12px;
+  padding:11px 14px; min-height:48px; border-radius:12px; border:1px solid var(--line);
+  background:var(--surface); font-size:14px; overflow-wrap:anywhere; line-height:1.5;
 }
-.aw-review-items span { color:var(--warn-text); text-align:right; font-variant-numeric:tabular-nums; }
-.aw-review-items svg { color:var(--ink-soft); }
-.mkt-root .aw-review-items button:hover { border-color:var(--aw-accent); }
+.aw-review-text { display:grid; gap:1px; }
+.aw-review-text span { display:flex; align-items:center; gap:5px; color:var(--warn-text); font-size:12.5px; font-variant-numeric:tabular-nums; }
+.aw-review-items button > svg { color:var(--ink-soft); }
+.mkt-root .aw-review-items button:hover { border-color:var(--focus); background:var(--surface-2); }
 .mkt-root .aw-review button:focus-visible { outline:2px solid var(--focus); outline-offset:1px; }
-#aw-brands-title { scroll-margin-block:88px; }
+#aw-brands-title { scroll-margin-block:48px; }
+.aw-panel.aw-scope-note { background:transparent; padding:2px 0; border:0; }
+.aw-scope p:has(svg) { display:flex; gap:8px; align-items:flex-start; }
+.aw-scope p svg { flex:none; margin-top:2px; }
+.mkt-root .ads-suite .aw-header .aw-basis button { min-height:30px; font-size:13px; padding:0 12px; }
+.mkt-root .ads-suite .aw-header .aw-basis button.active { color:var(--plan-ink); background:var(--plan-tint); }
+.mkt-root .ads-suite .aw-month-view .aw-toolbar.aw-toolbar--bare { margin-bottom:12px; }
+@media (min-width:901px) and (max-width:1080px) {
+  .aw-hero--split .aw-hero-main, .aw-hero--split > .aw-hero-side { padding:20px; }
+  .aw-hero--split .aw-facts { gap:12px 8px; }
+}
+@media (max-width:900px) {
+  .aw-hero--split { grid-template-columns:minmax(0,1fr); grid-template-areas:"amount" "pace" "plot" "facts"; padding:18px; gap:16px; }
+  .aw-hero--split .aw-hero-main { display:contents; }
+  .aw-hero--split .aw-headline { grid-area:amount; }
+  .aw-hero--split .aw-trace { grid-area:plot; }
+  .aw-hero--split .aw-facts { grid-area:facts; gap:12px; padding-top:14px; }
+  .aw-hero--split > .aw-hero-side {
+    grid-area:pace; display:grid; grid-template-columns:1fr 1fr; align-items:center; justify-items:stretch;
+    border-left:0; border-top:1px solid var(--line); padding:14px 0 0; gap:12px;
+  }
+  .aw-hero-side h2, .aw-gauge-key, .aw-hero-side:not(:has(.aw-decide)) .aw-hero-gauge { grid-column:1/-1; }
+  .aw-hero-gauge .pg { max-width:240px; }
+  .aw-hero-read .aw-decide { text-align:left; }
+  .aw-gauge-key { justify-content:flex-start; }
+}
 @media (max-width:760px) {
-  .aw-review { padding-top:4px; }
-  .aw-review-items { grid-template-columns:1fr; gap:6px; }
-  .mkt-root .aw-review-items button { font-size:12px; gap:6px; padding:8px 10px; }
-  .aw-hero-gauge .pg { max-width:230px; }
-  .aw-hero--split > .aw-hero-side,.aw-hero--split > .aw-hero-main { padding:14px 16px; }
-  .aw-hero--split .aw-facts { gap:12px; padding-top:12px; }
+  .mkt-root .ads-suite .aw .aw-header .aw-controls { width:100%; }
+  .mkt-root .ads-suite .aw-header .aw-basis { flex:auto; }
+  .mkt-root .ads-suite .aw-header .aw-basis button { flex:auto; min-height:44px; padding-inline:7px; }
+  .aw-review-head { margin:0; }
+  .mkt-root .aw-review-head button { min-height:44px; }
+  .aw-review-items:not([hidden]) { gap:6px; margin-top:4px; }
+  .aw-content { gap:12px; }
+  .aw-hero--split { padding:16px; gap:14px; }
+  .aw-hero--split .aw-facts { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .aw-hero--split .aw-hero-top { margin-bottom:5px; }
+  .aw-hero--split .aw-eyebrow { font-size:13px; }
+  .aw-hero--split .aw-revenue { font-size:clamp(26px,7.6vw,36px); overflow-wrap:anywhere; }
+  .aw-hero--split .aw-revenue small { font-size:15px; }
+  .aw-hero--split .aw-hero-side h2 { font-size:14px; }
+  .aw-hero-read .aw-decide { font-size:12.5px; }
+  .aw-hero-read .aw-decide b { font-size:15px; }
+  .aw-plot { height:80px; }
+}
+@media(max-width:530px) {
+  .aw-hero--split > .aw-hero-side { grid-template-columns:1fr; gap:8px; }
+  .aw-hero-gauge .pg { max-width:224px; }
+  .aw-hero-gauge .pg-caption { font-size:13px; }
+  .aw-hero-read .aw-decide { text-align:center; }
+  .aw-gauge-key { justify-content:center; gap:3px 10px; }
+  .aw-hero--split .aw-hero-side h2 span { font-size:12px; }
+  .aw-trace figcaption { gap:4px 9px; }
 }

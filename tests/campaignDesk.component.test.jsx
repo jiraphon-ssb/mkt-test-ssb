@@ -228,7 +228,10 @@ it("keeps a reviewed campaign and its undo action when clearing search or switch
   expect(btn("เข้าเกณฑ์ทีม 1 แคมเปญ · 3 สัญญาณ")).toBeTruthy();
   click("Meta Ads");
   click("ตรวจแล้ว 1");
+  expect(document.querySelector(".ox-identity .ox-badge").textContent).toBe("ตรวจแล้ว");
+  expect(document.querySelector(".ox-item[aria-pressed=true] .ox-badge").textContent).toBe("ตรวจแล้ว");
   click("เลิกทำ");
+  expect(document.querySelector(".ox-identity .ox-badge").textContent).not.toBe("ตรวจแล้ว");
   expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("North");
   expect(btn("เข้าเกณฑ์ทีม 2 แคมเปญ · 6 สัญญาณ")).toBeTruthy();
 });

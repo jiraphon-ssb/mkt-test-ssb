@@ -46,8 +46,22 @@ it("เป้าครบบางแบรนด์แสดงทั้งย�
   const text = container.querySelector(".aw-partial-target").textContent;
   for (const word of ["เป้าลูกค้าใหม่", "3/4 แบรนด์", "3,356,500", "1,678,250", "50.00%"]) expect(text).toContain(word);
   expect(container.querySelector(".aw-target-subset").textContent).toContain("เป้า 3/4 แบรนด์");
+  const paceCell = container.querySelector('.aw-brandtable tbody tr [data-label="จังหวะยอด"]');
+  expect(paceCell.textContent).toContain("เฉพาะ 3/4 แบรนด์");
+  expect(paceCell.querySelector(".aw-track").getAttribute("aria-label")).toContain("50.00%");
   expect(screen.getByText(/จังหวะยอดไม่รวม JUNTAKARN/)).toBeTruthy();
   expect(container.querySelector(".aw-hero").textContent).not.toContain("ยังไม่ตั้งเป้า");
+});
+
+it("เข้าดูได้ครบทั้ง 4 แบรนด์ที่ควรตรวจและไม่วาดแถบศูนย์แทนเป้าที่ขาด", () => {
+  const rows = [...brands, brand("b_3", "Third", 10, 100, 1, 10),
+    { ...brand("b_4", "Fourth", 50, null, 10, null), incompleteAds: true }];
+  const { container } = show(model({ brands: rows }));
+  const list = within(screen.getByRole("region", { name: "แบรนด์ที่ควรตรวจ" }));
+  expect(list.getByText("ควรตรวจ 4 แบรนด์")).toBeTruthy();
+  for (const row of rows) expect(list.getByText(row.name).closest("button")).toBeTruthy();
+  const fourth = within(container.querySelector(".aw-brandtable")).getByText("Fourth").closest("tr");
+  expect(fourth.querySelector(".aw-track")).toBeNull();
 });
 
 it("ชี้แบรนด์ที่มีข้อมูลขาดก่อนกราฟและเปิดแบรนด์นั้นได้", () => {

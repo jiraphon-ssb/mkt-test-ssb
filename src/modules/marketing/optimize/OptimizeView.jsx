@@ -14,7 +14,7 @@ import {
   percent,
 } from "./optimizeAnalysis.js";
 import { dayOf } from "./optimizeFormat.js";
-import { DetailPanel } from "./OptimizeDetailPanel.jsx";
+import { DetailPanel, QueueBadge } from "./OptimizeDetailPanel.jsx";
 import { applyChanges, trackChanges } from "./changeTracking.js";
 import { BrandMark } from "../ads/BrandMark.jsx";
 import { Dropdown } from "../ui/Dropdown.jsx";
@@ -30,13 +30,16 @@ function ruleSummary(list) {
 }
 
 function QueueSignals({ row }) {
+  // Spend is already shown beside the result count in this row.
+  const title = row.group === "check" && row.now.spend > 0 && row.now.results === 0
+    ? "แพลตฟอร์มนับได้ 0 ผล" : row.title;
   const lowBase = row.comparable && Math.min(row.now.results, row.prev.results) < 10;
   const warning = lowBase && row.group === "watch" ? "ฐานน้อย"
     : row.signals.some(lowVolumeSignal) ? "ฐานน้อยในบางรายการ" : "";
   const info = [row.signals.length && row.signals.length + " สัญญาณ", warning].filter(Boolean).join(" · ");
   return (
     <>
-      {(row.group === "check" || row.group === "waiting") && <small className="cd-hit">{row.title}</small>}
+      {(row.group === "check" || row.group === "waiting") && <small className="cd-hit">{title}</small>}
       {info && <small className="cd-hit">{info}</small>}
     </>
   );
@@ -78,19 +81,19 @@ function Queue({ list, selected, open, brands, single }) {
                     <BrandMark brand={brands.get(r.brandId)} size={20} />
                     {r.brand}
                   </span>
-                  <span className="ox-badge">{groups[r.group]}</span>
+                  <QueueBadge row={r}/>
                 </span>
               )}
               <span className="cw-entry-name">
                 <PlatformIcon channel={channels[r.provider]} size={15} />
                 <b className="cw-entry-what" title={r.name}>{r.name}</b>
-                {single && <span className="ox-badge">{groups[r.group]}</span>}
+                {single && <QueueBadge row={r}/>}
               </span>
-                {r.accountId && <small>บัญชี {r.accountId}</small>}
+              {r.accountId && <small className="ox-account">บัญชี {r.accountId}</small>}
               <small className="cw-entry-top">
-                {r.mixed ? (r.currency ? cash(r.now.spend, r.currency) + " · " : "") + "คนละหน่วยวัด"
-                  : r.noDelivery ? "ยังไม่มียอดรายวัน" : cash(r.now.spend, r.currency) +
-                  (r.comparable ? "" : " · " + num(r.now.results) + " " + (r.unit || "ผล"))}
+                <span>{r.mixed ? (r.currency ? cash(r.now.spend, r.currency) + " · " : "") + "คนละหน่วยวัด"
+                  : r.noDelivery ? "ยังไม่มียอดรายวัน" : <>ค่าแอด <strong>{cash(r.now.spend, r.currency)}</strong>
+                  {!r.comparable && " · " + num(r.now.results) + " " + (r.unit || "ผล")}</>}</span>
                 <span>
                   {r.intervention
                     ? "ปรับ " + dayOf(r.intervention.day)
@@ -102,11 +105,10 @@ function Queue({ list, selected, open, brands, single }) {
               {r.comparable && (
                 <small className="cw-entry-top">
                   {num(r.prev.results)} → {num(r.now.results)} {r.unit}
-                  <span>{cash(r.now.cost, r.currency)} / ผล</span>
+                  {r.now.cost != null && <span>{cash(r.now.cost, r.currency)} / ผล</span>}
                 </small>
               )}
               <QueueSignals row={r} />
-              {r.done && <small>ตรวจแล้ว</small>}
             </span>
           </button>
         ))}
@@ -326,7 +328,7 @@ export function OptimizeView(
                   aria-pressed={bucket === k}
                   onClick={() => reset({ bucket: k })}
                 >
-                  {label} {k === "rules" ? ruleSummary(list) : count}
+                  {label} <span className="ox-count">{k === "rules" ? ruleSummary(list) : count}</span>
                 </button>
               ))}
             </div>
@@ -427,7 +429,7 @@ export function OptimizeView(
               <div className="cd-review">
                 <small>สถานะการตรวจเก็บในเบราว์เซอร์นี้</small>
                 <button className="cw-btn primary" disabled={loading && selected.provider === "google"} onClick={() => selected.done ? undo(selected) : review(selected)}>
-                  <Check size={15} />
+                  {selected.done ? <Undo2 size={16} aria-hidden="true"/> : <Check size={16} aria-hidden="true"/>}
                   {selected.done
                     ? "ยกเลิกตรวจแล้ว"
                     : filtered.some((r) => r !== selected && !r.done)

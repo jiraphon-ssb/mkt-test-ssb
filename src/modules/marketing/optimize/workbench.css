@@ -116,3 +116,60 @@
   .ox .ox-detail .cw-tabs { gap:10px; }
   .ox .ox-detail .cw-tabs button { font-size:12px; }
 }
+
+/* Keep the active workspace, the queue status, and the selected campaign distinct. */
+.cd .cd-controls .cd-mode button[aria-pressed=true],
+.cd .cd-controls .cw-platforms > button[aria-pressed=true] { background:var(--plan-tint); color:var(--plan-ink); border-color:transparent; }
+.cd.ox .ox-ribbon .cw-tabs { gap:8px 20px; flex-wrap:wrap; overflow:visible; }
+.cd.ox .ox-ribbon .cw-tabs button { gap:7px; font-size:13.5px; min-height:42px; }
+.ox .ox-count { display:inline-block; border-radius:6px; background:var(--surface-2); min-width:22px; padding:1px 6px; font-size:12px; font-variant-numeric:tabular-nums; }
+.ox [aria-pressed=true] .ox-count { background:var(--plan-tint); color:var(--plan-ink); }
+.cd.ox .cw-split { border-radius:15px; }
+.cd.ox .cw-split > article { background:var(--surface); }
+.ox .cw-feed .cw-entry { border-bottom-color:var(--line); padding:15px 17px; font-variant-numeric:tabular-nums; }
+.ox .cw-feed .cw-entry[aria-pressed=true] { background:var(--plan-tint); box-shadow:inset 3px 0 var(--plan-ink); }
+.ox .cw-feed .cw-entry:focus-visible { outline-offset:-3px; }
+.ox .cw-feed .cw-entry > span { gap:4px; }
+.ox .cw-feed .cw-entry b.cw-entry-what { font-size:14px; font-weight:600; }
+.ox .cw-feed .cw-entry small { font-size:12.5px; line-height:1.55; }
+.ox .cw-entry small.ox-account { font-size:12px; overflow-wrap:anywhere; }
+.ox .cw-entry-top strong { font-family:var(--font-display); color:var(--ink); font-size:14px; font-weight:600; }
+.ox .cw-entry small.cd-hit { display:flex; align-items:baseline; gap:7px; color:var(--warn-text); }
+.ox .cw-entry small.cd-hit::before { content:""; display:block; flex:none; width:5px; height:5px; border-radius:50%; align-self:flex-start; margin-top:7px; background:var(--warn); }
+.ox .ox-item .ox-badge, .ox .ox-identity .ox-badge { display:inline-flex; gap:4px; align-items:center; border-radius:6px; padding:2px 7px; white-space:nowrap; background:color-mix(in srgb,currentColor 9%,transparent); }
+.ox .ox-badge.ox-reviewed { color:var(--ink-soft); }
+.ox .ox-item:has(.ox-reviewed) small.cd-hit { color:var(--ink-soft); }
+.ox .ox-item:has(.ox-reviewed) small.cd-hit::before { background:currentColor; }
+.cd.ox .cd-reviewed { background:var(--surface); padding:10px 14px; border-left:3px solid var(--ok); border-radius:5px; }
+.ox .ox-pager .cw-icon { border-color:var(--line); border-radius:8px; }
+.ox .ox-identity .cw-row { justify-content:space-between; flex-wrap:wrap; gap:6px; }
+.ox .ox-identity h2 { font-size:clamp(18px,1.65vw,24px); overflow-wrap:anywhere; }
+.cd.ox .ox-detail .cw-tabs button span { display:grid; place-items:center; border-radius:50%; width:21px; height:21px; font-size:12px; background:var(--surface-2); }
+.cd.ox .ox-detail .cw-tabs button[aria-pressed=true] span { background:var(--plan-tint); }
+.ox .ox-measures { border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+.ox .ox-measures button + button { border-left:1px solid var(--line); }
+.ox .ox-measures strong { overflow-wrap:anywhere; }
+.cd.ox .ox-detail .cw-callout:not(.cw-review-callout) { background:var(--bg); color:var(--ink-soft); }
+.ox .ox-plot .ox-current { stroke-linecap:round; stroke-linejoin:round; }
+@media(max-width:950px) {
+  .cd.ox .cw-split { margin-bottom:82px; }
+  .cd.ox .cw-split.is-reading { overflow:clip; }
+  .cd.ox .ox-pager { background:var(--surface); border-bottom:1px solid var(--line); padding-block:3px; }
+  .cd.ox .ox-pager .cw-icon { width:44px; min-height:44px; background:var(--bg); }
+  .cd.ox .ox-pager .cw-link, .cd.ox .cd-review .cw-btn, .cd.ox .cd-reviewed .cw-link { min-height:44px; }
+  .cd.ox .cd-review .cw-btn { font-size:14px; border-radius:10px; }
+  .cd.ox .ox-detail :focus-visible { scroll-margin-block-start:58px; }
+  .cd.ox .ox-detail { padding-bottom:0; }
+  .cd.ox .ox-ribbon .cw-tabs { gap:2px 13px; }
+  .cd.ox .ox-ribbon .cw-tabs button { gap:4px; font-size:12.5px; }
+  .ox .ox-count { font-size:11.5px; padding-inline:4px; min-width:18px; }
+  .cd.ox .ox-detail .cw-tabs { gap:12px; flex-wrap:wrap; }
+  .cd.ox .ox-detail .cw-tabs button { min-height:44px; gap:4px; }
+  .cd.ox .ox-detail .cw-tabs button span { width:17px; height:17px; font-size:11px; }
+}
+@media(max-width:420px) {
+  .cd.ox .ox-ribbon .cw-tabs { gap:2px 10px; }
+  .cd.ox .ox-ribbon .cw-tabs button { font-size:12px; }
+  .cd.ox .ox-ribbon .cw-tabs button:has(.ox-count) { max-width:100%; white-space:normal; }
+  .ox .cw-feed .cw-entry { padding:14px; }
+}

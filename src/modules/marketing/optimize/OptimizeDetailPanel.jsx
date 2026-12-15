@@ -2,10 +2,16 @@ import { changeText, LEVELS, lowVolumeSignal, metricText, SIGNALS, signedPct } f
 import { dayOf } from "./optimizeFormat.js";
 import { isIntervention } from "./changeTracking.js";
 import { useState } from "react";
-import { ChevronRight, Copy, Search } from "lucide-react";
+import { Check, ChevronRight, Copy, Search } from "lucide-react";
 import { cash, channels, delta, groups, num, percent } from "./optimizeAnalysis.js";
 import { CampaignTrend } from "./CampaignTrend.jsx";
 import { Economics, Evidence } from "./OptimizeEvidence.jsx";
+
+export function QueueBadge({ row }) {
+  return row.done
+    ? <span className="ox-badge ox-reviewed"><Check size={13} aria-hidden="true"/>ตรวจแล้ว</span>
+    : <span className="ox-badge">{groups[row.group]}</span>;
+}
 
 function Decision({ r, go }) {
   const item = r.intervention;
@@ -193,7 +199,7 @@ export function DetailPanel({ r, narrow, w, ads, report, loading, rows, go, onOp
         {r.accountId && <small>บัญชี {r.accountId}</small>}
         <div className="cw-row">
           <h2>{r.name}</h2>
-          <span className="ox-badge">{groups[r.group]}</span>
+          <QueueBadge row={r}/>
         </div>
         <p>
           {r.provider === "openai" && r.event === "conversions"
