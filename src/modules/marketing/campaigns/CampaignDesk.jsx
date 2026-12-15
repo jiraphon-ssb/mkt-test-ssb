@@ -1,6 +1,7 @@
+import { Button, IconButton, SearchField } from "../../../foundation/design/controls.jsx";
 import { useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeft, History, LayoutGrid, ListChecks, Search, SlidersHorizontal, X } from "lucide-react";
+import { ArrowLeft, History, LayoutGrid, ListChecks, SlidersHorizontal } from "lucide-react";
 import { Dropdown } from "../ui/Dropdown.jsx";
 import { useMediaQuery } from "../ui/useMediaQuery.js";
 import { PlatformIcon } from "../ads/PlatformIcon.jsx";
@@ -250,13 +251,13 @@ export function CampaignDesk(props) {
       <main className="aw cx cd">
         <div className="cx-empty">
           <h1>ไม่พบแบรนด์นี้ในขอบเขตที่เข้าถึงได้</h1>
-          <button
+          <Button
             className="cw-btn"
             onClick={() =>
               setFilters({ ...closedDetail, ...panelFields({ page: "table" }), brand: "all", fc: "", fs: "", tab: "" })}
           >
             ดูแบรนด์ที่เข้าถึงได้
-          </button>
+          </Button>
         </div>
       </main>
     );
@@ -306,25 +307,24 @@ export function CampaignDesk(props) {
                     {brand.name}
                   </span>
                 )}
-                {main && ads.source === "mock" && <small className="cd-demo">ข้อมูลตัวอย่าง</small>}
               </div>
               <div className="cx-period">
                 {main && !phone && (
-                  <button className="cw-btn" onClick={openHistory}>
+                  <Button className="cw-btn" onClick={openHistory}>
                     <History size={15} />ประวัติ
-                  </button>
+                  </Button>
                 )}
                 {screen !== "history" && reportControls}
                 {main && phone && (
-                  <button
+                  <IconButton
                     className="cw-icon cd-toggle"
                     aria-expanded={showFilters}
-                    aria-label="ตัวกรอง"
+                    label="ตัวกรอง"
                     onClick={() => toggleFilters(!showFilters)}
                   >
                     <SlidersHorizontal size={16} />
                     {activeFilters.length || ""}
-                  </button>
+                  </IconButton>
                 )}
                 <CampaignViews
                   {...{ book, patch, current, active, setActive, onLoad: load, todayBudget, quickBudget }}
@@ -344,21 +344,8 @@ export function CampaignDesk(props) {
                   {showTools && (
                     <>
                       <ChannelFilter list={v.channelList} channel={filters.channel} change={changeScope} />
-                      <label className="cx-search cg-search">
-                        <Search size={15} aria-hidden="true" />
-                        <input
-                          type="search"
-                          aria-label="ค้นหาในตาราง"
-                          placeholder="ค้นหาชื่อหรือ ID"
-                          value={q}
-                          onChange={(e) => changeScope({ q: e.target.value })}
-                        />
-                        {q && (
-                          <button aria-label="ล้างคำค้นในตาราง" onClick={() => changeScope({ q: "" })}>
-                            <X size={14} />
-                          </button>
-                        )}
-                      </label>
+                      <SearchField className="cx-search cg-search" label="ค้นหาในตาราง" clearLabel="ล้างคำค้นในตาราง"
+                        placeholder="ค้นหาชื่อหรือ ID" value={q} onChange={(value) => changeScope({ q: value })} />
                       <Dropdown
                         ariaLabel="สถานะ"
                         options={statusOptions}
@@ -373,7 +360,7 @@ export function CampaignDesk(props) {
                     </button>
                   )}
                   {optimizing && (
-                    <button className="cw-btn" onClick={() => editRules(deskRoot.current)}>ตั้งเกณฑ์</button>
+                    <Button className="cw-btn" onClick={() => editRules(deskRoot.current)}>ตั้งเกณฑ์</Button>
                   )}
                 </div>
                 {quickBudget && (
@@ -399,8 +386,8 @@ export function CampaignDesk(props) {
                 โหลดการตั้งค่าล่าสุดไม่ได้ ยังดูรายงานได้ <button className="cw-link" onClick={snapshot.retry}>ลองอีกครั้ง</button>
               </p>
             )}
-            {snapshot.pending && <p className="cw-caption" role="status">กำลังโหลดการตั้งค่าทั้งสามระดับ…</p>}
-            {failed && <p role="alert">เบราว์เซอร์ไม่อนุญาตให้บันทึก ใช้งานต่อได้จนกว่าจะปิดหน้า</p>}
+            {snapshot.pending && <p className="cw-caption" role="status">กำลังโหลดการตั้งค่า…</p>}
+            {failed && <p role="alert">บันทึกไม่ได้ ใช้ได้จนกว่าจะปิดหน้า</p>}
             {table && pendingReport}
           </>
         )}
@@ -418,14 +405,14 @@ export function CampaignDesk(props) {
           ? (
             <div className="cx-empty">
               <h2>ยังไม่มีรายการ{filters.channel !== "all" ? "จาก " + filters.channel + " " : ""}ในข้อมูลที่โหลดไว้</h2>
-              <p>ลองเปลี่ยนแบรนด์หรือช่องทางโฆษณา</p>
+              <p>ลองเปลี่ยนแบรนด์หรือช่องทาง</p>
               {filters.channel !== "all" && (
-                <button
+                <Button
                   className="cw-btn"
                   onClick={() => changeScope({ channel: "all" })}
                 >
                   ดูทุกช่องทาง
-                </button>
+                </Button>
               )}
             </div>
           )

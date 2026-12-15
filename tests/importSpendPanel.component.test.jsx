@@ -77,7 +77,7 @@ describe("ImportSpendPanel", () => {
 
   it("ยังไม่มีบัญชีแบบไฟล์ = ชวนให้เพิ่มบัญชีก่อน ไม่ใช่โชว์ช่องอัปโหลดเปล่าๆ", () => {
     open({ connections: [] });
-    expect(screen.getByText(/ยังไม่มีบัญชี/)).toBeTruthy();
+    expect(screen.getByText(/เพิ่มบัญชีแบบไฟล์ก่อนนำเข้ารายงาน Ads Manager/)).toBeTruthy();
     expect(document.querySelector('input[type="file"]')).toBeNull();
   });
 });

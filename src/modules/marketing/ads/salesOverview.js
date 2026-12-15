@@ -160,6 +160,13 @@ export function salesFactsByBrand(facts = [], { from, to, today = null, requireC
     s.leadsNew = fact.leads_split_known === false ? null : addNewCount(s.leadsNew, fact.leads_new, num(fact.qualified_leads));
     s.inquiries += num(fact.inquiries) ?? 0;
     if (fact.inquiry_filled === true) s.inquiryFilledDays += 1;
+    // Coverage for comparing two rates. A blank day must not become a zero result.
+    if (requireComplete) {
+      s.inquiriesIncomplete ||= fact.inquiry_filled !== true || num(fact.inquiries) == null;
+      s.qualifiedIncomplete ||= num(fact.qualified_leads) == null;
+      s.depositsIncomplete ||= num(fact.deposits) == null;
+      s.closedIncomplete ||= num(fact.orders) == null;
+    }
     if (day < LEADS_TRACKED_SINCE) s.leadsBeforeTracked = true;
     // ยังไม่ถึงเวลากรอก (วันนี้/เมื่อวาน) และยังไม่กรอก = ไม่นับเป็นวัน (ตัวหาร "ทีมกรอก x/y วัน")
     if (fact.inquiry_filled === true || !pending(day)) s.days += 1;
@@ -272,7 +279,7 @@ export function applySalesToSummary(summary = {}, rows = [], asOf) {
 }
 
 /** funnel จริงจากระบบขาย ในรูปเดียวกับ adsSalePipeline (SalePipeline ใช้ต่อได้) · คนทักบอกทั้งทีมกรอกและจากแอด Meta */
-export function salesPipeline({ sales = null, prevSales = null, metaInquiries = null, spend = null, prevSpend = null, basis = "total", depositsSince = null, from = null, to = null, waiting = false, stages = FUNNEL_STAGE_KEYS } = {}) {
+export function salesPipeline({ sales = null, prevSales = null, metaInquiries = null, spend = null, prevSpend = null, basis = "total", depositsSince = null, from = null, to = null, previousRange = null, waiting = false, stages = FUNNEL_STAGE_KEYS } = {}) {
   const none = waiting ? "รอเชื่อมแหล่งข้อมูล" : "ยังไม่มีข้อมูล";
   /* แบรนด์ที่ระบบขายต้นทางไม่มีบางขั้น (JUNTAKARN: ไม่มี Lead และมัดจำ) — ขั้นนั้นต้องเป็น "—" พร้อมเหตุผล ไม่ใช่ 0
      และอัตราผ่านของขั้นถัดไปต้องข้ามขั้นที่ไม่มี ไม่งั้นหารด้วยศูนย์แล้วได้ "—" ทั้งเส้น */
@@ -280,9 +287,9 @@ export function salesPipeline({ sales = null, prevSales = null, metaInquiries = 
   const has = (key) => stages.includes(key);
   const only = (key, value) => (has(key) ? value : null);
   const inquiriesOf = (s) => (s && s.inquiryFilledDays > 0 ? s.inquiries : null);
-  const depositsOf = (s) => {
+  const depositsOf = (s, end = to ?? from) => {
     if (!s || !depositsSince) return null;
-    return (to ?? from ?? depositsSince) < depositsSince ? null : stageCount(s, "deposits", basis);
+    return (end ?? depositsSince) < depositsSince ? null : stageCount(s, "deposits", basis);
   };
   const revenueAt = (s) => revenueOf(s, basis);
 
@@ -311,14 +318,25 @@ export function salesPipeline({ sales = null, prevSales = null, metaInquiries = 
       : deposits == null ? `ยังไม่มีข้อมูล (มีตั้งแต่ ${dateLabel(depositsSince)})`
         : from && from < depositsSince ? `มีข้อมูลตั้งแต่ ${dateLabel(depositsSince)}` : null;
 
+  const partial = (key, row, start) => !!row && (
+    !!row[key + "Incomplete"] ||
+    (key === "inquiries" && row.inquiryFilledDays < row.days) ||
+    (key === "deposits" && !!start && !!depositsSince && start < depositsSince)
+  );
   const stageItems = [
     { key: "inquiries", label: split ? "คนทัก (ทุกกลุ่ม)" : "คนทัก (ทีมกรอก)", value: inquiries, before: inquiriesOf(prevSales), sub: inquirySub || null },
     { key: "qualified", label: "Lead", value: leads, before: only("qualified", stageCount(prevSales, "leads", basis)), conv: share(leads, previousStage("qualified")),
       sub: !has("qualified") ? MISSING_STAGE : !sales ? none : leads == null && sales.leads != null ? "ยังไม่มีข้อมูล Lead แยกกลุ่มครบช่วง" : leads == null ? `มีข้อมูลตั้งแต่ ${dateLabel(LEADS_TRACKED_SINCE)} (ก่อนหน้านั้นกรอกใน sheet)` : null },
-    { key: "deposits", label: "มัดจำ", value: deposits, before: only("deposits", depositsOf(prevSales)), conv: share(deposits, previousStage("deposits")),
+    { key: "deposits", label: "มัดจำ", value: deposits, before: only("deposits", depositsOf(prevSales, previousRange?.to)), conv: share(deposits, previousStage("deposits")),
       sub: has("deposits") ? depositSub : MISSING_STAGE },
     { key: "closed", label: "ยืนยันออเดอร์", value: orders, before: only("closed", stageCount(prevSales, "orders", basis)), conv: share(orders, previousStage("closed")), sub: sales ? null : none },
-  ].map((stage) => ({ sense: "higher", fmt: "int", conv: null, ...stage }));
+  ].map((stage) => ({
+    sense: "higher", fmt: "int", conv: null, ...stage,
+    unsupported: !has(stage.key),
+    allSegments: split && stage.key === "inquiries",
+    partial: partial(stage.key, sales, from),
+    previousPartial: partial(stage.key, prevSales, previousRange?.from),
+  }));
   const rated = stageItems.filter((stage) => stage.conv != null);
   // มีขั้นที่คิด % ได้แค่ขั้นเดียว (ระบบขาย 2 ขั้นอย่าง JUNTAKARN) = ไม่มี "หล่นแรงสุด" ให้เทียบ
   const worstKey = rated.length > 1 ? rated.reduce((a, b) => (b.conv < a.conv ? b : a)).key : null;

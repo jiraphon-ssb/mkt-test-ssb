@@ -1,5 +1,6 @@
+import { SearchField } from "../../../foundation/design/controls.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ChartNoAxesColumn, ChevronDown, ChevronRight, ExternalLink, Eye, Film, Image, Images, Layers, Megaphone, Search, SlidersHorizontal, X } from "lucide-react";
+import { ArrowLeft, ChartNoAxesColumn, ChevronDown, ChevronRight, ExternalLink, Eye, Film, Image, Images, Layers, Megaphone, SlidersHorizontal } from "lucide-react";
 import { CreativeMedia } from "../creatives/CreativeMedia.jsx";
 import { creativeFormatOf } from "../creatives/creativeLibrary.js";
 import { explorerId, filterInventory, nodeWord, statusText } from "./campaignExplorer.js";
@@ -52,11 +53,11 @@ function Fields({ items, missing, onSelect }) {
 function Settings({ node, budget, campaignMeta, onSelect, mediaFailed }) {
   const settings = explorerSettings(node, budget, campaignMeta);
   return <>
-    <div className="cx-stamp"><span><Eye size={14} aria-hidden="true" />ข้อมูลที่มีล่าสุด · อ่านอย่างเดียว</span>{settings.stamp && <span>{settings.stamp}</span>}</div>
+    <div className="cx-stamp"><span><Eye size={14} aria-hidden="true" />อ่านอย่างเดียว</span>{settings.stamp && <span>{settings.stamp}</span>}</div>
     {settings.note && <p className="cx-settings-note">{settings.note}</p>}
     {settings.groups.map((g) => <section className="cx-read-group" key={g.title} aria-label={g.title}>
       <h3>{g.title}</h3><div>
-        {node.kind === "ad" && g.title === "ชิ้นงาน" && <div className="cx-media"><CreativeMedia row={{ asset: node.asset, creative: node.name }} full />{mediaFailed && <p className="cx-settings-note">โหลดภาพไม่สำเร็จ · ข้อความและตัวเลขยังดูได้</p>}</div>}
+        {node.kind === "ad" && g.title === "ชิ้นงาน" && <div className="cx-media"><CreativeMedia row={{ asset: node.asset, creative: node.name }} full />{mediaFailed && <p className="cx-settings-note">โหลดภาพไม่สำเร็จ</p>}</div>}
         <Fields items={g.items} missing={settings.missing} onSelect={onSelect} />
       </div>
     </section>)}
@@ -66,7 +67,7 @@ function Settings({ node, budget, campaignMeta, onSelect, mediaFailed }) {
         <span className="cx-child-meta">{child.children.length > 0 && <small>{child.children.length} {nodeWord(child.children[0])}</small>}<Status status={child.status} /><ChevronRight size={14} aria-hidden="true" /></span>
       </button>)}
     </section>}
-    <details className="cx-reference"><summary>ข้อมูลอ้างอิง · ID และแหล่งข้อมูล</summary><Fields items={settings.reference} missing={settings.missing} onSelect={onSelect} /></details>
+    <details className="cx-reference"><summary>ID และแหล่งข้อมูล</summary><Fields items={settings.reference} missing={settings.missing} onSelect={onSelect} /></details>
   </>;
 }
 
@@ -101,15 +102,13 @@ export function CampaignExplorer({ inventory, selected, filters, onSelect, onLis
   const showDetail = Boolean(filters.c) && !showList;
   return <div className={`cx-workspace${showDetail ? " has-selection" : ""}`}>
     <aside className="cx-sidebar" aria-label="เลือกรายการ">
-      <label className="cx-search"><Search size={15} aria-hidden="true" /><input ref={searchRef} type="search" aria-label="ค้นหาแคมเปญ ชุด หรือแอด" placeholder="ค้นหาชื่อหรือ ID" value={filters.q} onChange={(e) => onSearch(e.target.value)} />
-        {filters.q && <button type="button" aria-label="ล้างคำค้น" onClick={() => onSearch("")}><X size={14} aria-hidden="true" /></button>}
-      </label>
+      <SearchField className="cx-search" inputRef={searchRef} label="ค้นหาแคมเปญ ชุด หรือแอด"
+        placeholder="ค้นหาชื่อหรือ ID" value={filters.q} onChange={onSearch} />
       {scopeControls}
       <div className="cx-sidebar-line"><span>{filtered.length} แคมเปญ{filtering ? "ที่ตรงตัวกรอง" : ""}</span><button type="button" disabled={filtering} onClick={() => setExpanded(expanded.size ? new Set() : new Set([...inventory.index.values()].filter((n) => n.children.length).map((n) => n.id)))}>{expanded.size ? "ย่อทั้งหมด" : "ขยายทั้งหมด"}</button></div>
       <nav aria-label="แคมเปญ ชุดโฆษณา และแอด">{filtered.length ? <ul className="cx-tree">{filtered.map((node) => <Branch key={node.id} node={node} selectedId={selectedId} expanded={expanded} filtering={filtering} toggle={toggle} onSelect={select} />)}</ul>
-        : <div className="cx-empty"><b>ไม่พบรายการที่ตรงตัวกรอง</b><p>ลองค้นด้วยชื่อหรือ ID อื่น หรือเปลี่ยนตัวกรอง</p></div>}</nav>
-      <p className="cx-tree-hint">กดชื่อเพื่อดูการตั้งค่า<br />กดลูกศรเพื่อแสดงรายการข้างใน</p>
-      <p className="cx-tree-hint">รายการจากข้อมูลที่โหลดไว้{v.dataThrough ? ` · ตัวเลขมีถึง ${v.dataThrough}` : ""}</p>
+        : <div className="cx-empty"><b>ไม่พบรายการที่ตรงตัวกรอง</b></div>}</nav>
+      {v.dataThrough && <p className="cx-tree-hint">ข้อมูลถึง {v.dataThrough}</p>}
     </aside>
     <section className="cx-inspector" aria-label="รายละเอียดรายการ">
       <button type="button" className="cx-mobile-back" onClick={onList}><ArrowLeft size={15} aria-hidden="true" />เลือกรายการอื่น</button>
@@ -131,7 +130,7 @@ export function CampaignExplorer({ inventory, selected, filters, onSelect, onLis
           {filters.view === "results" && isAsset(selected) ? <button className="cw-link" onClick={()=>select(selected.parent)}>ดูกลุ่มชิ้นงาน {selected.parent.name}</button> : filters.view === "results" ? <CampaignReport node={selected} v={v} controls={reportControls} pending={pendingReport} onSelect={select} />
             : <Settings key={explorerId(selected)} node={selected} budget={budgetFor(selected.campaign)} campaignMeta={campaignMetaFor(selected.campaign)} onSelect={select} mediaFailed={mediaFailed} />}
         </div>
-      </> : <div className="cx-empty"><h2>ไม่พบรายการนี้ในข้อมูลที่โหลดไว้</h2><p>เลือกจากรายการด้านซ้าย หรือเปลี่ยนแบรนด์และช่องทาง</p><button type="button" className="cx-action" onClick={onList}>กลับรายการแคมเปญ</button></div>}
+      </> : <div className="cx-empty"><h2>ไม่พบรายการนี้</h2><p>เลือกรายการอื่นหรือเปลี่ยนแบรนด์และช่องทาง</p><button type="button" className="cx-action" onClick={onList}>กลับรายการแคมเปญ</button></div>}
     </section>
   </div>;
 }

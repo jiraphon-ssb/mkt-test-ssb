@@ -21,36 +21,36 @@ export default function ModuleScaffold({ nav }) {
           {Icon && <Icon size={22} />}
         </div>
         <div>
-          <h1 className="flex items-center gap-2.5 text-xl font-medium">
+          <h1 className="flex items-center gap-2.5">
             {nav.label}
-            <span className={`rounded-full px-2 py-0.5 text-xs ${statusTone}`}>
+            <span className={`rounded-full px-2 py-0.5 text-caption ${statusTone}`}>
               {nav.status}
             </span>
           </h1>
-          {nav.purpose && <p className="text-sm text-zinc-400">{nav.purpose}</p>}
+          {nav.purpose && <p className="text-body text-zinc-400">{nav.purpose}</p>}
         </div>
       </div>
 
       {nav.plan?.length > 0 && (
         <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-5">
-          <div className="mb-3 text-sm font-medium text-zinc-300">โครงที่วางไว้</div>
+          <div className="mb-3 text-body font-medium text-zinc-300">โครงที่วางไว้</div>
           <ul className="space-y-2.5">
             {nav.plan.map((p, i) => (
-              <li key={i} className="flex items-start gap-2.5 text-sm text-zinc-400">
+              <li key={i} className="flex items-start gap-2.5 text-body text-zinc-400">
                 <CircleDot size={15} className="mt-0.5 flex-shrink-0 text-zinc-400" />
                 {p}
               </li>
             ))}
           </ul>
           {nav.note && (
-            <div className="mt-4 rounded-lg border border-zinc-800 bg-zinc-950 px-3.5 py-3 text-sm text-zinc-400">
+            <div className="mt-4 rounded-lg border border-zinc-800 bg-zinc-950 px-3.5 py-3 text-body text-zinc-400">
               {nav.note}
             </div>
           )}
         </div>
       )}
 
-      <p className="mt-4 text-center text-xs text-zinc-400">
+      <p className="mt-4 text-center text-caption text-zinc-400">
         โมดูลนี้นั่งบน shell เดียวกับ cashflow — รับบริบทนิติบุคคล/แบรนด์, สิทธิ์
         และ apiClient ตัวเดียวกันอัตโนมัติ
       </p>

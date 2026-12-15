@@ -1,3 +1,4 @@
+import { Button, IconButton } from "../../../foundation/design/controls.jsx";
 import { useState } from "react";
 import {
   Bookmark,
@@ -67,7 +68,7 @@ export function CampaignViews({ book, patch, current, onLoad, active, setActive,
   return (
     <>
       <nav className="cd-views" aria-label="เครื่องมือแคมเปญ">
-        <button
+        <Button
           className="cw-btn cw-view-list"
           aria-label="มุมมอง"
           onClick={() => set({ mode: "list" })}
@@ -77,7 +78,7 @@ export function CampaignViews({ book, patch, current, onLoad, active, setActive,
           <span>มุมมอง</span>
           {saved.length > 0 && <b>{saved.length}</b>}
           <ChevronDown size={13} aria-hidden="true" />
-        </button>
+        </Button>
         {pins.map((row) => (
           <button
             className="cw-link cw-pin"
@@ -102,7 +103,7 @@ export function CampaignViews({ book, patch, current, onLoad, active, setActive,
           >
             ย้อนกลับ
           </button>
-          <button aria-label="ปิดข้อความ" className="cw-icon" onClick={() => backup(null)}>×</button>
+          <IconButton label="ปิดข้อความ" className="cw-icon" onClick={() => backup(null)}>×</IconButton>
         </div>
       )}
       {draft?.mode === "list"
@@ -113,16 +114,16 @@ export function CampaignViews({ book, patch, current, onLoad, active, setActive,
             onClose={close}
             footer={
               <>
-                <small className="cw-views-note">แถบด้านบนแสดงได้ครั้งละ {PINS} มุมมอง</small>
+                <small className="cw-views-note">แถบบนแสดงได้ {PINS} มุมมอง</small>
                 <span className="cw-fill" />
-                <button className="cw-btn primary" onClick={() => edit(null, "new")}>
+                <Button variant="primary" className="cw-btn" onClick={() => edit(null, "new")}>
                   <Plus size={15} aria-hidden="true" />บันทึกมุมมองปัจจุบัน
-                </button>
+                </Button>
               </>
             }
           >
             <div className="cw-row cd-quick">
-              <button
+              <Button
                 className="cw-btn"
                 aria-pressed={quickBudget}
                 onClick={() => {
@@ -132,9 +133,9 @@ export function CampaignViews({ book, patch, current, onLoad, active, setActive,
               >
                 <Wallet size={16} />
                 {quickBudget ? "กลับมุมมองเดิม" : "ดูการใช้งบวันนี้"}
-              </button>
+              </Button>
               {history && (
-                <button
+                <Button
                   className="cw-btn"
                   onClick={() => {
                     close();
@@ -142,7 +143,7 @@ export function CampaignViews({ book, patch, current, onLoad, active, setActive,
                   }}
                 >
                   <History size={16} />ประวัติ
-                </button>
+                </Button>
               )}
             </div>
             {!saved.length && <p>ยังไม่มีมุมมองที่บันทึกไว้ เลือกคอลัมน์และตัวกรองที่ใช้บ่อยแล้วกดบันทึก</p>}
@@ -181,12 +182,12 @@ export function CampaignViews({ book, patch, current, onLoad, active, setActive,
         : draft && (
           <WorkDialog
             title={draft.mode === "rename" ? "แก้ไขชื่อมุมมอง" : "บันทึกมุมมอง"}
-            subtitle="เก็บตัวกรอง ลำดับคอลัมน์ และรายการที่เลือกไว้ในเครื่องนี้"
+            subtitle={draft.mode === "rename" ? null : "เก็บตัวกรอง ลำดับคอลัมน์ และรายการที่เลือกในเครื่องนี้"}
             onClose={close}
             footer={
               <>
-                <button className="cw-btn" onClick={close}>ยกเลิก</button>
-                <button className="cw-btn primary" disabled={!draft.name.trim() || duplicate} onClick={commit}>บันทึก</button>
+                <Button className="cw-btn" onClick={close}>ยกเลิก</Button>
+                <Button variant="primary" className="cw-btn" disabled={!draft.name.trim() || duplicate} onClick={commit}>บันทึก</Button>
               </>
             }
           >
@@ -249,12 +250,12 @@ function SavedRow({ row, on, load, pin, rename, copy, remove }) {
         </span>
         <small>{viewLine(row.view)}</small>
       </button>
-      <button className="cw-icon cw-pin-toggle" aria-pressed={row.pinned} aria-label={`ปักหมุด ${row.name}`} onClick={pin}>
+      <IconButton className="cw-icon cw-pin-toggle" aria-pressed={row.pinned} label={`ปักหมุด ${row.name}`} onClick={pin}>
         <Pin size={15} />
-      </button>
-      <button className="cw-icon" aria-label={`จัดการ ${row.name}`} aria-expanded={open} onClick={() => toggle(!open)}>
+      </IconButton>
+      <IconButton className="cw-icon" label={`จัดการ ${row.name}`} aria-expanded={open} onClick={() => toggle(!open)}>
         <MoreHorizontal size={16} />
-      </button>
+      </IconButton>
       {open && (
         <div className="cw-saved-menu" role="group" aria-label={`คำสั่งของ ${row.name}`}>
           <button className="cw-link" aria-label={`แก้ชื่อ ${row.name}`} onClick={rename}>

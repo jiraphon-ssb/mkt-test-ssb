@@ -8,13 +8,14 @@ import { MemoryRouter } from "react-router-dom";
 
 /* ล็อกวันที่ — ก.ย. 2569 เป็น "เดือนปัจจุบัน" ของเทสชุดนี้ (ยอดค้างแสดงเฉพาะเดือนปัจจุบัน ตรวจรอบ 28 ก.ย.) */
 vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2026-09-28T12:00:00"));
-const state = { role: "team_lead", snapshots: [], reviews: [], charges: [], adsSource: "meta_pilot", adsStatus: "ready", remoteFails: false };
+const state = { role: "team_lead", demo: false, snapshots: [], reviews: [], charges: [], adsSource: "meta_pilot", adsStatus: "ready", remoteFails: false };
 const calls = { addReview: [], reload: 0 };
 const day = "2026-09-05";
 const card = (account, brand, campaign, spend) => ({ brand_id: brand, account_id: account, campaign,
   fact_date: day, metrics: { spend, measured_at: `${day}T12:00:00Z` } });
 
 vi.mock("../src/modules/marketing/useMkt.jsx", () => ({ useApp: () => ({
+  demo: state.demo,
   data: { brands: [{ id: "b_td", name: "TEAMDEE" }, { id: "b_jd", name: "JK Design" }] } }) }));
 vi.mock("../src/foundation/auth/AuthContext.jsx", () => ({ useAuth: () => ({ user: { role: state.role, name: "อาร์ต" } }) }));
 vi.mock("../src/modules/marketing/ads/useAdsData.js", () => ({ FULL_FACTS_WINDOW: "0000-01-01", useAdsData: () => ({ source: state.adsSource,
@@ -28,8 +29,22 @@ vi.mock("../src/foundation/data/apiClient.js", () => ({ apiClient: { ads: {
 } } }));
 const { BillingView } = await import("../src/modules/marketing/ads/BillingView.jsx");
 
-afterEach(() => { cleanup(); Object.assign(state, { role: "team_lead", snapshots: [], reviews: [], charges: [], adsSource: "meta_pilot", adsStatus: "ready", remoteFails: false, extraCards: [], dataFrom: null, chargesHold: null }); calls.addReview = []; calls.reload = 0; });
+afterEach(() => { cleanup(); Object.assign(state, { role: "team_lead", demo: false, snapshots: [], reviews: [], charges: [], adsSource: "meta_pilot", adsStatus: "ready", remoteFails: false, extraCards: [], dataFrom: null, chargesHold: null }); calls.addReview = []; calls.reload = 0; });
 const show = (month = "2026-09-01") => render(<MemoryRouter><BillingView month={month} /></MemoryRouter>);
+it("โหมดตัวอย่างแจ้งข้อจำกัดครั้งเดียวและไม่ขอบิลจากระบบจริง", async () => {
+  const { apiClient } = await import("../src/foundation/data/apiClient.js");
+  const requests = ["accountSnapshots", "billingReviews", "billingCharges"].map((k) => vi.spyOn(apiClient.ads, k));
+  try {
+    state.demo = true;
+    show();
+    expect(screen.getByRole("status").textContent).toBe("บิลและการกระทบยอดใช้ข้อมูลจริงเท่านั้น");
+    expect(screen.queryByRole("button", { name: /ดาวน์โหลด CSV/ })).toBeNull();
+    for (const request of requests) expect(request).not.toHaveBeenCalled();
+  } finally {
+    requests.forEach((request) => request.mockRestore());
+  }
+});
+
 const paid = () => document.querySelector(".bl-paid")?.textContent;
 const status = () => document.querySelector(".bl-sum-status")?.textContent;
 const issues = () => screen.queryByRole("region", { name: "เรื่องที่ต้องดู" })?.textContent ?? "";
@@ -175,7 +190,7 @@ describe("3) ใบเสร็จ", () => {
   });
   it("เดือนที่ไม่มีรายการ = บอกบรรทัดเดียว ปุ่ม CSV กดไม่ได้", async () => {
     show();
-    expect(await screen.findAllByText(/เดือนนี้ยังไม่มีรายการตัดบัตร —/)).toHaveLength(1);
+    expect(await screen.findAllByText(/เดือนนี้ยังไม่มีรายการตัดบัตร · อัปเดตได้ที่สถานะ Sync/)).toHaveLength(1);
     expect(screen.getByRole("button", { name: /ดาวน์โหลด CSV/ }).disabled).toBe(true);
   });
   it("เกิน 15 ใบ = แสดง 15 ใบแรก + ปุ่มดูทั้งหมด", async () => {
@@ -219,7 +234,7 @@ describe("หน้าต่างรายละเอียดบิล", () =
     fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     fireEvent.click(screen.getByRole("button", { name: /ดูรายละเอียดบิล 6 ก\.ย\. Finix2/ }));
-    expect((await screen.findByRole("dialog")).textContent).toContain("ยังไม่ได้เชื่อมเข้าระบบ");
+    expect((await screen.findByRole("dialog")).textContent).toContain("ยังไม่ได้เชื่อมบัญชี จึงแยกค่าแอดรายแคมเปญไม่ได้");
   });
 });
 
@@ -290,7 +305,7 @@ describe("ส่วนพับของฝ่ายบัญชี", () => {
   it("ผลตรวจ: ยังไม่เลือกบัญชี = บอกให้เลือกก่อน · เลือกแล้ว มีขั้นยืนยันก่อน (แก้ไม่ได้) → ส่ง payload ครบ → บอกว่าบันทึกแล้ว", async () => {
     show();
     await openAcct();
-    expect(screen.getByText(/เลือกบัญชีจากปุ่มในส่วนใบเสร็จก่อน/)).toBeTruthy();
+    expect(screen.getByText(/เลือกบัญชีในส่วนใบเสร็จก่อนบันทึกผลตรวจ/)).toBeTruthy();
     await chip("TEAMDEE");     // เดือนที่ยังไม่มีบิลก็เลือกบัญชีได้
     fireEvent.change(screen.getByRole("textbox", { name: "ยอดก่อน VAT ตามใบแจ้งยอด" }), { target: { value: "180,900" } });
     fireEvent.change(screen.getByRole("textbox", { name: "หมายเหตุ" }), { target: { value: "เทียบใบแจ้งยอดแล้ว" } });
@@ -311,7 +326,7 @@ describe("ส่วนพับของฝ่ายบัญชี", () => {
     await openAcct();
     await chip("TEAMDEE");
     expect(screen.getByRole("button", { name: "บันทึกผลตรวจ" }).disabled).toBe(true);
-    expect(screen.getByText(/กรอกยอดใบแจ้งยอดหรือหมายเหตุ/)).toBeTruthy();
+    expect(screen.getByText(/กรอกยอดตามใบแจ้งยอดหรือหมายเหตุ/)).toBeTruthy();
     fireEvent.change(screen.getByRole("textbox", { name: "หมายเหตุ" }), { target: { value: "x" } });
     fireEvent.click(screen.getByRole("button", { name: "บันทึกผลตรวจ" }));
     fireEvent.click(screen.getByRole("button", { name: "กลับไปแก้" }));
@@ -451,7 +466,7 @@ describe("หน้าตาใหม่ (รื้อ 10 ธ.ค. 69)", () => {
   });
   it("ยังไม่มีบิล = ไม่มีกราฟ", async () => {
     show();
-    await screen.findAllByText(/เดือนนี้ยังไม่มีรายการตัดบัตร —/);
+    await screen.findAllByText(/เดือนนี้ยังไม่มีรายการตัดบัตร · อัปเดตได้ที่สถานะ Sync/);
     expect(chart()).toBeNull();
   });
   it("ใบเสร็จวันเดียวกันติดกัน = แถวหลังไม่พิมพ์วันซ้ำ (ชื่อปุ่มยังบอกวัน)", async () => {

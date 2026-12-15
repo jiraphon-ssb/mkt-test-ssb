@@ -7,13 +7,13 @@ import { Dropdown } from "./Dropdown.jsx";
 import { pageNumbers } from "./pagination.js";
 import "./pagination.css";
 
-export function Pagination({ pager, sizes, unit = "รายการ", label = "แบ่งหน้า", onChange }) {
+export function Pagination({ pager, sizes, unit = "รายการ", label = "แบ่งหน้า", size = "compact", onChange }) {
   const { page, pages, from, to, total, pageSize, setPage, setPageSize } = pager;
   if (!total) return null;
   const go = (next) => { if (next < 1 || next > pages || next === page) return; setPage(next); onChange?.(next); };
-  return <nav className="pgn" aria-label={label}>
+  return <nav className="pgn" data-size={size} aria-label={label}>
     <p className="pgn-count" aria-live="polite"><b>{from.toLocaleString("th-TH")}–{to.toLocaleString("th-TH")}</b> จาก <b>{total.toLocaleString("th-TH")}</b> {unit}</p>
-    <div className="pgn-size"><Dropdown label="ต่อหน้า" ariaLabel="จำนวนต่อหน้า" align="end" options={sizes.map((n) => [String(n), String(n)])} value={String(pageSize)} onChange={(value) => { setPageSize(Number(value)); onChange?.(1); }} /></div>
+    <Dropdown size={size} appearance="quiet" label="ต่อหน้า" ariaLabel="จำนวนต่อหน้า" align="end" options={sizes.map((n) => [String(n), String(n)])} value={String(pageSize)} onChange={(value) => { setPageSize(Number(value)); onChange?.(1); }} />
     {pages > 1 && <div className="pgn-pages">
       <button type="button" className="pgn-step" onClick={() => go(page - 1)} disabled={page === 1} aria-label="หน้าก่อนหน้า"><ChevronLeft size={16} aria-hidden="true" /></button>
       <ol>{pageNumbers(page, pages).map((n, i) => n === "…"

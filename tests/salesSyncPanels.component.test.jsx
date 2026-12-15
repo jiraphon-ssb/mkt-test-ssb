@@ -147,7 +147,7 @@ describe("AccessPanel", () => {
   it("Meta ไม่ส่งวันหมดอายุ = บอกว่าไม่รู้และเตือนไม่ได้ ไม่ใช่บอกว่าไม่มีวันหมดอายุ", () => {
     render(<MemoryRouter><AccessPanel authorizations={[{ id: "a1", status: "connected", expires_at: null }]} /></MemoryRouter>);
     expect(screen.getByText("ไม่รู้วันหมดอายุ")).toBeTruthy();
-    expect(screen.getByText(/ระบบเตือนล่วงหน้าไม่ได้/)).toBeTruthy();
+    expect(screen.getByText(/Meta ไม่ระบุวันหมดอายุ จึงเตือนล่วงหน้าไม่ได้/)).toBeTruthy();
     expect(screen.queryByText("ไม่มีวันหมดอายุ")).toBeNull();
   });
 });

@@ -49,6 +49,29 @@ const input = (name, label) => screen.getByRole("textbox", { name: `${label} · 
 const cellOf = (name, label) => input(name, label).closest("td");
 
 describe("GoalSettingsPanel", () => {
+  it("reveals the focused cell beside the sticky row label without editing the goal", async () => {
+    data.goals[THIS_MONTH] = [goal("b_jk")];
+    await show();
+    const field = input("JK Design", "เป้ายอดขาย");
+    const cell = field.closest("td");
+    const box = table().parentElement;
+    Object.defineProperties(box, { clientWidth: { value: 340 }, scrollWidth: { value: 568 } });
+    box.getBoundingClientRect = () => ({ left: 16 });
+    cell.parentElement.querySelector("th").getBoundingClientRect = () => ({ right: 128 });
+    box.scrollLeft = 228;
+    cell.getBoundingClientRect = () => ({ left: 14, right: 128 });
+    fireEvent.focus(field);
+    expect(box.scrollLeft).toBe(114);
+    cell.getBoundingClientRect = () => ({ left: 242, right: 356 });
+    fireEvent.focus(field);
+    expect(box.scrollLeft).toBe(114);
+    cell.getBoundingClientRect = () => ({ left: 356, right: 470 });
+    fireEvent.focus(field);
+    expect(box.scrollLeft).toBe(228);
+    expect(field.value).toBe("3,500,000");
+    expect(calls.save).toHaveLength(0);
+  });
+
   it("โชว์ค่าที่ merge แล้ว + ที่มารายช่อง (ตั้งค่าเองชนะ และบอกว่าทับอะไรไว้)", async () => {
     data.goals[THIS_MONTH] = [goal("b_td")];
     data.overrides[THIS_MONTH] = [{ brand_id: "b_td", month: THIS_MONTH, ad_budget: 250000, updated_at: "2026-09-18T10:00:00Z" }];
@@ -221,6 +244,25 @@ describe("GoalSettingsPanel — ความหนาแน่นของหน
 /* แก้หลายแบรนด์ในรอบเดียว — รีวิวจับได้ว่าพิมพ์ผิดที่แบรนด์หนึ่งล็อกปุ่มบันทึกทั้งหน้า
    ทำให้ branch รายงานรายแบรนด์ใน save() เป็น dead code ตลอดกาล */
 describe("GoalSettingsPanel — บันทึกหลายแบรนด์", () => {
+  it("บันทึกไม่ครบ เก็บช่องที่พลาดไว้และลองใหม่เฉพาะแบรนด์นั้น", async () => {
+    const { apiClient } = await import("../src/foundation/data/apiClient.js");
+    const save = vi.spyOn(apiClient.ads, "saveGoalOverride").mockRejectedValueOnce(new Error("ลองใหม่"));
+    try {
+      data.goals[THIS_MONTH] = [goal("b_td"), goal("b_jk")];
+      await show();
+      fireEvent.change(input("TEAMDEE", "งบแอด"), { target: { value: "250000" } });
+      fireEvent.change(input("JK Design", "เป้าคนทัก"), { target: { value: "1900" } });
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: /บันทึกเป้าเดือนนี้/ })); });
+      expect(screen.queryByText("บันทึกแล้ว")).toBeNull();
+      expect(input("TEAMDEE", "งบแอด").value).toBe("250000");
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: "ลองบันทึกอีกครั้ง" })); });
+      expect(save.mock.calls.map(([payload]) => payload.brandId)).toEqual(["b_td", "b_jk", "b_td"]);
+      expect(screen.getByRole("button", { name: "บันทึกแล้ว" }).disabled).toBe(true);
+    } finally {
+      save.mockRestore();
+    }
+  });
+
   it("แก้ 2 แบรนด์ในคลิกเดียว = บันทึกทั้งคู่", async () => {
     data.goals[THIS_MONTH] = [goal("b_td"), goal("b_jk")];
     await show();
@@ -239,6 +281,8 @@ describe("GoalSettingsPanel — บันทึกหลายแบรนด์
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: /บันทึกเป้าเดือนนี้/ })); });
     expect(calls.save.map((call) => call.brandId)).toEqual(["b_jk"]);
     expect(toast.mock.calls.at(-1)[0]).toMatch(/TEAMDEE.*ROAS เป้า กรอกไม่ถูก/);
+    expect(input("TEAMDEE", "ROAS เป้า").value).toBe("หกเท่า");
+    expect(screen.queryByText("บันทึกแล้ว")).toBeNull();
   });
 
   it("พิมพ์ผิดทุกแบรนด์ที่แก้ = กดบันทึกไม่ได้", async () => {

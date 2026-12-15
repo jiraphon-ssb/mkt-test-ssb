@@ -1,5 +1,6 @@
-import { useEffect, useRef } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useEffect, useLayoutEffect, useRef } from "react";
+import { useLocation, useNavigate, useNavigationType } from "react-router-dom";
+import { compactLayout } from "../../../foundation/design/compact.js";
 import { comparisonSelection, observationFields, PAGES } from "./campaignPreferences.js";
 
 export const panelFilters = {
@@ -50,6 +51,17 @@ export function useCampaignNavigation(filters, setFilters, closedDetail) {
   const navigate = useNavigate();
   const route = campaignRoute(filters);
   const closing = useRef(null);
+  const action = useNavigationType();
+  const previous = useRef({ page: route.page, state });
+  useLayoutEffect(() => {
+    const from = previous.current;
+    previous.current = { page: route.page, state };
+    if (from.page === route.page || !window.matchMedia?.(compactLayout).matches) return;
+    // Restore only a return to the parent. A new report opens at its title,
+    // not at the old page's last row. Same-page filters retain their position.
+    const returning = action === "POP" && from.state?.parent === route.page;
+    window.scrollTo(0, returning ? from.state.scroll ?? 0 : 0);
+  }, [action, route.page, state]);
   // Browser Back steps through individual objects. Explicit close skips only the
   // entries created by this dialog, preserving the panel's own history and scroll.
   const onSelect = (node) => {
@@ -84,7 +96,7 @@ export function useCampaignNavigation(filters, setFilters, closedDetail) {
   const back = () => {
     if (state?.parent && Object.hasOwn(PAGES, state.parent)) {
       navigate(-1);
-      if (state.scroll) requestAnimationFrame(() => window.scrollTo(0, state.scroll));
+      if (state.scroll && !window.matchMedia?.(compactLayout).matches) requestAnimationFrame(() => window.scrollTo(0, state.scroll));
     } else {
       setFilters({ ...closedDetail, ...panelFields({ page: "table" }) });
     }

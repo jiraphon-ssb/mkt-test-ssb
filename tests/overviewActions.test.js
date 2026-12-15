@@ -73,13 +73,13 @@ describe("decideLine", () => {
   const rev = (over) => ({ state: "ontrack", value: 1.0002, gap: 63.22, remaining: 652840, requiredDaily: 28384.35, daysLeft: 23, ...over });
   /* บรรทัดสองบอก "ต่อวัน" — ยอดคงเหลือทั้งก้อนอยู่ในตัวเลขฝั่งซ้ายของ hero แล้ว (อาร์ต 9 ธ.ค. 69: ส่วนยอดขายมีที่โล่ง/ซ้ำ) */
   it("ถึงแผนไม่ถึง 105% = ตามแผน · บอกส่วนที่เกินแยก · บรรทัดสองเป็นยอดเฉลี่ยต่อวันที่ต้องรักษา", () => {
-    expect(decideLine(rev())).toEqual({ tone: "emerald", text: "ตามแผน · เกิน ฿63.22", more: "รักษาเฉลี่ย ฿28,384.35/วัน อีก 23 วันก็ถึงเป้า" });
+    expect(decideLine(rev())).toEqual({ tone: "emerald", text: "ตามแผน · เกิน ฿63.22", more: "รักษาเฉลี่ย ฿28,384.35/วัน อีก 23 วัน" });
   });
   it("≥105% = เหนือแผน", () => {
     expect(decideLine(rev({ value: 1.34, gap: 26000 })).text).toBe("เหนือแผน ฿26,000.00");
   });
   it("ช้ากว่าแผน = บอกยอดต่อวันที่ต้องทำ", () => {
-    expect(decideLine(rev({ state: "bad", value: 0.66, gap: -11000 }))).toEqual({ tone: "rose", text: "ช้ากว่าแผน ฿11,000.00", more: "ต้องทำให้ได้เฉลี่ย ฿28,384.35/วัน ใน 23 วันที่เหลือ" });
+    expect(decideLine(rev({ state: "bad", value: 0.66, gap: -11000 }))).toEqual({ tone: "rose", text: "ช้ากว่าแผน ฿11,000.00", more: "ต้องทำเฉลี่ย ฿28,384.35/วัน อีก 23 วัน" });
   });
   it("ตัดสินไม่ได้ / ไม่มีข้อมูล", () => {
     expect(decideLine(rev({ state: "unknown", reason: "no_target" })).tone).toBe("zinc");

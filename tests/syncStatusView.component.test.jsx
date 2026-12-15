@@ -492,7 +492,7 @@ describe("SyncStatusView — ChatGPT Ads (API key)", () => {
     show();
     await settleAll([meta]);
     const card = document.querySelector('[aria-labelledby="sy-import-title"]');
-    expect(card.textContent).toContain("สำหรับบัญชีที่ยังไม่ได้เชื่อม API — อัปไฟล์รายงานจาก Ads Manager");
+    expect(card.textContent).toContain("รายงาน Ads Manager สำหรับบัญชีที่ไม่เชื่อม API");
     expect(card.textContent).not.toMatch(/ยังไม่มี API/);
   });
 

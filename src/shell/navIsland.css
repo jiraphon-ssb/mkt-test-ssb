@@ -45,14 +45,14 @@
 .isl-tip {
   position: absolute; right: calc(100% + 12px); top: 50%;
   display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 12px; border: 1px solid #333B4E; border-radius: 10px;
-  background: #242B3B; color: var(--color-zinc-100); font-size: 13px; line-height: 1.2; white-space: nowrap;
+  background: #242B3B; color: var(--color-zinc-100); font-size: var(--text-body); line-height: 1.2; white-space: nowrap;
   box-shadow: 0 1px 2px rgba(0,0,0,.45), 0 10px 24px -8px rgba(0,0,0,.6);
   opacity: 0; transform: translate(6px, -50%); pointer-events: none;
   transition: opacity 120ms ease, transform 180ms var(--ease-out);
 }
-.isl-tip b { font: 600 14px/1.2 var(--font-display); }
+.isl-tip b { font: var(--font-weight-semibold) var(--text-body)/1.2 var(--font-display); }
 .isl-tip-brand { color: var(--color-zinc-400); margin-left: -4px; }
-.isl-tip kbd { padding: 3px 6px; border: 1px solid #47506A; border-radius: 6px; color: var(--color-zinc-400); font: 500 11px/1 var(--font-sans); }
+.isl-tip kbd { padding: 3px 6px; border: 1px solid #47506A; border-radius: 6px; color: var(--color-zinc-400); font: var(--font-weight-medium) var(--text-meta)/1 var(--font-sans); }
 @media (hover: hover) and (pointer: fine) { .isl-pill:hover .isl-tip { opacity: 1; transform: translate(0, -50%); transition-delay: 150ms; } }
 .isl-pill:focus-visible .isl-tip { opacity: 1; transform: translate(0, -50%); }
 .isl-pill.is-gone .isl-tip { opacity: 0; transition: none; }
@@ -64,7 +64,7 @@
 @keyframes isl-swap { from { filter: blur(4px); opacity: 0; } }
 
 .isl-all { display: inline-grid; place-items: center; flex: none; border-radius: 8px; background: var(--isl-well); color: var(--isl-ink-2); }
-.isl-pill .ads-brandmark, .isl-panel .ads-brandmark { display: inline-grid; place-items: center; flex: none; border-radius: 8px; object-fit: cover; font-weight: 700; }
+.isl-pill .ads-brandmark, .isl-panel .ads-brandmark { display: inline-grid; place-items: center; flex: none; border-radius: 8px; object-fit: cover; font-weight: var(--font-weight-bold); }
 
 /* ── ฉากหลัง ── */
 .isl-scrim { position: fixed; inset: 0; z-index: 51; background: var(--isl-scrim); animation: isl-fade 280ms ease; transition: opacity 240ms ease; }
@@ -75,7 +75,7 @@
 .isl-panel {
   position: fixed; z-index: 52; right: 20px; bottom: 20px;
   width: min(620px, calc(100vw - 40px)); max-height: calc(100dvh - 40px); overflow: auto; overscroll-behavior: contain;
-  border-radius: 24px; font-size: 14px; line-height: 1.5;
+  border-radius: 24px; font-size: var(--text-body); line-height: var(--leading-body);
 }
 .isl-panel .isl-rise { transition: opacity 220ms ease, transform 340ms var(--ease-out); }
 .isl-panel.is-anim .isl-rise { transition-delay: calc(40ms + var(--i, 0) * 22ms); }
@@ -90,25 +90,25 @@
 
 .isl-search { display: flex; align-items: center; gap: 12px; height: 62px; padding: 0 20px; border-bottom: 1px solid var(--isl-hair); cursor: text; }
 .isl-search > svg { flex: none; width: 18px; height: 18px; color: var(--isl-ink-3); }
-.isl-search input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; color: var(--isl-ink); font: 500 16.5px/1 var(--font-sans); }
+.isl-search input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; color: var(--isl-ink); font: var(--font-weight-medium) var(--text-section)/1 var(--font-sans); }
 .isl-search input:focus, .isl-search input:focus-visible { outline: none; }
 .isl-search input::placeholder { color: var(--isl-ink-3); }   /* #6E778A ได้แค่ 3.58:1 — ตก AA */
 @media (hover: none) { .isl-search kbd { display: none; } }   /* จอสัมผัสไม่มี ⌘K */
-.isl-search kbd { flex: none; padding: 4px 7px; border: 1px solid var(--isl-line); border-radius: 7px; color: var(--isl-ink-3); font: 500 11px/1 var(--font-sans); }
+.isl-search kbd { flex: none; padding: 4px 7px; border: 1px solid var(--isl-line); border-radius: 7px; color: var(--isl-ink-3); font: var(--font-weight-medium) var(--text-meta)/1 var(--font-sans); }
 
 .isl-body { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); }
 .isl-col { padding: 12px 10px 14px; }
 .isl-col + .isl-col { border-left: 1px solid var(--isl-hair); }
-.isl-col h2 { display: flex; justify-content: space-between; gap: 8px; margin: 10px 0 4px; padding: 0 10px; color: var(--isl-ink-3); font-size: 12px; font-weight: 500; }
+.isl-col h2 { display: flex; justify-content: space-between; gap: 8px; margin: 10px 0 4px; padding: 0 10px; color: var(--isl-ink-3); font-size: var(--text-caption); font-weight: var(--font-weight-medium); }
 .isl-col section:first-child h2, .isl-col > h2:first-child { margin-top: 2px; }
-.isl-col h2 small { color: var(--isl-ink-3); font-size: 11.5px; font-weight: 400; }
+.isl-col h2 small { color: var(--isl-ink-3); font-size: var(--text-meta); font-weight: var(--font-weight-normal); }
 .isl-col ul { list-style: none; margin: 0; padding: 0; }
 .isl-col li.is-miss { opacity: .18; }
 
 .isl-go { position: relative; display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 12px; height: 40px; padding: 0 10px; border-radius: 10px; color: var(--isl-ink); text-decoration: none; transition: background-color 110ms ease; }
 .isl-go svg { width: 18px; height: 18px; color: var(--isl-ink-2); stroke-width: 1.8; }
-.isl-go b { overflow: hidden; font-size: 14.5px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
-.isl-go small { color: var(--isl-ink-3); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.isl-go b { overflow: hidden; font-size: var(--text-body); font-weight: var(--font-weight-medium); text-overflow: ellipsis; white-space: nowrap; }
+.isl-go small { color: var(--isl-ink-3); font-size: var(--text-caption); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .isl-go[aria-current="page"] small:not([class]) { color: var(--isl-ink-2); }   /* ink-3 บนพื้นน้ำเงินจาง = 4.22:1 ไม่ถึง 4.5 */
 .isl-go small.is-good { color: var(--color-emerald-300); }
 .isl-go small.is-near { color: var(--color-amber-400); }
@@ -120,7 +120,7 @@
 
 .isl-soon { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8px; padding: 0 10px !important; }
 /* ระบบที่ยังไม่มี = ตัวที่กดไม่ได้ ตั้งใจให้จาง (WCAG ยกเว้นส่วนที่ใช้งานไม่ได้) · หัว "เร็วๆ นี้" ใช้สีอ่านได้ปกติ */
-.isl-soon li { display: flex; align-items: center; gap: 9px; height: 30px; overflow: hidden; color: var(--isl-faint); font-size: 13px; white-space: nowrap; }
+.isl-soon li { display: flex; align-items: center; gap: 9px; height: 30px; overflow: hidden; color: var(--isl-faint); font-size: var(--text-body); white-space: nowrap; }
 .isl-soon svg { flex: none; width: 15px; height: 15px; color: var(--isl-dim); stroke-width: 1.8; }
 
 .isl-brand { width: 100%; display: grid; grid-template-columns: 28px minmax(0, 1fr) 64px 40px; align-items: center; gap: 11px; height: 48px; padding: 0 10px; border: 1px solid transparent; border-radius: 12px; background: none; color: var(--isl-ink-2); text-align: left; cursor: pointer; font: inherit; transition: background-color 110ms ease, border-color 110ms ease, color 110ms ease, transform 160ms var(--ease-out); }
@@ -131,8 +131,8 @@
 .isl-brand { position: relative; }
 .isl-go::after, .isl-brand::after { content: ""; position: absolute; inset: 0; }
 .isl-brand::after { inset: -1px; }
-.isl-brand b { overflow: hidden; font-size: 14px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
-.isl-brand em { color: var(--isl-ink-3); font: 600 12.5px/1 var(--font-display); font-style: normal; text-align: right; font-variant-numeric: tabular-nums; }
+.isl-brand b { overflow: hidden; font-size: var(--text-body); font-weight: var(--font-weight-medium); text-overflow: ellipsis; white-space: nowrap; }
+.isl-brand em { color: var(--isl-ink-3); font: var(--font-weight-semibold) var(--text-caption)/1 var(--font-display); font-style: normal; text-align: right; font-variant-numeric: tabular-nums; }
 .isl-bar { position: relative; height: 5px; border-radius: 3px; background: var(--isl-well); }
 .isl-bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--isl-bar); transition: width 620ms var(--ease-io), background-color 150ms ease; }
 .isl-bar s { position: absolute; top: -4px; bottom: -4px; left: 70%; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--isl-plan); }
@@ -147,7 +147,7 @@
 
 /* จอเตี้ย แผงเลื่อนได้ — แถวล่าง (ผู้ใช้ ตั้งค่า ออก) ติดก้นแผงเสมอ ไม่ต้องเลื่อนหา */
 .isl-foot { position: sticky; bottom: 0; z-index: 1; display: flex; align-items: center; gap: 12px; height: 58px; padding: 0 12px 0 20px; border-top: 1px solid var(--isl-hair); background: var(--isl-bg); }
-.isl-fresh { display: flex; align-items: center; gap: 7px; margin: 0; color: var(--isl-ink-3); font-size: 12px; white-space: nowrap; }
+.isl-fresh { display: flex; align-items: center; gap: 7px; margin: 0; color: var(--isl-ink-3); font-size: var(--text-caption); white-space: nowrap; }
 .isl-fresh i { width: 6px; height: 6px; border-radius: 50%; background: var(--color-emerald-400); }
 .isl-tools { display: flex; align-items: center; gap: 2px; margin-left: auto; }
 .isl-tools > a, .isl-tools > button { position: relative; width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 10px; background: none; color: var(--isl-ink-2); cursor: pointer; transition: background-color 110ms ease, transform 160ms var(--ease-out); }
@@ -167,4 +167,30 @@
   .isl-bar i { transition: none; }
   .isl-ico, .isl-badge { animation: none; }
   .isl-pill, .isl-tip { transition-duration: 0ms !important; transition-delay: 0ms !important; }
+}
+
+/* A full-width bar has its own place in the document, clear of numeric columns. */
+.isl-open { display:none; }
+@media (max-width:1023px), (max-width:1180px) and (pointer:coarse) {
+  .ssb-shell { flex-direction:column; }
+  .ssb-shell > div > main { padding-bottom:env(safe-area-inset-bottom, 0px); }
+  .ssb-shell .isl-pill {
+    position:sticky; inset:0 0 auto; flex:none; width:100%; height:var(--app-bar-height);
+    display:flex; align-items:center; gap:10px; padding:env(safe-area-inset-top, 0px) 16px 0;
+    background:var(--isl-bg); color:var(--isl-ink); border:0; border-bottom:1px solid var(--isl-line);
+    border-radius:0; box-shadow:none; transition:none;
+  }
+  .ssb-shell .isl-open { display:flex; align-items:center; gap:6px; padding-right:12px; border-right:1px solid var(--isl-line); color:var(--isl-plan-ink); font-weight:600; }
+  .ssb-shell .isl-ico, .ssb-shell .isl-tip kbd { display:none; }
+  .ssb-shell .isl-badge { position:static; margin-left:auto; order:2; box-shadow:none; }
+  .ssb-shell .isl-pill .isl-tip {
+    position:static; opacity:1; transform:none; min-width:0; padding:0; background:none;
+    box-shadow:none; border:0; transition:none;
+  }
+  .ssb-shell .isl-tip-brand { min-width:0; text-overflow:ellipsis; overflow:hidden; }
+  .ssb-shell .isl-tip b { flex:none; }
+  .ssb-shell .isl-panel { inset:8px auto auto 8px; max-height:calc(100dvh - 16px); }
+  .ssb-shell .isl-search input { font-size:var(--text-input); }
+  .ssb-shell .isl-pill:active { transform:none; }
+  .ssb-shell .isl-pill:focus-visible { outline-offset:-3px; }
 }

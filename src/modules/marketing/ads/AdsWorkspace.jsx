@@ -1,3 +1,4 @@
+import { StatusBadge } from "../../../foundation/design/controls.jsx";
 import { isoDay } from '../adsScope.js';
 import { useId, useState } from 'react';
 import { useLocation } from 'react-router-dom';
@@ -22,7 +23,7 @@ import { metricText } from '../campaigns/campaignInsights.js';
 import { pctAdsOnTotal } from './salesOverview.js';
 
 /* ป้ายมุมการ์ด — ระบบเดียวทั้งหน้า (hero · งบ · กล่องตัวชี้วัด) ตระกูลเดียวกับ "หล่นแรงสุด" ของ funnel */
-const Flag = ({ flag }) => flag ? <span className={`aw-flag aw-flag--${flag.tone}`}>{flag.text}</span> : null;
+const Flag = ({ flag }) => flag ? <StatusBadge className="aw-flag" tone={flag.tone}>{flag.text}</StatusBadge> : null;
 
 const money = n => n == null ? '—' : fmtMoney(n);
 const pct = n => n == null ? '—' : fmtPct(n, 2);
@@ -44,10 +45,12 @@ const MINI_W = 108;   // เท่ากับหน้าปัดของข�
 const REVENUE_LABEL = { total: 'ยอดรวม', new: 'ยอดลูกค้าใหม่', old: 'ยอดลูกค้าเก่า' };
 const TARGET_LABEL = { total: 'เป้าทั้งเดือน', new: 'เป้าลูกค้าใหม่', old: 'เป้าลูกค้าเก่า' };
 const funnelLabel = (real, basis) => real && (basis === 'new' || basis === 'old')
-  ? ` · ${basis === 'new' ? 'ลูกค้าใหม่' : 'ลูกค้าเก่า'} ยกเว้นคนทัก` : '';
+  ? <><span className="ui-separator"> · </span><span className="ui-line">{basis === 'new' ? 'ลูกค้าใหม่' : 'ลูกค้าเก่า'} ยกเว้นคนทัก</span></> : null;
 
 /* %Ads ต่อยอดลูกค้าใหม่ · JUNTAKARN ต่อยอดรวม (เป้า TMK ไม่มีเป้าลูกค้าใหม่ — PCT_ADS_TOTAL_BASIS) ภาพรวมจึงต้องบอกว่าผสมสองฐาน */
-const pctAdsSub = (picked) => !picked ? 'ต่อยอดลูกค้าใหม่ · JUNTAKARN ต่อยอดรวม' : pctAdsOnTotal(picked.id) ? 'ต่อยอดรวม' : 'ต่อยอดลูกค้าใหม่';
+const pctAdsSub = (picked) => !picked
+  ? <>ต่อยอดลูกค้าใหม่ <span className="aw-total-basis">JUNTAKARN ต่อยอดรวม</span></>
+  : pctAdsOnTotal(picked.id) ? 'ต่อยอดรวม' : 'ต่อยอดลูกค้าใหม่';
 
 /* ยอดขายยังไม่มา = บอกเหตุผล ไม่ใช่ขีดเปล่า — ใช้ทั้งเดือนนี้และช่วงที่เลือก */
 const noSales = (row) => row?.incomplete ? 'ข้อมูลยอดขายไม่ครบ' : row?.salesSource === 'waiting' ? 'รอเชื่อมแหล่งข้อมูล' : row?.salesSource === 'none' ? 'ยังไม่มีข้อมูลยอดขาย' : null;
@@ -60,7 +63,7 @@ function ScopeNote({ head, month = false }) {
   else if (head.incomplete) messages.push(`ข้อมูลยอดขายไม่ครบสำหรับ ${head.name} จึงยังไม่สรุปยอดรวมและผลตอบแทน`);
   if (!month && head.excludedWaiting?.length) messages.push(`ยอดขายและผลตอบแทนยังไม่รวม ${head.excludedWaiting.join(' · ')} ที่รอเชื่อมระบบขาย`);
   if (head.incompleteAds) messages.push('ค่าแอดบางบัญชียังไม่ครบ จึงงดคำนวณผลตอบแทนและการใช้จ่ายเทียบงบ');
-  if (head.foreignCurrency) messages.push('พบค่าแอดสกุลอื่น จึงยังเทียบค่าแอดรวมกับยอดขายสกุลบาทไม่ได้');
+  if (head.foreignCurrency) messages.push('ค่าแอดมีสกุลอื่น จึงเทียบกับยอดขายสกุลบาทไม่ได้');
   if (month && head.targetExcluded?.length) messages.push(head.partialTarget
     ? `ยอดขายรวมทุกแบรนด์ แต่การเทียบเป้าและจังหวะยอดไม่รวม ${head.targetExcluded.join(' · ')} เพราะยังไม่มีเป้ากลุ่มนี้`
     : `ยังไม่มีเป้ายอดขายกลุ่มนี้ของ ${head.targetExcluded.join(' · ')}`);
@@ -76,7 +79,7 @@ function ScopeNote({ head, month = false }) {
       </dl>
       {result.mixedCurrency && <p>มีหลายสกุลเงิน จึงไม่รวมค่าแอด</p>}
       {(result.unverified || result.mixedEvents) && <p>ประเภทผลลัพธ์ต่างกันหรือยังยืนยันไม่ได้ จึงไม่รวมจำนวนและต้นทุนต่อผลลัพธ์</p>}
-      <p>ยอดขายยังแยกตามช่องทางไม่ได้ ตัวเลขยอดขาย งบ และ ROAS ด้านล่างรวมทุกช่องทาง</p>
+      <p>ยอดขาย งบ และ ROAS รวมทุกช่องทาง</p>
     </>}
     {messages.map((text) => <p key={text}><Info size={16} aria-hidden="true"/>{text}</p>)}
   </section>;
@@ -90,7 +93,7 @@ function Metric({ name, sub, value, goal, metric, empty, item, vsLabel = null })
   const flag = empty ? null : paceFlag(goal?.paceState, kind);
   return <div className="aw-metric">
     <div className="aw-metric-head">
-      <div><b>{name}</b><small>{sub}</small></div>
+      <div><b>{name}</b>{sub && <small>{sub}</small>}</div>
       {flag && <Flag flag={flag}/>}
     </div>
     <div className="aw-metric-body">
@@ -100,15 +103,22 @@ function Metric({ name, sub, value, goal, metric, empty, item, vsLabel = null })
         pace={{ value: goal.pct, state: goal.paceState, direction: kind }} title={`${name} เทียบเป้า`}/>}
     </div>
     {/* สองประโยคเต็ม มีประธานครบ (direct-labeling) — เป้าย้ายขึ้นตัวเลขใหญ่แล้ว บรรทัดนี้ไม่พูดซ้ำ */}
-    {empty ? <small className="aw-key">{empty}</small> : <div className="aw-metric-foot">
-      {/* ไม่มีเป้า = พูดตรงๆ (รีวิว UX 25 ก.ย.: เดิมขึ้น "ทำได้ — ยังตัดสินใจไม่ได้" อ่านไม่รู้เรื่อง) */}
-      {vsLabel ? null : goal?.pct == null ? <span className="zinc">{goal?.target === 0 ? 'เป้าเป็นศูนย์ จึงคำนวณเปอร์เซ็นต์ไม่ได้' : goal?.target != null ? 'ข้อมูลยังไม่ครบ' : 'ยังไม่ตั้งเป้า'}</span>
-        /* ตัวที่ยิ่งน้อยยิ่งดี (%Ads) ห้ามขึ้น "ทำได้ 146% เกินเป้า" — อ่านเป็นข่าวดี (ทดสอบแบบผู้ใช้จริง 27 ก.ย.) → บอกว่าเป็นกี่ % ของเพดาน */
-        : <span>{kind === 'rate_lower' ? null : <span className="zinc">ทำได้ </span>}<b className={tone}>{pace(goal?.pct)}</b> <span className="zinc">{kind === 'rate_lower' ? 'ของเพดาน' : 'ของเป้า'} · </span><span className={tone}>{paceLabel(goal?.paceState, kind, goal?.pace)}</span></span>}
-      {/* บอกทิศเป็นคำ แล้วค่อยตัดสิน — "▼ 8.28% ดีขึ้น" ของ %Ads อ่านขัดกัน (อาร์ต 9 ธ.ค. 69) · สีอยู่ที่คำตัดสินคำเดียว */}
-      {d == null ? <span className="ads-muted">เทียบ{vsLabel ?? 'เดือนก่อน'}ไม่ได้</span>
-        : <span className="zinc">{d >= 0 ? 'สูงกว่า' : 'ต่ำกว่า'}{vsLabel ?? 'เดือนก่อน'} {fmtNum(Math.abs(d), 2)}%{trendWord && <> · <b className={good == null ? 'ads-muted' : good ? 'ads-good' : 'ads-over'}>{trendWord}</b></>}</span>}
-    </div>}
+    <div className="aw-metric-foot">
+      {empty ? <span className="ads-muted">{empty}</span> : <>
+        {vsLabel ? null : goal?.pct == null
+          ? <span className="zinc">{goal?.target === 0 ? 'เป้าเป็นศูนย์ จึงเทียบไม่ได้' : goal?.target != null ? 'ข้อมูลยังไม่ครบ' : 'ยังไม่ตั้งเป้า'}</span>
+          : <span>
+            {kind !== 'rate_lower' && <span className="zinc">ทำได้ </span>}
+            <b className={tone}>{pace(goal.pct)}</b> <span className="zinc">{kind === 'rate_lower' ? 'ของเพดาน' : 'ของเป้า'}</span>
+            <span className="aw-verdict"><span className="zinc"> · </span><span className={tone}>{paceLabel(goal.paceState, kind, goal.pace)}</span></span>
+          </span>}
+        {d == null ? <span className="ads-muted">เทียบ{vsLabel ?? 'เดือนก่อน'}ไม่ได้</span>
+          : <span className="zinc">
+            {d >= 0 ? 'สูงกว่า' : 'ต่ำกว่า'}{vsLabel ?? 'เดือนก่อน'} {fmtNum(Math.abs(d), 2)}%
+            {trendWord && <span className="aw-verdict"><span> · </span><b className={good == null ? 'ads-muted' : good ? 'ads-good' : 'ads-over'}>{trendWord}</b></span>}
+          </span>}
+      </>}
+    </div>
   </div>;
 }
 
@@ -116,6 +126,15 @@ function Metric({ name, sub, value, goal, metric, empty, item, vsLabel = null })
 function Track({ value, expected, label, tone, asOfText = 'วันนี้' }) {
   if (!Number.isFinite(value)) return null;
   return <div className="aw-track" role="img" aria-label={`${label}: ${pct(value)} · จังหวะถึง${asOfText === 'วันนี้' ? '' : ' '}${asOfText} ${pct(expected)}`}><i className={tone} style={{width:`${Math.max(0,Math.min(100,value*100))}%`}} />{expected != null && <em style={{left:`${Math.min(100,expected*100)}%`}} />}</div>;
+}
+
+function BrandPace({ metric, direction = "higher", compact }) {
+  const { state, value } = metric ?? {};
+  const label = paceLabel(state, direction, value);
+  if (!compact) return <span className={paceTone(state)}>{pace(value)} {label}</span>;
+  return <span className={`aw-brand-pace ${paceTone(state)}`}>
+    {pace(value)} <span className="ui-unit">{label}</span>
+  </span>;
 }
 
 /* ช่วงที่ไม่ใช่เดือนนี้ต้องพูดด้วยภาษาของ “ช่วงที่เลือก” เท่านั้น
@@ -132,15 +151,15 @@ const thDay = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('th-TH', {
 const spendFrom = (v, ads) => { const from = ads.source === 'meta_pilot' ? ads.pilot?.summary?.from : null; return from && v.range?.start && isoDay(v.range.start) < from ? from : null; };
 function SpendStartNote({ from }) {
   const label = new Date(`${from}T00:00:00`).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' });
-  return <p className="aw-partial-spend" role="alert"><span><b>ระบบมีข้อมูลค่าแอดตั้งแต่ {label}</b> — ช่วงที่เลือกเริ่มก่อนนั้น ค่าแอดจึงนับไม่ครบ · ROAS และ %Ads ไม่แสดง (ยอดขายนับทั้งช่วง หารกันจะสูงเกินจริง)</span></p>;
+  return <p className="aw-partial-spend" role="alert"><span><b>ระบบมีข้อมูลค่าแอดตั้งแต่ {label}</b> · ค่าแอดไม่ครบช่วง จึงไม่แสดง ROAS และ %Ads</span></p>;
 }
 function LoadBlock({ ads }) {
   if (salesBroken(ads)) return <div className="aw-load-failed" role="alert">
-    <p><b>โหลดยอดขายและเป้าไม่สำเร็จ</b> — ภาพรวมจึงยังไม่แสดง ไม่ได้แปลว่ายังไม่มียอดขายหรือยังไม่ตั้งเป้า · หน้าแคมเปญและ Creative ยังดูได้</p>
+    <p><b>โหลดยอดขายและเป้าไม่สำเร็จ</b> · ยังดูแคมเปญและ Creative ได้</p>
     <button type="button" onClick={() => ads.reload?.()}>ลองใหม่</button>
   </div>;
   if (ads.pilot?.status === 'error') return <div className="aw-load-failed" role="alert">
-    <p><b>โหลดตัวเลขไม่สำเร็จ{(r => r ? ` · ${r}` : '')(adsErrorText(ads.pilot.error, null))}</b> — ยังแสดงยอดขาย ค่าแอด และจังหวะไม่ได้ ไม่ได้แปลว่าไม่มีข้อมูล</p>
+    <p><b>โหลดตัวเลขไม่สำเร็จ{(r => r ? ` · ${r}` : '')(adsErrorText(ads.pilot.error, null))}</b></p>
     <button type="button" onClick={() => ads.reload?.()}>ลองใหม่</button>
   </div>;
   // แถบบนเงียบตอนโหลดแล้ว (ไม่ซ้อนสองที่) — กล่องนี้ต้องบอกเองว่ากำลังโหลด
@@ -181,6 +200,20 @@ function BrandReview({ brands, accounts, select }) {
         <span className="aw-review-text"><b>{brand.name}</b><span>{missing && <CircleAlert size={13} aria-hidden="true"/>}{reason}</span></span>
         <ChevronRight size={16} aria-hidden="true"/>
       </button>)}</div>
+  </section>;
+}
+
+function SalesJourney({ v, pipeline, real, overview, SalePipeline, goals = null }) {
+  const stages = (pipeline?.items ?? []).slice(0, 4);
+  const previous = v.beforeLabel ?? (v.monthView ? "เดือนก่อน" : v.compareLabel);
+  return <section className="aw-panel aw-journey">
+    <h2 className="aw-section-label">จากความสนใจ สู่ยอดขาย
+      <span className="aw-journey-period"><span className="ui-unit">{v.rangeLabel}</span>{" "}
+        <span className="ui-unit">เทียบ {previous}</span>{funnelLabel(real, v.revenueBasis)}</span>
+      {real && overview && pipeline?.excluded?.length > 0 && <span className="aw-chip">ไม่รวม {pipeline.excluded.join(' · ')}</span>}
+    </h2>
+    <SalePipeline row gauge items={stages} worstKey={pipeline?.worstKey} goals={goals}
+      previousLabel={previous} vsLabel={v.monthView ? null : v.compareLabel}/>
   </section>;
 }
 
@@ -245,10 +278,7 @@ function RangeWorkspace({ v, ads, controls, setSelected, picked, head, ChannelCa
           </div>
         </section>
 
-        <section className="aw-panel aw-journey">
-          <h2 className="aw-section-label">จากความสนใจ สู่ยอดขาย <span>{v.rangeLabel}{funnelLabel(real, v.revenueBasis)} · ป้าย → คือ % ที่ผ่านจากขั้นก่อน</span>{real && overview && pipeline?.excluded?.length > 0 && <span className="aw-chip">ไม่รวม {pipeline.excluded.join(' · ')}</span>}</h2>
-          <SalePipeline row gauge items={(pipeline?.items ?? []).slice(0, 4)} worstKey={pipeline?.worstKey} goals={null} vsLabel={v.compareLabel}/>
-        </section>
+        <SalesJourney {...{ v, pipeline, real, overview, SalePipeline }}/>
 
         {overview && <section className="aw-panel" aria-labelledby="aw-range-brands-title">
           <h2 className="aw-section-label" id="aw-range-brands-title">เทียบแบรนด์ <span>{v.rangeLabel}</span></h2>
@@ -257,7 +287,7 @@ function RangeWorkspace({ v, ads, controls, setSelected, picked, head, ChannelCa
               <th><button type="button" onClick={(e) => { e.stopPropagation(); setSelected(x.id); }}><BrandMark brand={x}/>{x.name}</button></th>
               <td data-label={revenueLabel}>{money(x.revenue)}<small>{pct(x.revShare)} ของยอดรวม</small></td><td data-label="ค่าแอด">{money(x.spend)}</td><td data-label="ROAS">{r == null || partialFrom ? '—' : `${fmtNum(r, 2)}×`}</td>
               <td data-label={`เทียบ${v.compareLabel}`} className={deltaTone(x.revChangePct)}>{deltaText(x.revChangePct)}</td></tr>; })}</tbody>
-          </table></div><p className="aw-key">ทุกตัวเลขคำนวณจากช่วงที่เลือก · กดแถวเพื่อดูรายละเอียดแบรนด์</p>
+          </table></div>
         </section>}
 
         <WorkspaceTrends v={v} brandId={overview ? null : picked.id} sales={real ? ads.sales : null} spendFrom={partialFrom}/>
@@ -277,6 +307,7 @@ function RangeWorkspace({ v, ads, controls, setSelected, picked, head, ChannelCa
 export function AdsWorkspace({ v, ads, controls, ChannelCard, SalePipeline, settings, updateAdsControl, toast, selected: selectedProp, onSelect, todayOnly = false }) {
   const { search } = useLocation();
   const [localSelected, setLocalSelected] = useState(null);
+  const compactBrands = useMediaQuery("(max-width: 900px)");
   const selected = onSelect ? selectedProp : localSelected;
   const setSelected = onSelect ?? setLocalSelected;
   const picked = v.brands.find(x => x.id === selected);
@@ -350,7 +381,7 @@ export function AdsWorkspace({ v, ads, controls, ChannelCard, SalePipeline, sett
         <div className="aw-hero-main">
           <div className="aw-headline">
             <div className="aw-hero-top">
-              <span className="aw-eyebrow"><Target size={17} aria-hidden="true"/>{revenueLabel}เดือนปัจจุบัน{real ? ' · จากระบบขาย' : ''}{overview && real && s.excludedWaiting?.length > 0 && <span className="aw-chip">ยอดขายและผลตอบแทนไม่รวม {s.excludedWaiting.join(' · ')}</span>}</span>
+              <span className="aw-eyebrow"><Target size={17} aria-hidden="true"/>{revenueLabel}เดือนนี้{real ? ' · จากระบบขาย' : ''}{overview && real && s.excludedWaiting?.length > 0 && <span className="aw-chip">ยอดขายและผลตอบแทนไม่รวม {s.excludedWaiting.join(' · ')}</span>}</span>
               {!partial && <Flag flag={paceFlag(rev?.state)}/>}
             </div>
             {/* ค่าจริง / เป้า ในตัวเลขใหญ่ (อาร์ตขอ 21 ก.ย. ค่ำ) */}
@@ -364,9 +395,9 @@ export function AdsWorkspace({ v, ads, controls, ChannelCard, SalePipeline, sett
                   {partial.target > 0 ? <> · <span>ทำได้ <b>{pace(share(partial.revenue, partial.target))}</b></span></> : ' · เป้าเป็นศูนย์'}</>}</span>
               </div>
             </> : <p className="aw-hero-sub">{noSales(head) ? <b>{noSales(head)}</b>
-              : head.revTarget === 0 ? 'เป้าเดือนนี้เป็นศูนย์ จึงคำนวณเปอร์เซ็นต์ไม่ได้'
+              : head.revTarget === 0 ? 'เป้าเดือนนี้เป็นศูนย์ จึงเทียบไม่ได้'
               : head.revTarget == null && head.id === 'b_jt' && real && ['new', 'old'].includes(v.revenueBasis) ? 'TMK ยังไม่ส่งเป้าแยกกลุ่มนี้สำหรับ Facebook + LINE'
-              : head.revTarget == null ? 'ยังไม่มีเป้าเดือนนี้สำหรับกลุ่มที่เลือก'
+              : head.revTarget == null ? 'ยังไม่มีเป้ากลุ่มนี้ในเดือนนี้'
               : <>ทำได้ <b>{pace(share(head.revenue, head.revTarget))}</b> ของ{TARGET_LABEL[v.revenueBasis] ?? 'เป้าทั้งเดือน'}</>}</p>}
           </div>
           <RevenueTrace v={v} ads={ads} brand={picked} head={head}/>
@@ -387,15 +418,11 @@ export function AdsWorkspace({ v, ads, controls, ChannelCard, SalePipeline, sett
         </div>
         {/* คอลัมน์ pace: หน้าปัด + ประโยคตัดสินใจอยู่ด้วยกัน (อาร์ตเคาะ 21 ก.ย. ค่ำ) — คำตอบ "แล้วต้องทำไง" อยู่ติดกับสิ่งที่มันอธิบาย */}
         <div className="aw-hero-side">
-          <h2><Gauge size={18} aria-hidden="true"/>จังหวะทำยอด <span>{partial ? `เฉพาะ ${coverage} ที่มีเป้า` : 'เทียบกับแผนรายวันของเป้าเดือน'}</span></h2>
+          <h2><Gauge size={18} aria-hidden="true"/>จังหวะทำยอด{partial && <span>เฉพาะ {coverage} ที่มีเป้า</span>}</h2>
           <div className="aw-hero-gauge"><PaceGauge pace={rev} width={GAUGE_W} caption={`ของที่ควรได้ถึง${asOfGap}${asOfText}`}/></div>
           <div className="aw-hero-read">
             {decide && <p className={`aw-decide ${rev?.state === 'warn' ? paceTone(rev.state) : decide.tone}`}><b>{decide.text}</b>{decide.more && <span>{decide.more}</span>}</p>}
           </div>
-          <p className="aw-gauge-key">
-            <span><svg width="10" height="12" viewBox="0 0 10 12" aria-hidden="true"><path d="M1 1h8L5 7z" fill="currentColor"/><rect x="4" y="6" width="2" height="6" fill="currentColor"/></svg>ขีดน้ำเงิน = ที่ควรถึง{asOfGap}{asOfText}</span>
-            <span><svg width="26" height="4" viewBox="0 0 26 4" aria-hidden="true"><rect width="8" height="3" className="k-bad"/><rect x="9" width="8" height="3" className="k-warn"/><rect x="18" width="8" height="3" className="k-ok"/></svg>วงใน = เกณฑ์ ช้า · ใกล้ · ตามแผน</span>
-          </p>
         </div>
       </section>
 
@@ -404,22 +431,26 @@ export function AdsWorkspace({ v, ads, controls, ChannelCard, SalePipeline, sett
         <section className="aw-panel aw-efficiency">
           <h2 className="aw-section-label"><ChartNoAxesCombined size={17} aria-hidden="true"/>ประสิทธิภาพ{real && <span className="zinc">{spendBasisNote(head)}</span>}</h2>
           <div className="aw-metrics">
-            <Metric name="ROAS" sub="เดือนนี้" value={roas == null || spendFrom(v, ads) ? '—' : `${fmtNum(roas, 2)}×`}
+            <Metric name="ROAS" value={roas == null || spendFrom(v, ads) ? '—' : `${fmtNum(roas, 2)}×`}
               goal={spendFrom(v, ads) ? null : goals?.roas} metric="roas" empty={spendFrom(v, ads) ? 'ค่าแอดในช่วงนี้ไม่ครบ' : roas == null ? noSales(head) : null}
               item={spendFrom(v, ads) ? null : pipeline?.items.find(i => i.key === 'roas')}/>
-            <Metric name="%Ads" sub={real ? pctAdsSub(picked) : 'เดือนนี้'} value={spendFrom(v, ads) ? '—' : pct(head.pctAds)}
+            <Metric name="%Ads" sub={real ? pctAdsSub(picked) : null} value={spendFrom(v, ads) ? '—' : pct(head.pctAds)}
               goal={spendFrom(v, ads) ? null : goals?.pctAds} metric="pctAds" empty={spendFrom(v, ads) ? 'ค่าแอดในช่วงนี้ไม่ครบ' : head.pctAds == null ? noSales(head) : null}
               item={spendFrom(v, ads) ? null : pipeline?.items.find(i => i.key === 'pctAds')}/>
           </div>
         </section>
 
         <section className="aw-panel aw-budget">
-          <h2 className="aw-section-label"><Wallet size={17} aria-hidden="true"/>{real ? spendBasisTitle(head) : 'งบโฆษณา'}</h2>
+          <h2 className="aw-section-label">
+            <Wallet size={17} aria-hidden="true"/>{real ? spendBasisTitle(head) : 'งบโฆษณา'}
+            {budgetPace?.reason !== 'stale' && v.spendThrough && v.spendThrough < isoDay(new Date()) &&
+              <span className="aw-through">ค่าแอดถึง {thDay(v.spendThrough)}</span>}
+          </h2>
           {/* โครงเดียวกับกล่อง ROAS/%Ads (อาร์ต 10 ธ.ค. 69 "สะเปะสะปะ"): หัวกล่อง → ตัวเลข/เป้า + หน้าปัด → เส้นคั่น → สถานะ
-              ทุกแถวของสามกล่องในแถบนี้จึงอยู่ระดับเดียวกัน · ตัวเลขประกอบ (ควรใช้ถึง · คงเหลือ · คาดสิ้นเดือน) ต่อท้าย */}
+              สถานะและตัวเลขประกอบอยู่ในแถวเดียวกันเมื่อมีพื้นที่พอ */}
           <div className="aw-metric">
             <div className="aw-metric-head">
-              <div><b>ค่าแอด</b><small>เทียบงบเดือนนี้</small></div>
+              <div><b>ค่าแอด</b><small>เทียบงบเดือน</small></div>
               {head.budget == null && real ? <span className="aw-metric-aside">{head.budgetExcluded?.length ? 'ยังตั้งงบไม่ครบ' : 'ยังไม่ตั้งเป้างบ'}</span> : <Flag flag={paceFlag(budgetPace?.state, 'spend')}/>}
             </div>
             <div className="aw-metric-body">
@@ -427,28 +458,26 @@ export function AdsWorkspace({ v, ads, controls, ChannelCard, SalePipeline, sett
               {budgetPace?.state && budgetPace.state !== 'unknown' && <PaceGauge mini width={MINI_W} caption="" kind="spend" showValue={false} showState={false}
                 pace={budgetPace} title="ค่าแอดเทียบที่ควรใช้"/>}
             </div>
-            <div className="aw-metric-foot">
-              <span className="aw-budget-state">{budgetPace?.state && budgetPace.state !== 'unknown'
-                ? <><span className={paceTone(budgetPace.state)}>{paceLabel(budgetPace.state, 'spend')}</span> <span className="zinc">· ใช้ไป <b>{pace(budgetPace.value)}</b> ของที่ควรใช้ถึง{asOfGap}{asOfText}</span></>
-                : <span className="zinc">{paceReason(budgetPace?.reason) ?? 'ยังตัดสินจังหวะงบไม่ได้'}</span>}</span>
-              {/* ค่าแอดดึงวันละครั้งตอนเช้า — หัวหน้าบอก "1 – 27 ก.ย." แต่ค่าแอดมีถึงเมื่อวาน ต้องบอกตรงนี้ (ทดสอบแบบผู้ใช้จริง 27 ก.ย.) */}
-              {budgetPace?.reason === 'stale' ? <span className="aw-key">ค่าแอดมีถึง {thDay(v.spendThrough)} — ยังตัดสินจังหวะงบไม่ได้</span>
-                : v.spendThrough && v.spendThrough < isoDay(new Date()) && <span className="aw-through">ค่าแอดถึง {thDay(v.spendThrough)} (ดึงวันละครั้งตอนเช้า)</span>}
+            <div className="aw-metric-foot aw-budget-foot">
+              <div className="aw-budget-state">
+                {budgetPace?.state && budgetPace.state !== 'unknown' ? <>
+                  <span className={paceTone(budgetPace.state)}>{paceLabel(budgetPace.state, 'spend')}</span>
+                  <span className="zinc">ใช้ไป <b>{pace(budgetPace.value)}</b> ของที่ควรใช้ถึง{asOfGap}{asOfText}</span>
+                </> : <span className="zinc">{paceReason(budgetPace?.reason) ?? 'ยังตัดสินจังหวะงบไม่ได้'}</span>}
+                {budgetPace?.reason === 'stale' && <span className="aw-key">ค่าแอดมีถึง {thDay(v.spendThrough)} — ยังตัดสินจังหวะงบไม่ได้</span>}
+              </div>
+              <dl className="aw-facts">
+                <div><dt>ควรใช้ถึง{asOfGap}{asOfText}</dt><dd>{money(budgetPace?.expectedToDate)}</dd></div>
+                <div><dt>{budgetPace?.remaining < 0 ? 'ใช้เกินงบ' : 'งบคงเหลือ'}</dt><dd>{money(budgetPace?.remaining == null ? null : Math.abs(budgetPace.remaining))}</dd></div>
+                <div><dt>คาดใช้สิ้นเดือน</dt><dd>{money(budgetPace?.forecast)}</dd></div>
+              </dl>
+              {fileStaleThrough && <p className="aw-file-stale">{fileStaleNames.join(' · ')} ข้อมูลจากไฟล์มีถึง {thDay(fileStaleThrough)} · จังหวะงบรวมอาจต่ำกว่าจริงจนกว่าจะอัปโหลดครบ</p>}
             </div>
           </div>
-          <dl className="aw-facts">
-            <div><dt>ควรใช้ถึง{asOfGap}{asOfText}</dt><dd>{money(budgetPace?.expectedToDate)}</dd></div>
-            <div><dt>{budgetPace?.remaining < 0 ? 'ใช้เกินงบ' : 'งบคงเหลือ'}</dt><dd>{money(budgetPace?.remaining == null ? null : Math.abs(budgetPace.remaining))}</dd></div>
-            <div><dt>คาดใช้สิ้นเดือน</dt><dd>{money(budgetPace?.forecast)}</dd></div>
-          </dl>
-          {fileStaleThrough && <p className="aw-file-stale">{fileStaleNames.join(' · ')} ข้อมูลจากไฟล์มีถึง {thDay(fileStaleThrough)} — จังหวะงบรวมยังต่ำกว่าจริงจนกว่าจะอัปโหลดวันที่เหลือ</p>}
         </section>
       </div>
 
-      <section className="aw-panel aw-journey">
-        <h2 className="aw-section-label">จากความสนใจ สู่ยอดขาย <span>เดือนนี้{funnelLabel(real, v.revenueBasis)} · ป้าย → คือ % ที่ผ่านจากขั้นก่อน</span>{real && overview && pipeline?.excluded?.length > 0 && <span className="aw-chip">ไม่รวม {pipeline.excluded.join(' · ')}</span>}</h2>
-        <SalePipeline row items={(pipeline?.items ?? []).slice(0, 4)} worstKey={pipeline?.worstKey} goals={goals} gauge/>
-      </section>
+      <SalesJourney {...{ v, pipeline, real, overview, SalePipeline, goals }}/>
 
       {/* ตารางแบรนด์เป็นของภาพรวม (อาร์ตเคาะ 21 ก.ย. ค่ำ) — ในแบรนด์ใช้ตัวเลือกแบรนด์ในเมนูลอย หรือปุ่มกลับภาพรวมบนหัว ไม่ต้องซ้ำ */}
       {overview && <section className="aw-panel" aria-labelledby="aw-brands-title">
@@ -464,10 +493,10 @@ export function AdsWorkspace({ v, ads, controls, ChannelCard, SalePipeline, sett
               <td data-label="จังหวะยอด">
                 {rev?.value != null && <Track value={partial ? share(partial.revenue, partial.target) : share(s.revenue, s.revTarget)}
                   expected={v.clock?.elapsed} asOfText={asOfText} label={partial ? `จังหวะยอด ${coverage}` : "จังหวะยอด"} tone={paceTone(rev.state)}/>}
-                <span className={paceTone(rev?.state)}>{pace(rev?.value)} {paceLabel(rev?.state, "higher", rev?.value)}</span>
+                <BrandPace compact={compactBrands} metric={rev} />
                 {partial && <small className="aw-target-subset">เฉพาะ {coverage}</small>}
               </td>
-              <td data-label="จังหวะงบ"><Track value={share(s.spend, s.budget)} expected={v.clock?.elapsed} asOfText={asOfText} label="จังหวะงบ" tone={paceTone(v.overallPace?.budget?.state)}/><span className={paceTone(v.overallPace?.budget?.state)}>{pace(v.overallPace?.budget?.value)} {paceLabel(v.overallPace?.budget?.state, 'spend')}</span></td>
+              <td data-label="จังหวะงบ"><Track value={share(s.spend, s.budget)} expected={v.clock?.elapsed} asOfText={asOfText} label="จังหวะงบ" tone={paceTone(v.overallPace?.budget?.state)}/><BrandPace compact={compactBrands} metric={v.overallPace?.budget} direction="spend" /></td>
               <td data-label="ROAS">{(() => { const r = v.overallPipeline?.items.find(i => i.key === 'roas')?.value; return r == null || spendFrom(v, ads) ? '—' : `${fmtNum(r, 2)}×`; })()}</td>
               <td data-label="คาดปิดเดือน">{money(v.overallPace?.rev?.forecast)}</td>
               <td data-label="ควรทำ" className={v.overallPace?.advice?.tone}>{v.overallPace?.advice?.action}{v.overallPace?.advice?.overBudget && <small> · เกินงบแล้ว</small>}</td></tr>
@@ -477,8 +506,8 @@ export function AdsWorkspace({ v, ads, controls, ChannelCard, SalePipeline, sett
                 <th><button type="button" onClick={(e) => { e.stopPropagation(); setSelected(x.id); }}><BrandMark brand={x}/>{x.name}</button></th>
                 <td data-label={`${revenueLabel} / เป้า`}>{money(x.revenue)}<small> / {targetText(x.revTarget, x.id)}</small></td>
                 {v.cash && <td data-label="เงินเข้า">{money(v.cash.byBrand?.[x.id]?.cash)}</td>}
-                <td data-label="จังหวะยอด"><Track value={share(x.revenue, x.revTarget)} expected={v.clock?.elapsed} asOfText={asOfText} label="จังหวะยอด" tone={paceTone(x.pace2?.rev?.state)}/><span className={paceTone(x.pace2?.rev?.state)}>{pace(x.pace2?.rev?.value)} {paceLabel(x.pace2?.rev?.state, "higher", x.pace2?.rev?.value)}</span></td>
-                <td data-label="จังหวะงบ"><Track value={share(x.spend, x.budget)} expected={v.clock?.elapsed} asOfText={asOfText} label="จังหวะงบ" tone={paceTone(x.pace2?.budget?.state)}/><span className={paceTone(x.pace2?.budget?.state)}>{pace(x.pace2?.budget?.value)} {paceLabel(x.pace2?.budget?.state, 'spend')}</span></td>
+                <td data-label="จังหวะยอด"><Track value={share(x.revenue, x.revTarget)} expected={v.clock?.elapsed} asOfText={asOfText} label="จังหวะยอด" tone={paceTone(x.pace2?.rev?.state)}/><BrandPace compact={compactBrands} metric={x.pace2?.rev} /></td>
+                <td data-label="จังหวะงบ"><Track value={share(x.spend, x.budget)} expected={v.clock?.elapsed} asOfText={asOfText} label="จังหวะงบ" tone={paceTone(x.pace2?.budget?.state)}/><BrandPace compact={compactBrands} metric={x.pace2?.budget} direction="spend" /></td>
                 <td data-label="ROAS">{r == null || spendFrom(v, ads) ? '—' : `${fmtNum(r, 2)}×`}</td>
                 <td data-label="คาดปิดเดือน">{money(x.pace2?.rev?.forecast)}</td>
                 <td data-label="ควรทำ" className={a?.tone}>{noSales(x) ?? <>{a?.action}{a?.overBudget && <small> · เกินงบแล้ว</small>}</>}</td>

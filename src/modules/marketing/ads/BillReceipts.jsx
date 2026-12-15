@@ -1,6 +1,7 @@
 /* รายการใบเสร็จ + หน้าต่างรายละเอียดบิล (29 ก.ย.)
    1 แถว = Meta ตัดบัตร 1 ครั้ง · กดแถว = หน้าต่างบอกว่าบิลนี้จ่ายค่าแอดวันไหน แคมเปญ/โฆษณาอะไร เท่าไร
    สถานะขึ้นเฉพาะที่ผิดปกติ (ตัดสำเร็จ = เงียบ) */
+import { StatusBadge } from "../../../foundation/design/controls.jsx";
 import { useEffect, useMemo, useState } from "react";
 import { Check, ChevronRight, Copy, ExternalLink } from "lucide-react";
 import { Sheet } from "../detail/Sheet.jsx";
@@ -56,7 +57,7 @@ export function ReceiptList({ items, known = true, markFor, onOpen, emptyText })
           <button type="button" className="bl-item" onClick={() => onOpen(i)} aria-label={`ดูรายละเอียดบิล ${dayTh(i.date)} ${name} ${money(i.amount)}`}>
             <span className={`bl-item-date${cont ? " is-cont" : ""}`}><b>{dayTh(i.date)}</b>{timeTh(i.eventTime) && <small>{timeTh(i.eventTime)} น.</small>}</span>
             <span className="bl-item-acc">{markFor(i)}<span><b>{name}</b>{i.brandName && <small>{i.accountName}</small>}</span></span>
-            <span className="bl-item-tag">{tag && <span className={`aw-flag aw-flag--${tag[0]}`}>{tag[1]}</span>}</span>
+            <span className="bl-item-tag">{tag && <StatusBadge className="aw-flag" tone={tag[0]}>{tag[1]}</StatusBadge>}</span>
             <b className="bl-item-amt">{money(i.amount)}</b>
             <ChevronRight size={16} aria-hidden="true" className="bl-item-go" />
           </button>
@@ -138,15 +139,15 @@ export function BillSheet({ item, cards, spendKnown, dataFrom, mark, onClose }) 
   const ok = item.kind === "charge";
   let body;
   if (!ok) body = <p className="bs-note">{KIND_NOTE[item.kind] ?? "รายการนี้ไม่ใช่การตัดบัตรที่สำเร็จ"}</p>;
-  else if (!item.connected) body = <p className="bs-note">บัญชีนี้ยังไม่ได้เชื่อมเข้าระบบ — ระบบไม่เห็นค่าแอดรายวันของบัญชีนี้ จึงแตกบิลเป็นแคมเปญ/โฆษณาไม่ได้ เชื่อมบัญชีในหน้าตั้งค่าโฆษณาก่อน</p>;
-  else if (!spendKnown) body = <p className="bs-note">ค่าแอดยังโหลดไม่เสร็จ (หรือหน้าหลักแสดงข้อมูลจำลอง) — ยังแตกบิลเป็นแคมเปญไม่ได้</p>;
+  else if (!item.connected) body = <p className="bs-note">ยังไม่ได้เชื่อมบัญชี จึงแยกค่าแอดรายแคมเปญไม่ได้ · เชื่อมที่ตั้งค่าโฆษณา</p>;
+  else if (!spendKnown) body = <p className="bs-note">ยังไม่มีค่าแอดจริงให้แยกตามแคมเปญ</p>;
   else if (!b.days.length) body = <p className="bs-note">ข้อมูลค่าแอดย้อนไม่ถึงช่วงที่บิลนี้จ่าย{dataFrom ? ` (ระบบมีค่าแอดตั้งแต่ ${dayTh(dataFrom)})` : ""} — แตกบิลเป็นแคมเปญไม่ได้</p>;
   else body = <>
     <section className="bs-sec" aria-labelledby="bs-pay-title">
       <h3 id="bs-pay-title">บิลนี้จ่ายค่าแอด {b.days.length} วัน{cover ? <span> · {cover}</span> : ""}</h3>
       <BillParts item={item} b={b} />
       <DayBars days={b.days} />
-      {partial && <p className="bs-foot">วันที่บิลจ่ายแค่บางส่วน (ตัดบัตรกลางวัน) แบ่งให้โฆษณาตามสัดส่วนค่าแอดของวันนั้น</p>}
+      {partial && <p className="bs-foot">เมื่อตัดบัตรกลางวัน แบ่งตามสัดส่วนค่าแอดของวันนั้น</p>}
     </section>
     <section className="bs-sec" aria-labelledby="bs-camp-title">
       <h3 id="bs-camp-title">แยกตามแคมเปญ · โฆษณา <span>{b.campaigns.length} แคมเปญ</span></h3>
@@ -161,7 +162,7 @@ export function BillSheet({ item, cards, spendKnown, dataFrom, mark, onClose }) 
     {mark}
     <div className="bs-who">
       <b>{name}</b>
-      <span>{item.accountName} <span className="zinc">…{item.accountId.slice(-4)}</span>{!item.connected && <span className="aw-flag aw-flag--rose">นอกระบบ</span>}</span>
+      <span>{item.accountName} <span className="zinc">…{item.accountId.slice(-4)}</span>{!item.connected && <StatusBadge className="aw-flag" tone="rose">นอกระบบ</StatusBadge>}</span>
     </div>
     <div className="bs-total">
       <b className={`bs-amount${ok ? "" : " is-void"}`}>{money(item.amount)}</b>

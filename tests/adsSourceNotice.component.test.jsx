@@ -51,7 +51,7 @@ describe("AdsSourceNotice — สามชั้น", () => {
     expect(legend.closest("details").open).toBe(false);
     fireEvent.click(legend);
     const terms = screen.getAllByRole("term").map((node) => node.textContent);
-    expect(terms).toEqual(["ระบบขาย", "บัญชีโฆษณา", "เวลาซิงก์ล่าสุดของบัญชีที่อัปเดตช้าที่สุด"]);
+    expect(terms).toEqual(["ระบบขาย", "บัญชีโฆษณา", "ซิงก์ล่าสุดของบัญชีที่ช้าที่สุด"]);
     expect(screen.getByText(/ยอดขาย · เป้า · funnel/)).toBeTruthy();
   });
 

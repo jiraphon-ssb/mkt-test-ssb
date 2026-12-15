@@ -3,7 +3,7 @@
    Chart.js horizontal bar + วันเฉลี่ยพิมพ์ท้ายแท่งด้วย custom plugin */
 import { STAGE_META } from "../mktEngine.js";
 import { ChartBox } from "./charts/ChartBox.jsx";
-import { baseOpts, chartColor, fmtDays, token } from "./charts/theme.js";
+import { baseOpts, chartColor, chartFont, fmtDays, token } from "./charts/theme.js";
 
 const H = 230;
 
@@ -14,7 +14,7 @@ const dayLabelPlugin = (labels) => ({
     const { ctx } = chart;
     const meta = chart.getDatasetMeta(0);
     ctx.save();
-    ctx.font = "11px 'IBM Plex Mono', 'Noto Sans Thai', monospace";
+    ctx.font = chartFont.size() + "px " + chartFont.number();
     ctx.fillStyle = chartColor.inkFaint();
     ctx.textBaseline = "middle";
     meta.data.forEach((bar, i) => {
@@ -61,7 +61,7 @@ export function FunnelSection({ flows, cycle }) {
       y: {
         grid: { display: false },
         border: { display: false },
-        ticks: { color: chartColor.inkSoft(), font: { size: 12, family: "'Noto Sans Thai', sans-serif" } },
+        ticks: { color: chartColor.inkSoft(), font: { size: chartFont.size(), family: chartFont.text() } },
       },
     },
     plugins: {

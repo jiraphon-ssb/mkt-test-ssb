@@ -87,7 +87,7 @@ describe("กดดูการตั้งค่าทุกชั้น", () =
   });
   it("รายการที่ไม่มีตามลิงก์ไม่เงียบไปเปิดตัวอื่น", () => {
     view("?period=7d&c=missing");
-    expect(title()).toBe("ไม่พบรายการนี้ในข้อมูลที่โหลดไว้");
+    expect(title()).toBe("ไม่พบรายการนี้");
   });
 });
 
@@ -96,7 +96,7 @@ describe("ผลงานแยกจากการตั้งค่า", () =
     view(`?period=custom&from=2026-09-01&to=2026-09-02&c=${encodeURIComponent(`b_td|Meta Ads|${NAME}`)}&s=RETARGET`);
     expect(title()).toBe("RETARGET");
     fireEvent.click(screen.getByRole("tab", { name: "ผลลัพธ์" }));
-    expect(screen.getByText("ไม่มีตัวเลขของรายการนี้ในช่วงที่เลือก")).toBeTruthy();
+    expect(screen.getByText("ไม่มีตัวเลขในช่วงนี้")).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: "การตั้งค่า" }));
     expect(screen.getByRole("region", { name: "กลุ่มเป้าหมาย" })).toBeTruthy();
   });

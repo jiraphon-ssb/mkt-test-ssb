@@ -17,7 +17,7 @@ export default function DemoUserSwitch() {
     <div className="relative">
       <button
         onClick={() => setOpen(!open)}
-        className="flex items-center gap-2 rounded-md border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-300 hover:border-zinc-700"
+        className="flex items-center gap-2 rounded-md border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-caption text-zinc-300 hover:border-zinc-700"
         title="เดโม — สลับผู้ใช้เพื่อดูสิทธิ์"
       >
         <UserRound size={14} />
@@ -29,22 +29,22 @@ export default function DemoUserSwitch() {
         <>
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
           <div className="absolute right-0 top-[calc(100%+6px)] z-50 min-w-[240px] overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900 shadow-2xl">
-            <div className="border-b border-zinc-800 px-3 py-2 text-[11px] text-zinc-400">
+            <div className="border-b border-zinc-800 px-3 py-2 text-meta text-zinc-400">
               โหมดเดโม — สลับผู้ใช้เพื่อดูสิทธิ์
             </div>
             {(users ?? []).map((p) => (
               <button
                 key={p.id}
                 onClick={() => { signInAs(p.id); setOpen(false); }}
-                className={`flex w-full items-center gap-2 px-3 py-2 text-left text-[13px] hover:bg-zinc-800 ${
+                className={`flex w-full items-center gap-2 px-3 py-2 text-left text-body hover:bg-zinc-800 ${
                   p.id === user.id ? "bg-plan-950 text-plan-300" : "text-zinc-200"
                 }`}
               >
-                <span className="grid h-6 w-6 place-items-center rounded-full bg-plan-600 text-[10px] font-bold text-white">
+                <span className="grid h-6 w-6 place-items-center rounded-full bg-plan-600 text-meta font-bold text-white">
                   {p.initial}
                 </span>
                 {p.display_name}
-                <span className="ml-auto text-[11px] text-zinc-400">{p.roleLabel}</span>
+                <span className="ml-auto text-meta text-zinc-400">{p.roleLabel}</span>
               </button>
             ))}
           </div>

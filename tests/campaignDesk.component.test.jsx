@@ -145,6 +145,33 @@ it("compares peers, changes the reference item, and follows selection into the h
   expect(screen.getByRole("heading", { name: "ประวัติการเปลี่ยนแปลง" })).toBeTruthy();
   expect(btn("ล้างขอบเขต · 2 รายการ")).toBeTruthy();
 });
+it.each([true, false])("starts compact reports at the top and restores Back without moving desktop (%s)", (compact) => {
+  const scroll = vi.fn();
+  vi.stubGlobal("scrollTo", scroll);
+  vi.stubGlobal("scrollY", 950);
+  vi.stubGlobal("matchMedia", (media) => ({ media, matches: compact && media.includes("max-width"), addEventListener() {}, removeEventListener() {} }));
+  try {
+    viewWithHistory("period=7d");
+    for (const name of ["North", "South"]) {
+      fireEvent.click(screen.getByRole("checkbox", { name: "เลือก " + name + " เพื่อเทียบ" }));
+    }
+    click("เปรียบเทียบ 2 รายการ");
+    click("การตั้งค่า");
+    scroll.mockClear();
+    click("ดูประวัติรายการที่เลือก");
+    expect(currentParams().get("panel")).toBe("history");
+    if (compact) expect(scroll).toHaveBeenLastCalledWith(0, 0);
+    else expect(scroll).not.toHaveBeenCalled();
+    scroll.mockClear();
+    click("Browser Back");
+    expect(currentParams().get("panel")).toBe("compare");
+    if (compact) expect(scroll).toHaveBeenLastCalledWith(0, 950);
+    else expect(scroll).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it("keeps only a valid peer from the selected list in both links and saved views", () => {
   const selection = { page: "compare", ids: ["A", "B", "C", "A", "D", "E"] };
   for (const peer of ["D", "A", "E", "foreign", 3, null]) {
@@ -502,7 +529,7 @@ it("lists saved views like the chosen mockup", () => {
   fireEvent.click(more);
   expect(more.getAttribute("aria-expanded")).toBe("true");
   expect(dialog.getByRole("button", { name: "แก้ชื่อ งบวันนี้ของฉัน" })).toBeTruthy();
-  expect(dialog.getByText(/แถบด้านบนแสดงได้ครั้งละ 3 มุมมอง/)).toBeTruthy();
+  expect(dialog.getByText(/แถบบนแสดงได้ 3 มุมมอง/)).toBeTruthy();
 });
 
 it("combines all 6 rule hits into two campaigns with a shared date picker and a distinct diagnosis", () => {
@@ -928,7 +955,7 @@ it("keeps account-only ChatGPT imports apart in the ledger, settings, search and
   expect(rows()[0].textContent).toContain("฿900.00");
   click("ล้างคำค้นในตาราง");
   click("Optimize แอด");
-  expect(await screen.findByText(/บางวันมีแค่ยอดบัญชี/)).toBeTruthy();
+  expect(await screen.findByText(/บางวันมีเฉพาะยอดบัญชี/)).toBeTruthy();
   expect(document.querySelectorAll(".ox-item")).toHaveLength(0);
 });
 

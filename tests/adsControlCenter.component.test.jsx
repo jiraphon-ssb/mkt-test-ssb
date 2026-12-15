@@ -50,7 +50,7 @@ describe("AdsControlCenter", () => {
     fireEvent.click(screen.getByRole("tab", { name: /^เป้า/ }));
     // 10 ธ.ค. 69 รอบ 2: บรรทัดเดียว ไม่เกิน ~70 ตัวอักษร (เดิม 2 บรรทัดครึ่ง ตัดบรรทัดกลางวลี)
     expect(screen.getByRole("note").textContent).toMatch(/ดึงจากระบบขาย/);
-    expect(screen.getByRole("note").textContent).toMatch(/ใช้แทนค่าที่ดึงมา/);
+    expect(screen.getByRole("note").textContent).toMatch(/ค่าที่แก้เองจะแทนเป้าที่ดึงจากระบบขาย/);
     expect(screen.getByRole("note").textContent.length).toBeLessThan(90);
     // ปุ่มบันทึกของหัวหน้าครอบแท็บบัญชี+กฎ — แท็บเป้ามีปุ่มของตัวเอง ห้ามมีปุ่มบันทึกสองปุ่มซ้อนบนจอ
     // ปุ่มบันทึกอยู่ที่เดิม (มุมขวาบน) ทุกแท็บ — แท็บเป้าส่งปุ่มของตัวเองขึ้นไปแทน ไม่ใช่มีสองปุ่ม
@@ -357,7 +357,7 @@ describe("หน้าตั้งค่าโฉมใหม่ (10 ธ.ค. 69
   });
   it("คำอธิบายใต้แท็บเปลี่ยนตามแท็บ · แท็บบัญชีไม่พูดเรื่องเป้า", () => {
     open();
-    expect(screen.getByRole("note").textContent).toMatch(/จับคู่บัญชีโฆษณากับแบรนด์/);
+    expect(screen.getByRole("note").textContent).toMatch(/ผูกบัญชีกับแบรนด์/);
     expect(screen.getByRole("note").textContent).not.toMatch(/เป้า/);
     fireEvent.click(screen.getByRole("tab", { name: /^ตรวจยอด/ }));
     expect(screen.getByRole("note").textContent).toMatch(/ตรงกับยอดในแพลตฟอร์ม/);

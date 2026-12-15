@@ -29,6 +29,70 @@ const series = (label) => chart.last.data.datasets.find((d) => d.label === label
 const mode = (name) => fireEvent.click(screen.getByRole("button", { name }));
 
 describe("WorkspaceTrends — ข้อมูลจริง", () => {
+  it("scrolls narrow metric tabs without changing the selection", () => {
+    vi.stubGlobal("matchMedia", media => ({ matches: media.includes("max-width") }));
+    try {
+      render(<WorkspaceTrends v={v} sales={sales} />);
+      const first = screen.getByRole("button", { name: "ค่าแอด" });
+      const tabs = first.parentElement;
+      Object.defineProperties(tabs, { clientWidth: { value: 280 }, scrollWidth: { value: 980 } });
+      tabs.scrollBy = vi.fn();
+      fireEvent.scroll(tabs);
+      mode("เลื่อนดูตัวชี้วัดถัดไป");
+      expect(tabs.scrollBy).toHaveBeenCalledWith({ left: 208 });
+      expect(first.getAttribute("aria-pressed")).toBe("true");
+      tabs.scrollLeft = 700;
+      fireEvent.scroll(tabs);
+      expect(screen.getByRole("button", { name: "เลื่อนดูตัวชี้วัดถัดไป" }).disabled).toBe(true);
+      mode("เลื่อนดูตัวชี้วัดก่อนหน้า");
+      expect(tabs.scrollBy).toHaveBeenLastCalledWith({ left: -208 });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("แกน ป้ายข้อมูล และคำอธิบายกราฟอ่านฟอนต์จากธีมเดียวกับหน้าเว็บ", () => {
+    const style = document.documentElement.style;
+    vi.stubGlobal("matchMedia", query => ({ matches: query.includes("min-width") }));
+    try {
+      style.setProperty("--font-sans", '"Test Thai", sans-serif');
+      style.setProperty("--text-chart", "16px");
+      const view = render(<WorkspaceTrends v={v} sales={sales} />);
+      const labels = () => {
+        const { scales, plugins } = chart.last.options;
+        return [scales.x.ticks.font, scales.y.ticks.font, plugins.legend.labels.font, plugins.tooltip.bodyFont];
+      };
+      for (const font of labels()) expect(font).toMatchObject({ size: 16, family: '"Test Thai", sans-serif' });
+      style.setProperty("--text-chart", "14px");
+      view.rerender(<WorkspaceTrends v={v} sales={sales} />);
+      expect(labels().map(font => font.size)).toEqual([14, 14, 14, 14]);
+    } finally {
+      style.removeProperty("--font-sans");
+      style.removeProperty("--text-chart");
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("ขยายฟอนต์แกนและคำอธิบายกราฟบนคอม และคืนขนาดเดิมเมื่อย่อเป็นมือถือ", () => {
+    let desktop = true;
+    vi.stubGlobal("matchMedia", query => ({ matches: query.includes("max-width") ? !desktop : desktop }));
+    try {
+      const view = render(<WorkspaceTrends v={v} sales={sales} />);
+      const textSizes = () => {
+        const { scales, plugins } = chart.last.options;
+        return [scales.x.ticks, scales.y.ticks, plugins.legend.labels].map(item => item.font?.size);
+      };
+      expect(textSizes()).toEqual([15, 15, 15]);
+      expect(chart.last.options.scales.x.ticks.maxTicksLimit).toBe(12);
+      desktop = false;
+      view.rerender(<WorkspaceTrends v={v} sales={sales} />);
+      expect(textSizes()).toEqual([undefined, undefined, undefined]);
+      expect(chart.last.options.scales.x.ticks.maxTicksLimit).toBe(5);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("ยอดขาย = ระบบขาย (ไม่ใช่ ฿1,400.00 ที่ Meta เห็น) พร้อมป้ายที่มา", () => {
     render(<WorkspaceTrends v={v} sales={sales} />);
     fireEvent.click(screen.getByRole("button", { name: "ยอดขาย" }));
@@ -169,7 +233,7 @@ describe("WorkspaceTrends — รูปแบบกราฟ เส้น / แ�
     fireEvent.click(screen.getByRole("button", { name: "ความถี่" }));
     expect(screen.getByRole("button", { name: "สะสม" }).disabled).toBe(true);
     expect(chart.last.type).toBe("line");
-    expect(screen.getByText(/ความถี่ สะสมไม่ได้/)).toBeTruthy();
+    expect(screen.getByText(/ความถี่ นับคนซ้ำข้ามวันได้ จึงแสดงรายวัน/)).toBeTruthy();
   });
 
   it("สะสม + เดือนนี้ + มีเป้า: มีเส้นเป้าตามจังหวะ (เป้าเดือน × วันที่ ÷ วันในเดือน)", () => {

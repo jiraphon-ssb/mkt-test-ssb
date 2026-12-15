@@ -1,3 +1,5 @@
+import { UnitText } from "../../../foundation/design/UnitText.jsx";
+import { Button, SearchField } from "../../../foundation/design/controls.jsx";
 import { useMediaQuery } from "../ui/useMediaQuery.js";
 import { useState } from "react";
 import { Check, ChevronRight, ListFilter, Pin, SlidersHorizontal, X } from "lucide-react";
@@ -47,15 +49,15 @@ function ComparePicker({ inventory, filtered, route, update, close }) {
   return (
     <WorkDialog
       title="เลือกรายการเปรียบเทียบ"
-      subtitle="เลือกระดับเดียวกัน 2–4 รายการ · รายการแรกเป็นฐาน"
+      subtitle="ระดับเดียวกัน 2–4 รายการ · รายการแรกเป็นฐาน"
       onClose={close}
       footer={
         <>
           <span>{selected.length} / 4</span>
           <span className="cw-fill" />
-          <button className="cw-btn" onClick={close}>ยกเลิก</button>
-          <button
-            className="cw-btn primary"
+          <Button className="cw-btn" onClick={close}>ยกเลิก</Button>
+          <Button
+            variant="primary" className="cw-btn"
             disabled={selected.length < 2 || selected.length > 4}
             onClick={() => {
               update({ kind, ids: selected, expanded });
@@ -63,7 +65,7 @@ function ComparePicker({ inventory, filtered, route, update, close }) {
             }}
           >
             <Check size={15} />เปรียบเทียบ
-          </button>
+          </Button>
         </>
       }
     >
@@ -100,25 +102,19 @@ function ComparePicker({ inventory, filtered, route, update, close }) {
           value={platform}
           onChange={choose}
         />
-        <input
-          className="cw-input"
-          type="search"
-          placeholder="ค้นหาชื่อหรือ ID"
-          aria-label="ค้นหารายการเปรียบเทียบ"
-          value={q}
-          onChange={(e) => search(e.target.value)}
-        />
+        <SearchField className="cw-search" label="ค้นหารายการเปรียบเทียบ" placeholder="ค้นหาชื่อหรือ ID"
+            value={q} onChange={search} />
       </div>
       <div className="cw-row cw-picked">
         {selected.map((id) => (
-          <button
+          <Button
             className="cw-btn"
             key={id}
             onClick={() => toggle(id)}
           >
             {choiceLabel(inventory.index.get(id))}
             <X size={13} />
-          </button>
+          </Button>
         ))}
       </div>
       <div className="cw-options">
@@ -262,15 +258,15 @@ export function CampaignCompare({ inventory, filtered, route, update, onOpen, re
               />เฉพาะค่าที่ต่าง
             </label>
           )}
-          <button className="cw-btn primary" onClick={() => pick(true)}>
+          <Button variant="primary" className="cw-btn" onClick={() => pick(true)}>
             <ListFilter size={15} />เลือกรายการ{nodes.length ? ` (${nodes.length})` : ""}
-          </button>
+          </Button>
         </div>
       </div>
       {nodes.length < 2
         ? (
           <Empty title="เลือกรายการในระดับเดียวกันอย่างน้อย 2 รายการ">
-            <button className="cw-btn" onClick={() => pick(true)}>เปิดรายการ</button>
+            <Button className="cw-btn" onClick={() => pick(true)}>เปิดรายการ</Button>
           </Empty>
         )
         : (
@@ -341,11 +337,10 @@ export function CampaignCompare({ inventory, filtered, route, update, onOpen, re
                 </table>
               </div>
             )}
-            {!groups.length && <Empty title="ไม่มีค่าที่ต่างกันในข้อมูลที่มี" />}
+            {!groups.length && <Empty title="ไม่พบค่าที่ต่างกัน" />}
             <div className="cw-between cw-toolbar cw-compare-foot">
               <small>
-                <i className="cw-diff-dot" aria-hidden="true" />ค่าที่ต่างจากรายการอ้างอิง · เปอร์เซ็นต์เทียบเฉพาะหน่วยเดียวกัน · —
-                หมายถึงไม่มีข้อมูล
+                <i className="cw-diff-dot" aria-hidden="true" />ต่างจากฐาน · เทียบ % เฉพาะหน่วยเดียวกัน · — ไม่มีข้อมูล
               </small>
               <button className="cw-link" onClick={() => go("history", { ids: nodes.map((n) => n.id) })}>
                 ดูประวัติรายการที่เลือก
@@ -427,8 +422,8 @@ function PhoneComparison({ nodes, groups, base, onOpen, update, selected, warnin
         {[0, i].map((index) => {
           const node = nodes[index];
           return (
-            <div key={node.id}>
-              <button className="cw-link" onClick={() => onOpen(node)}>{node.name}</button>
+            <div className="cd-peer" key={node.id}>
+              <button className="cw-link ui-balance" onClick={() => onOpen(node)}><UnitText>{node.name}</UnitText></button>
               <small>{node.platform} · {resultName(node)}</small>
               <small>{accountLabel(node)}</small>
               {warnings[index] && <small>{warnings[index]}</small>}

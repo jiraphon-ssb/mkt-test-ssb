@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { Button, IconButton, SearchField } from "../../../foundation/design/controls.jsx";
+import { useRef, useState } from "react";
 import { Check, ChevronDown, ChevronUp, Pin, X } from "lucide-react";
 import { useDialogFocus } from "../ui/useDialogFocus.js";
 import { columnGroups, columnKeys, columnLabels, presetNames } from "./campaignColumns.js";
@@ -6,13 +7,6 @@ import { columnGroups, columnKeys, columnLabels, presetNames } from "./campaignC
 export function WorkDialog({ title, subtitle, onClose, children, footer }) {
   const root = useRef(null);
   useDialogFocus(true, root, onClose);
-  useEffect(() => {
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = prev;
-    };
-  }, []);
   return (
     <div
       className="cg-overlay"
@@ -26,9 +20,9 @@ export function WorkDialog({ title, subtitle, onClose, children, footer }) {
             <h2>{title}</h2>
             {subtitle && <small>{subtitle}</small>}
           </div>
-          <button className="cw-icon" onClick={onClose} aria-label="ปิด">
+          <IconButton className="cw-icon" onClick={onClose} label="ปิด">
             <X size={18} />
-          </button>
+          </IconButton>
         </header>
         <div className="cw-body">{children}</div>
         {footer && <footer>{footer}</footer>}
@@ -71,36 +65,30 @@ export function ColumnEditor({ channel, kind, keys, noun, onSave, onClose, showD
             คืนค่าเริ่มต้น
           </button>
           <span className="cw-fill" />
-          <button className="cw-btn" onClick={onClose}>ยกเลิก</button>
-          <button className="cw-btn primary" onClick={() => onSave(draft, deltas)}>
+          <Button className="cw-btn" onClick={onClose}>ยกเลิก</Button>
+          <Button variant="primary" className="cw-btn" onClick={() => onSave(draft, deltas)}>
             <Check size={15} />ใช้คอลัมน์
-          </button>
+          </Button>
         </>
       }
     >
       <div className="cw-presets" role="group" aria-label="ชุดคอลัมน์">
         <span aria-hidden="true">ชุดคอลัมน์</span>
         {Object.entries(presetNames).map(([k, label]) => (
-          <button
+          <Button
             key={k}
             className="cw-btn"
             aria-pressed={same(draft, columnKeys(channel, kind, null, k))}
             onClick={() => set(columnKeys(channel, kind, null, k))}
           >
             {label}
-          </button>
+          </Button>
         ))}
       </div>
       <div className="cw-edit">
         <div>
-          <input
-            className="cw-input"
-            placeholder="ค้นหาคอลัมน์"
-            aria-label="ค้นหาคอลัมน์"
-            type="search"
-            value={query}
-            onChange={(e) => search(e.target.value)}
-          />
+          <SearchField className="cw-search" label="ค้นหาคอลัมน์" placeholder="ค้นหาคอลัมน์"
+            value={query} onChange={search} />
           {Object.entries(columnGroups(channel, kind)).map(([title, list]) => {
             const options = list.filter((k) => labels[k].toLowerCase().includes(query.trim().toLowerCase()));
             return options.length > 0 && (
@@ -130,20 +118,20 @@ export function ColumnEditor({ channel, kind, keys, noun, onSave, onClose, showD
               <li className="cw-order" key={k}>
                 <b>{i + 2}</b>
                 <span>{labels[k]}</span>
-                <button className="cw-icon" aria-label={`เลื่อน${labels[k]}ขึ้น`} disabled={!i} onClick={() => move(i, -1)}>
+                <IconButton className="cw-icon" label={`เลื่อน${labels[k]}ขึ้น`} disabled={!i} onClick={() => move(i, -1)}>
                   <ChevronUp size={15} />
-                </button>
-                <button
+                </IconButton>
+                <IconButton
                   className="cw-icon"
-                  aria-label={`เลื่อน${labels[k]}ลง`}
+                  label={`เลื่อน${labels[k]}ลง`}
                   disabled={i === draft.length - 1}
                   onClick={() => move(i, 1)}
                 >
                   <ChevronDown size={15} />
-                </button>
-                <button className="cw-icon" aria-label={`ซ่อน${labels[k]}`} onClick={() => toggle(k)}>
+                </IconButton>
+                <IconButton className="cw-icon" label={`ซ่อน${labels[k]}`} onClick={() => toggle(k)}>
                   <X size={14} />
-                </button>
+                </IconButton>
               </li>
             ))}
           </ol>

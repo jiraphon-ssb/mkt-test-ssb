@@ -115,14 +115,14 @@ export function fileImportSourceRow({ connections = [], batches = [], ready = tr
 
   if (never === connections.length) {
     return { ...base, state: "waiting", stateLabel: "ยังไม่เคยนำเข้า",
-      hint: "อัปไฟล์จาก Ads Manager ที่การ์ดด้านล่าง", fresh: null, complete: null };
+      hint: "อัปไฟล์จาก Ads Manager", fresh: null, complete: null };
   }
   const stale = never > 0 || (staleDays != null && staleDays > FILE_STALE_DAYS);
   return {
     ...base,
     state: stale ? "warn" : "ok",
     stateLabel: never > 0 ? `ยังไม่เคยนำเข้า ${never} บัญชี` : stale ? `ค้างอัป ${staleDays} วัน` : "ปกติ",
-    hint: stale ? "อัปไฟล์รอบใหม่ที่การ์ดด้านล่าง" : null,
+    hint: stale ? "อัปไฟล์รอบใหม่" : null,
     fresh: { text: newest ? ago(new Date(newest).toISOString(), now) : "ยังไม่เคยนำเข้า", sub: "คนอัปเอง · ไม่มีรอบดึงอัตโนมัติ" },
     complete: { text: `นำเข้าแล้ว ${batches.length} ไฟล์`, sub: never > 0 ? `${never} บัญชียังไม่มีข้อมูล` : null },
   };

@@ -34,15 +34,15 @@ export function NotifRow({ n, onOpen, compact = false }) {
     >
       <Icon size={16} className={`mt-0.5 shrink-0 ${meta.cls}`} />
       <span className="min-w-0 flex-1">
-        <span className={`block text-sm leading-snug ${unread ? "font-medium text-zinc-100" : "text-zinc-300"}`}>
+        <span className={`block text-body leading-label ${unread ? "font-medium text-zinc-100" : "text-zinc-300"}`}>
           {n.title}
         </span>
         {n.body && (
-          <span className={`mt-0.5 block text-xs leading-snug text-zinc-400 ${compact ? "line-clamp-2" : ""}`}>
+          <span className={`mt-0.5 block text-caption leading-label text-zinc-400 ${compact ? "line-clamp-2" : ""}`}>
             {n.body}
           </span>
         )}
-        <span className="mt-1 block text-[11px] text-zinc-400">{timeAgo(n.created_at)}</span>
+        <span className="mt-1 block text-meta text-zinc-400">{timeAgo(n.created_at)}</span>
       </span>
       {unread && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-plan-400" />}
     </button>

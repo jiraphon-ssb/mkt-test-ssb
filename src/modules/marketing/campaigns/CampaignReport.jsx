@@ -26,8 +26,8 @@ export function CampaignReport({ node, v, controls, pending, onSelect }) {
       {pending ?? (!report
         ? (
           <div className="cx-empty">
-            <h3>ไม่มีตัวเลขของรายการนี้ในช่วงที่เลือก</h3>
-            <p>ลองเปลี่ยนช่วงวัน · การตั้งค่ายังเปิดดูได้</p>
+            <h3>ไม่มีตัวเลขในช่วงนี้</h3>
+            <p>ลองเปลี่ยนช่วงวัน</p>
           </div>
         )
         : (

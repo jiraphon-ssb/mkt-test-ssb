@@ -1,6 +1,6 @@
 /* แนวโน้มรายสัปดาห์ — จำนวนงาน (แท่ง) + ER (เส้น) · Chart.js mixed bar+line */
 import { ChartBox, ChartLegend } from "./charts/ChartBox.jsx";
-import { CHART_H, SERIES, baseOpts, chartColor, fmtCompact, fmtPct } from "./charts/theme.js";
+import { CHART_H, SERIES, baseOpts, chartColor, chartFont, fmtCompact, fmtPct } from "./charts/theme.js";
 
 export function TrendSection({ series }) {
   const withData = series.filter((p) => p.produced > 0);
@@ -61,13 +61,13 @@ export function TrendSection({ series }) {
 
   const options = baseOpts({
     scales: {
-      y: { beginAtZero: true, ticks: { precision: 0, color: chartColor.inkFaint(), font: { size: 11 } }, grid: { color: chartColor.line() } },
+      y: { beginAtZero: true, ticks: { precision: 0, color: chartColor.inkFaint(), font: { size: chartFont.size(), family: chartFont.text() } }, grid: { color: chartColor.line() } },
       y1: {
         position: "right",
         beginAtZero: true,
         grid: { display: false },
         border: { display: false },
-        ticks: { color: chartColor.inkFaint(), font: { size: 11 }, callback: (v) => `${v}%` },
+        ticks: { color: chartColor.inkFaint(), font: { size: chartFont.size(), family: chartFont.text() }, callback: (v) => `${v}%` },
       },
     },
     plugins: {

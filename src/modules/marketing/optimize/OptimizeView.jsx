@@ -1,3 +1,4 @@
+import { Button, IconButton } from "../../../foundation/design/controls.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Check, ChevronLeft, ChevronRight, Undo2 } from "lucide-react";
 import { useApp } from "../useMkt.jsx";
@@ -259,8 +260,8 @@ export function OptimizeView(
     return (
       <div className="cx-empty" role="alert">
         {reading && <button className="cw-link" onClick={back}>กลับรายการ</button>}
-        <p>เลือกไม่เกิน 90 วัน โดยรวมช่วงเทียบแล้วต้องอยู่ใน 200 วันล่าสุด</p>
-        <button className="cw-btn" onClick={() => changeScope({ period: "7d", from: "", to: "" })}>วิเคราะห์ 7 วันล่าสุด</button>
+        <p>เลือกไม่เกิน 90 วัน ทั้งสองช่วงต้องอยู่ใน 200 วันล่าสุด</p>
+        <Button className="cw-btn" onClick={() => changeScope({ period: "7d", from: "", to: "" })}>วิเคราะห์ 7 วันล่าสุด</Button>
       </div>
     );
   }
@@ -317,7 +318,7 @@ export function OptimizeView(
           {partial &&
             partial.map((t) => (
               <p key={t.provider} className="cw-caption">
-                {channels[t.provider]} · ยอดรวม {cash(t.spend, t.currency)} · บางวันมีแค่ยอดบัญชี จึงแยกเป็นแคมเปญไม่ได้
+                {channels[t.provider]} · ยอดรวม {cash(t.spend, t.currency)} · บางวันมีเฉพาะยอดบัญชี
               </p>
             ))}
           <div className="ox-ribbon">
@@ -354,24 +355,24 @@ export function OptimizeView(
               ? "ไม่มีรายการในกลุ่มนี้"
               : "ไม่พบแคมเปญในช่วงนี้"}
           </h3>
-          {reading || route.item ? <button className="cw-btn" onClick={back}>กลับรายการ</button> : (
+          {reading || route.item ? <Button className="cw-btn" onClick={back}>กลับรายการ</Button> : (
             <>
               {(route.level || route.reason || bucket !== "all") && (
-                <button
+                <Button
                   className="cw-btn"
                   onClick={() => reset({ bucket: "", level: "", reason: "" })}
                 >
                   ดูทุกรายการ
-                </button>
+                </Button>
               )}
               {channel !== "all" && (
-                <button className="cw-btn" onClick={() => changeScope({ channel: "all" })}>ดูทุกช่องทาง</button>
+                <Button className="cw-btn" onClick={() => changeScope({ channel: "all" })}>ดูทุกช่องทาง</Button>
               )}
-              {!!q && <button className="cw-btn" onClick={() => changeScope({ q: "" })}>ล้างคำค้น</button>}
+              {!!q && <Button className="cw-btn" onClick={() => changeScope({ q: "" })}>ล้างคำค้น</Button>}
               {!w.days && (
-                <button className="cw-btn" onClick={() => changeScope({ period: "7d", from: "", to: "" })}>
+                <Button className="cw-btn" onClick={() => changeScope({ period: "7d", from: "", to: "" })}>
                   วิเคราะห์ 7 วันล่าสุด
-                </button>
+                </Button>
               )}
             </>
           )}
@@ -401,22 +402,22 @@ export function OptimizeView(
                   )}
                 {narrow && <small>{w.days ? periods.label : dayOf(w.from)}</small>}
                 <span aria-live="polite">{index + 1} / {filtered.length}</span>
-                <button
+                <IconButton
                   className="cw-icon"
-                  aria-label="แคมเปญก่อนหน้า"
+                  label="แคมเปญก่อนหน้า"
                   disabled={index === 0}
                   onClick={() => open(filtered[index - 1])}
                 >
                   <ChevronLeft size={16} />
-                </button>
-                <button
+                </IconButton>
+                <IconButton
                   className="cw-icon"
-                  aria-label="แคมเปญถัดไป"
+                  label="แคมเปญถัดไป"
                   disabled={index === filtered.length - 1}
                   onClick={() => open(filtered[index + 1])}
                 >
                   <ChevronRight size={16} />
-                </button>
+                </IconButton>
               </div>
               <DetailPanel
                 key={selected.key}
@@ -427,15 +428,15 @@ export function OptimizeView(
                   : null}
               />
               <div className="cd-review">
-                <small>สถานะการตรวจเก็บในเบราว์เซอร์นี้</small>
-                <button className="cw-btn primary" disabled={loading && selected.provider === "google"} onClick={() => selected.done ? undo(selected) : review(selected)}>
+                <small>เก็บสถานะตรวจในเบราว์เซอร์นี้</small>
+                <Button variant="primary" className="cw-btn" disabled={loading && selected.provider === "google"} onClick={() => selected.done ? undo(selected) : review(selected)}>
                   {selected.done ? <Undo2 size={16} aria-hidden="true"/> : <Check size={16} aria-hidden="true"/>}
                   {selected.done
                     ? "ยกเลิกตรวจแล้ว"
                     : filtered.some((r) => r !== selected && !r.done)
                     ? "ตรวจแล้ว ดูรายการถัดไป"
                     : "ตรวจแล้ว"}
-                </button>
+                </Button>
               </div>
             </article>
           )}
@@ -444,7 +445,7 @@ export function OptimizeView(
       {error && <p role="alert">บันทึกในเบราว์เซอร์ไม่ได้</p>}
       {notes.length > 0 && (
         <details className="ox-archive">
-          <summary>บันทึกเดิมในเบราว์เซอร์นี้ ({notes.length})</summary>
+          <summary>บันทึกในเบราว์เซอร์นี้ ({notes.length})</summary>
           {notes.map((t) => (
             <p key={t.key + t.day}>
               {t.day} · {t.name} · {t.note} · ก่อนทดลอง {cash(t.baseline.spend, t.currency)} · {num(t.baseline.results)}{" "}

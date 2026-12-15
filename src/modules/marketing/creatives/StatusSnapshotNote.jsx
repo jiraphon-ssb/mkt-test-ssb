@@ -7,6 +7,6 @@ const clock = (iso) => new Date(iso).toLocaleTimeString("th-TH", { hour: "2-digi
 export function StatusSnapshotNote({ note }) {
   if (!note) return null;
   return <p className="ads-source-note warn status-snapshot" role="status">
-    <span><b>สถานะเปิด/ปิดเป็นของตอน {note.at ? `${clock(note.at)} น.` : "ดึงรอบล่าสุด"}</b> — ตอนนั้นไม่มีโฆษณาไหนเปิด แต่เมื่อวานยังใช้เงิน {fmtMoney(note.spend)} · ทีมอาจตั้งปิดอัตโนมัติช่วงกลางคืน สถานะตอนนี้ดูใน Ads Manager</span>
+    <span><b>สถานะเมื่อ {note.at ? `${clock(note.at)} น.` : "ดึงรอบล่าสุด"}</b> · ปิดทุกโฆษณา แต่เมื่อวานใช้เงิน {fmtMoney(note.spend)} · ตรวจสถานะปัจจุบันใน Ads Manager</span>
   </p>;
 }

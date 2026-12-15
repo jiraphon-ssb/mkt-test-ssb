@@ -105,7 +105,8 @@ export function buildOverviewModel({ data, ads, inBrandScope, brandFilter, filte
     if (real) {
       const coverage = metricCoverage(salesRows);
       const pipeSales = sales;
-      const pipePrev = salesFactsByBrand(salesRows, dayRange(before));
+      const previousRange = dayRange(before);
+      const pipePrev = salesFactsByBrand(salesRows, previousRange);
       const metaRows = adFactRows(filterByChannel(scopedAll, "Meta Ads"), range);
       const byId = new Map(brandTotals.map((brand) => [brand.id, brand]));
       /* ค่าแอดใช้ยอดระดับแบรนด์ที่คิดไว้แล้ว (ทุกแพลตฟอร์ม) — ยอดขายจริงไม่มีมิติแพลตฟอร์มโฆษณาให้แยก */
@@ -115,7 +116,7 @@ export function buildOverviewModel({ data, ads, inBrandScope, brandFilter, filte
           sales: pipeSales.get(brand.id) ?? null, prevSales: pipePrev.get(brand.id) ?? null,
           metaInquiries: metaChats(metaRows.filter((c) => c.brand_id === brand.id)),
           spend: row?.spend ?? null, prevSpend: row?.prevSpend ?? null,
-          basis: revenueBasis, depositsSince: coverage.get(brand.id)?.deposits ?? null, from: shownFrom, to: dataTo,
+          basis: revenueBasis, depositsSince: coverage.get(brand.id)?.deposits ?? null, from: shownFrom, to: dataTo, previousRange,
           waiting: !SALES_BRAND_IDS.includes(brand.id),
           // ระบบขายของบางแบรนด์ไม่มีครบทุกขั้น (JUNTAKARN ไม่มี Lead/มัดจำ) — ขั้นที่ไม่มีต้องขึ้น "—" ไม่ใช่ 0
           stages: funnelStagesOf(brand.id),
@@ -140,7 +141,7 @@ export function buildOverviewModel({ data, ads, inBrandScope, brandFilter, filte
         sales: mergeIds(pipeSales, funnelIds), prevSales: mergeIds(pipePrev, funnelIds),
         metaInquiries: metaChats(sourceCards),
         spend: totalSpend(sourceRows, "spend"), prevSpend: totalSpend(sourceRows, "prevSpend"),
-        basis: revenueBasis, depositsSince: starts[starts.length - 1] ?? null, from: shownFrom, to: dataTo,
+        basis: revenueBasis, depositsSince: starts[starts.length - 1] ?? null, from: shownFrom, to: dataTo, previousRange,
         stages: FUNNEL_STAGE_KEYS,   // แบรนด์ที่เข้า funnel ภาพรวมเก็บครบ 4 ขั้นทุกแบรนด์
       });
       if (funnelExcluded.length) overallPipeline = { ...overallPipeline, excluded: funnelExcluded };
@@ -216,6 +217,7 @@ export function buildOverviewModel({ data, ads, inBrandScope, brandFilter, filte
       before,
       monthView,
       rangeLabel: rangeLabel(shownFrom, shownTo),
+      beforeLabel: before.end > before.start ? rangeLabel(isoDay(before.start), isoDay(+new Date(before.end) - 1)) : null,
       compareLabel: compare === "lastMonth" ? "วันเดียวกันเดือนก่อน" : "ช่วงก่อนหน้า",
       revenueBasis,
       channelList: adsChannelList(scopedAll),

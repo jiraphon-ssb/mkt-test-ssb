@@ -18,7 +18,12 @@ export function ChartBox({ type, data, options, height = CHART_H, ariaLabel, plu
   useEffect(() => {
     if (!ref.current) return;
     const ch = new Chart(ref.current, { type, data, options, plugins });
-    return () => ch.destroy();
+    // A canvas drawn before local Thai fonts load needs a new measurement pass.
+    let active = true;
+    if (document.fonts?.status === "loading") {
+      document.fonts.ready.then(() => { if (active) ch.update("none"); });
+    }
+    return () => { active = false; ch.destroy(); };
     // key จริงคือเนื้อข้อมูล + ธีม — stringify ครั้งเดียวถูกกว่าปล่อยให้ rebuild ผิดจังหวะ
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [type, JSON.stringify(data), JSON.stringify(options), plugins, theme]);
@@ -35,7 +40,7 @@ export function ChartLegend({ items, style }) {
   return (
     <div style={{ display: "flex", gap: 14, flexWrap: "wrap", justifyContent: "center", marginBottom: 8, ...style }}>
       {items.map((it) => (
-        <span key={it.label} style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: "var(--fs-xs)", color: "var(--ink-soft)" }}>
+        <span key={it.label} style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: "var(--text-caption)", color: "var(--ink-soft)" }}>
           <i style={{
             width: 9, height: it.line ? 2 : 9, borderRadius: it.line ? 0 : 2,
             background: it.color, display: "inline-block", flexShrink: 0,

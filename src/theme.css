@@ -1,4 +1,6 @@
 @import "tailwindcss";
+@import "./foundation/design/typography.css";
+@import "./foundation/design/compact.css";
 
 /* ============================================================
    theme.css — token ของแอป "จังหวะ" (ระบบการตลาด SSB)
@@ -16,11 +18,6 @@
    ============================================================ */
 
 @theme {
-  --font-sans: "IBM Plex Sans Thai", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Bai Jamjuree", "IBM Plex Sans Thai", ui-sans-serif, system-ui, sans-serif;
-  /* ตัวเลขการเงินใช้ Bai Jamjuree + tabular-nums (เลิกใช้ monospace — อ่านเป็นโค้ด ไม่ใช่ตัวเลข) */
-  --font-mono: "Bai Jamjuree", "IBM Plex Sans Thai", ui-sans-serif, system-ui, sans-serif;
-
   /* สีแผน — ประกาศใน @theme ให้มี class bg-plan-600 / text-plan-300 ใช้ได้ */
   --color-plan-200: #C4D9FF;
   --color-plan-300: #9CC0FF;
@@ -32,6 +29,13 @@
 }
 
 :root {
+  /* Shared controls. Page CSS controls placement, not the nested button or input. */
+  --ui-action: var(--color-plan-600);
+  --ui-action-hover: var(--color-plan-700);
+  --ui-control-radius: 8px;
+  --ui-control-height: 34px;
+  --ui-compact-height: 32px;
+  --ui-roomy-height: 42px;
   /* พื้นและตัวหนังสือ — น้ำเงินเทาเข้ม (แทน zinc) */
   --color-zinc-950: #141924;  /* พื้นหน้า */
   --color-zinc-900: #1A1F2B;  /* แผง */
@@ -93,12 +97,11 @@ body {
   margin: 0;
   background-color: var(--color-zinc-950);
   color: var(--color-zinc-100);
-  font-family: var(--font-sans);
-  -webkit-font-smoothing: antialiased;
 }
 
-/* ตัวเลขทุกจุดที่ใช้ .mono / font-mono ต้องเรียงหลักตรงกัน */
-.font-mono, .mono { font-variant-numeric: tabular-nums; }
+@media (min-width:1024px) and (hover:hover) and (pointer:fine) {
+  :root { --ui-control-height: 40px; --ui-compact-height: 36px; }
+}
 
 /* วงโฟกัสสีเทากลาง — น้ำเงิน (plan) สงวนไว้ให้แผน/สถานะใช้งาน (อาร์ต: "ขอบๆ แบบนี้แปลก" · ตรวจ UI 9 ธ.ค. 69)
    #8A93A6 บนแผงมืดได้ 4.6–5.3:1 ผ่านเกณฑ์ 3:1 ของ WCAG 1.4.11 */
@@ -133,7 +136,7 @@ body {
 /* โลโก้ + ชื่อระบบ (src/shell/appIdentity.jsx · 10 ธ.ค. 69) — เส้นคั่นบางระหว่างโลโก้กับชื่อ แบบป้ายบริษัท */
 .app-id { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .app-id-name { display: flex; flex-direction: column; min-width: 0; padding-left: 12px; border-left: 1px solid rgba(233, 237, 245, .16); line-height: 1.25; }
-.app-id-name b { color: #E9EDF5; font: 600 13.5px/1.25 var(--font-display, inherit); letter-spacing: .01em; white-space: nowrap; }
-.app-id-name span { color: #8A93A6; font-size: 11.5px; letter-spacing: .02em; white-space: nowrap; }
-.app-id--login .app-id-name b { font-size: 16px; }
-.app-id--login .app-id-name span { font-size: 12.5px; }
+.app-id-name b { color: #E9EDF5; font: var(--font-weight-semibold) var(--text-body)/1.25 var(--font-display, inherit); letter-spacing: .01em; white-space: nowrap; }
+.app-id-name span { color: #8A93A6; font-size: var(--text-meta); letter-spacing: .02em; white-space: nowrap; }
+.app-id--login .app-id-name b { font-size: var(--text-section); }
+.app-id--login .app-id-name span { font-size: var(--text-caption); }

@@ -3,6 +3,7 @@
 
    กติกาแกนกลางของหน้านี้: **เลือกไฟล์แล้วยังไม่เขียน** — ขึ้นสรุปให้ตรวจก่อนเสมอ
    เพราะไฟล์ผิดบัญชี/ผิดช่วงวัน เขียนทับไปแล้วรู้ตัวทีหลังคือหายนะ */
+import { Button } from "../../../foundation/design/controls.jsx";
 import { useId, useState } from "react";
 import { FileText, TriangleAlert, Upload } from "lucide-react";
 import { PlatformIcon } from "./PlatformIcon.jsx";
@@ -37,7 +38,7 @@ export function ImportSpendPanel({ connections = [], batches = [], importFn, loa
 
   if (connections.length === 0) {
     return <section className="imp" aria-label="นำเข้าค่าแอดจากไฟล์">
-      <p className="imp-empty">ยังไม่มีบัญชีที่ป้อนข้อมูลด้วยไฟล์ — เพิ่มบัญชีก่อน แล้วค่อยอัปไฟล์จาก Ads Manager</p>
+      <p className="imp-empty">เพิ่มบัญชีแบบไฟล์ก่อนนำเข้ารายงาน Ads Manager</p>
     </section>;
   }
 
@@ -120,8 +121,8 @@ export function ImportSpendPanel({ connections = [], batches = [], importFn, loa
         onDragOver={onDragOver} onDragEnter={onDragOver} onDragLeave={() => setOver(false)} onDrop={onDrop}>
         <input type="file" accept=".csv,text/csv" onChange={onPick} disabled={busy} aria-label={`เลือกไฟล์ CSV ของ ${connection ? label(connection) : "บัญชีที่เลือก"}`} />
         <span className="imp-drop-ico" aria-hidden="true"><Upload size={20} /></span>
-        <b>{busy ? "กำลังอ่านไฟล์…" : over ? "ปล่อยไฟล์ได้เลย" : "ลากไฟล์ CSV มาวาง หรือกดเพื่อเลือกไฟล์"}</b>
-        <small><span>ไฟล์รายงานรายวันจาก {connection ? label(connection) : "Ads Manager"}</span><span>ระบบขึ้นสรุปให้ตรวจก่อน ยังไม่บันทึกจนกว่าจะกดยืนยัน</span></small>
+        <b>{busy ? "กำลังอ่านไฟล์…" : over ? "ปล่อยไฟล์ได้เลย" : "ลากไฟล์ CSV มาวางหรือเลือกไฟล์"}</b>
+        <small><span>ไฟล์รายงานรายวันจาก {connection ? label(connection) : "Ads Manager"}</span><span>ตรวจยอดก่อนยืนยันนำเข้า</span></small>
       </div>
     </div>
 
@@ -140,10 +141,10 @@ export function ImportSpendPanel({ connections = [], batches = [], importFn, loa
       {staged.parse.mergedDays > 0 && <p className="imp-note">รวมหลายแคมเปญเป็นยอดรายวันแล้ว {staged.parse.mergedDays} วัน</p>}
       {staged.parse.skipped > 0 && <p className="imp-note">ข้าม {staged.parse.skipped} แถวที่ไม่มีค่าแอด (ไม่นับเป็นศูนย์)</p>}
       {p.missingDays.length > 0 && <p className="imp-warn"><TriangleAlert size={14} /> ช่วงนี้ไม่มีข้อมูล {p.missingDays.length} วัน: {p.missingDays.map(dayTh).join(" · ")}</p>}
-      {staged.seenBefore && <p className="imp-warn"><TriangleAlert size={14} /> เคยอัปไฟล์นี้แล้วเมื่อ {dayTh(String(staged.seenBefore.created_at).slice(0, 10))} — อัปซ้ำได้ ยอดไม่บวกซ้ำ</p>}
+      {staged.seenBefore && <p className="imp-warn"><TriangleAlert size={14} /> เคยอัปไฟล์นี้แล้วเมื่อ {dayTh(String(staged.seenBefore.created_at).slice(0, 10))} · อัปซ้ำได้ ยอดไม่ซ้ำ</p>}
       <div className="imp-actions">
-        <button type="button" className="imp-confirm" onClick={confirm} disabled={busy}>{busy ? "กำลังนำเข้า…" : "ยืนยันนำเข้า"}</button>
-        <button type="button" className="imp-cancel" onClick={() => setStaged(null)} disabled={busy}>ยกเลิก</button>
+        <Button variant="primary" onClick={confirm} busy={busy}>{busy ? "กำลังนำเข้า…" : "ยืนยันนำเข้า"}</Button>
+        <Button onClick={() => setStaged(null)} disabled={busy}>ยกเลิก</Button>
       </div>
     </div>}
 

@@ -116,7 +116,7 @@ export function CreativeMedia({ row, onPreview, openLabel = "ดูตัวอ�
     {(state === "none" || broken) && <span className="cl-media-fallback">
       {!broken && noneFormat ? <><NoneIcon size={22} aria-hidden="true" /><b>{FORMAT_LABELS[noneFormat]}</b></> : <ImageOff size={22} aria-hidden="true" />}
       <strong>{broken ? (multi ? "ภาพนี้หมดอายุ" : "ภาพหมดอายุ") : "ยังไม่มีภาพ"}</strong>
-      <small>{broken ? (multi ? "เลื่อนดูภาพอื่นได้ หรือดึงข้อมูลใหม่ในหน้าสถานะ Sync" : "กดดึงข้อมูลใหม่ในหน้าสถานะ Sync") : canPreview ? `กดเพื่อ${openLabel}` : "จะแสดงหลังดึง Creative สำเร็จ"}</small>
+      {broken && <small>{multi ? "ดูภาพอื่นหรือดึงใหม่ในสถานะ Sync" : "ดึงภาพใหม่ในสถานะ Sync"}</small>}
     </span>}
     {item?.type === "video" && !broken && <span className="cl-media-play" aria-hidden="true"><Play size={20} fill="currentColor" /></span>}
     {/* ไม่มีภาพ = ไม่ขึ้นป้าย "ไม่มีภาพ" ซ้ำกับข้อความกลางกรอบ (9 ธ.ค. 69) */}

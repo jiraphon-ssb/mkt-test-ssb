@@ -5,8 +5,9 @@
    เปิดจากสองทางแยกสถานะกัน: hover (ชั่วคราว) กับ pinned (กดตรึง) · เปิดอยู่ = อย่างใดอย่างหนึ่ง
    เคยใช้ open ก้อนเดียวแล้วเจอบั๊ก: จ่อเมาส์เปิดอยู่ → กดเพื่อจะตรึง → toggle ไปปิด ดับต่อหน้า */
 import { useEffect, useId, useRef, useState } from "react";
+import "./infoTip.css";
 
-export function InfoTip({ label, lines = [], align = "start" }) {
+export function InfoTip({ label, lines = [], align = "start", ariaLabel }) {
   const [pinned, setPinned] = useState(false);
   const [hover, setHover] = useState(false);
   const open = pinned || hover;
@@ -19,6 +20,7 @@ export function InfoTip({ label, lines = [], align = "start" }) {
     const close = () => { setPinned(false); setHover(false); };
     const onKey = (event) => {
       if (event.key !== "Escape") return;
+      event.preventDefault();
       close();
       button.current?.focus();      // กด Esc แล้วโฟกัสต้องกลับมาที่ปุ่ม ไม่หลุดไปต้นหน้า
     };
@@ -33,10 +35,10 @@ export function InfoTip({ label, lines = [], align = "start" }) {
   return <span className="ui-info" ref={box} onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
     {/* ไม่เปิดตอน focus — ตอนกด Esc เราโฟกัสกลับมาที่ปุ่ม เดี๋ยวเด้งเปิดใหม่ · คีย์บอร์ดกด Enter/Space ยิง onClick อยู่แล้ว */}
     <button type="button" ref={button} className="ui-info-btn" aria-expanded={open} aria-controls={id}
-      aria-label={`รายละเอียด ${label}`}
+      aria-label={ariaLabel ?? "รายละเอียด " + label}
       onClick={() => { if (pinned) setHover(false); setPinned(!pinned); }}>i</button>
     {open && <span className="ui-info-box" role="tooltip" id={id} data-align={align}>
-      {text.map((line) => <span key={line}>{line}</span>)}
+      {text.map((line, index) => <span key={index}>{line}</span>)}
     </span>}
   </span>;
 }

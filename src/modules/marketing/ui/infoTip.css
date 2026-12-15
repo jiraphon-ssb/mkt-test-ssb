@@ -1,0 +1,11 @@
+/* ไอคอน i ที่กดได้จริง (ui/InfoTip.jsx) — ไม่ใช้ title ของเบราว์เซอร์ที่ต้องจ่อค้างและมือถือไม่ขึ้น */
+.ui-info { position:relative; display:inline-block; margin-left:6px; vertical-align:1px; }
+/* ปุ่มตาเห็น 15px แต่พื้นที่จ่อ/กดจริง ~29px (::after ขยาย hit area) — จ่อ i แล้วต้องติดเลย ไม่ต้องเล็งเป๊ะ */
+.ui-info .ui-info-btn { position:relative; width:15px; height:15px; padding:0; border:1px solid var(--line); border-radius:50%;
+  background:none; color:var(--ink-soft); font-size:9.5px; line-height:1; cursor:pointer; }
+.ui-info .ui-info-btn::after { content:''; position:absolute; inset:-7px; border-radius:50%; }
+.ui-info .ui-info-btn:hover, .ui-info .ui-info-btn:focus-visible { color:var(--ink); border-color:var(--ink-soft); }
+.ui-info .ui-info-box { position:absolute; z-index:40; top:calc(100% + 6px); left:-8px; min-width:196px; max-width:280px;
+  display:grid; gap:5px; padding:10px 12px; border:1px solid var(--line); border-radius:10px;
+  background:var(--surface); box-shadow:0 10px 26px rgb(0 0 0 / .45); font-size:var(--text-caption); line-height:var(--leading-reading); color:var(--ink-soft); text-align:left; }
+.ui-info .ui-info-box[data-align="end"] { left:auto; right:-8px; }

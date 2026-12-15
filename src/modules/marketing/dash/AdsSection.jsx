@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { adsRollup } from "../mktAnalytics.js";
 import { ChartBox, ChartLegend } from "./charts/ChartBox.jsx";
-import { baseOpts, chartColor, fmtCompact, fmtInt, fmtMoney } from "./charts/theme.js";
+import { baseOpts, chartColor, chartFont, fmtCompact, fmtInt, fmtMoney } from "./charts/theme.js";
 import { brandOf } from "../mktParts.jsx";
 export function AdsSection({ data, rows, spend, leads, cpl, weeks, allCards, }) {
   const [showAll, setShowAll] = useState(false);
@@ -41,8 +41,8 @@ export function AdsSection({ data, rows, spend, leads, cpl, weeks, allCards, }) 
      };
      const opts = baseOpts({
       scales: {
-       y: { beginAtZero: true, grid: { color: chartColor.line() }, ticks: { color: chartColor.inkFaint(), font: { size: 11 }, callback: (v) => fmtCompact(v) } },
-       y1: { position: "right", beginAtZero: true, grid: { display: false }, border: { display: false }, ticks: { color: chartColor.inkFaint(), font: { size: 11 }, callback: (v) => fmtCompact(v) } },
+       y: { beginAtZero: true, grid: { color: chartColor.line() }, ticks: { color: chartColor.inkFaint(), font: { size: chartFont.size(), family: chartFont.text() }, callback: (v) => fmtCompact(v) } },
+       y1: { position: "right", beginAtZero: true, grid: { display: false }, border: { display: false }, ticks: { color: chartColor.inkFaint(), font: { size: chartFont.size(), family: chartFont.text() }, callback: (v) => fmtCompact(v) } },
       },
       plugins: {
        tooltip: {

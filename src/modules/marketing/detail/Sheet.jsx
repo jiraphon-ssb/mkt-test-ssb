@@ -1,18 +1,15 @@
 /* ============================================================
- Sheet — popup กลางของทั้งแอพ (ทุก popup ต้องใช้ตัวนี้)
+ Sheet — แผงกรอกข้อมูลที่เตือนก่อนปิดเมื่อมีงานค้าง
  ยึดภาษาดีไซน์จากฟอร์ม Brief v2 เป็นมาตรฐาน:
   · หัว sticky: eyebrow (รหัส/หมวด) + title + ปุ่มปิด
   · body: Field (label + ดอกจันบังคับ + hint)
-  · footer: ปุ่มหลักดำ + ปุ่มรอง ghost + ข้อความช่วยใต้ปุ่ม
+  · footer: ปุ่มหลักและปุ่มรอง + ข้อความช่วยใต้ปุ่ม
  ปิดได้ด้วย: คลิกฉากหลัง · ปุ่ม ✕ · Esc
  ============================================================ */
-import { useEffect, useRef, useState } from "react";
+import { Button, IconButton } from "../../../foundation/design/controls.jsx";
+import { useRef, useState } from "react";
+import { useDialogFocus } from "../ui/useDialogFocus.js";
 import { InfoButton } from "../mktInfoButton.jsx";
-
-/* ซ้อน popup ได้ (เช่น popup รายฉาก เปิดทับฟอร์มบรีฟ) — Esc ต้องปิดแค่ใบบนสุด
-   ไม่งั้นกด Esc ครั้งเดียวปิดหมดทั้งกอง งานที่กรอกค้างไว้หายไปด้วย
-   ใช้ stack ระดับโมดูล: ใบที่ mount ทีหลัง = อยู่บนสุด */
-const sheetStack = [];
 
 /**
  * @param {object} p
@@ -28,43 +25,11 @@ export function Sheet({
      ถ้ายังไม่บันทึกจะถามก่อนเสมอ ไม่ว่าปิดด้วยวิธีไหน (เดิมแต่ละ popup ต่างคนต่างทำ
      บางใบไม่ถามเลย กรอกไปครึ่งทางแล้วกดพลาด = หายหมด) */
   const [askClose, setAskClose] = useState(false);
-  const dirtyRef = useRef(dirty);
-  dirtyRef.current = dirty;
   const requestClose = () => {
-    if (dirtyRef.current) { setAskClose(true); return; }
-    onClose();
+    if (dirty) setAskClose(true);
+    else onClose();
   };
-  /* Esc ปิด · ล็อกการเลื่อนหน้าหลัง · Tab วนอยู่ใน popup (ไม่หลุดไปหลังฉาก)
-     ทุก popup ในแอพได้พฤติกรรมชุดเดียวกันหมดเพราะผ่านตัวนี้ */
-  useEffect(() => {
-    const token = {};
-    sheetStack.push(token);
-    const isTop = () => sheetStack[sheetStack.length - 1] === token;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const sel = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
-    const onKey = (e) => {
-      if (!isTop()) return;                       /* ใบล่างไม่รับคีย์ ปล่อยให้ใบบนจัดการ */
-      if (e.key === "Escape") { e.stopPropagation(); requestCloseRef.current(); return; }
-      if (e.key !== "Tab" || !boxRef.current) return;
-      const items = [...boxRef.current.querySelectorAll(sel)].filter((el) => el.offsetParent !== null);
-      if (items.length === 0) return;
-      const first = items[0], last = items[items.length - 1];
-      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      const i = sheetStack.indexOf(token);
-      if (i >= 0) sheetStack.splice(i, 1);
-      /* คืนค่า scroll เฉพาะตอนไม่มี popup เหลือแล้ว — ปิดใบบนแล้วใบล่างต้องยังล็อกอยู่ */
-      if (sheetStack.length === 0) document.body.style.overflow = prevOverflow;
-    };
-  }, []);
-  /* ref กัน effect ผูกกับ onClose เวอร์ชันเก่า — ปุ่มปิดต้องทำงานได้ทุกครั้ง ไม่ใช่บางครั้ง */
-  const requestCloseRef = useRef(requestClose);
-  requestCloseRef.current = requestClose;
+  useDialogFocus(true, boxRef, requestClose);
 
   return (<><div className="overlay" onClick={requestClose}>
    <div ref={boxRef} className={`sheet ${wide ? "wide" : ""} ${compact ? "compact" : ""} ${className ?? ""}`} role="dialog" aria-modal="true" aria-label={title ?? eyebrow ?? "dialog"} onClick={(e) => e.stopPropagation()}>
@@ -75,10 +40,10 @@ export function Sheet({
          {eyebrow && <div className="sheet-eyebrow mono">{eyebrow}</div>}
          {title && <h2>{title}</h2>}
         </div>)}
-       <button className="x" onClick={requestClose} aria-label="ปิด (Esc)" title="ปิด · Esc">✕</button>
+       <IconButton onClick={requestClose} label="ปิด (Esc)" title="ปิด · Esc">✕</IconButton>
       </div>
       {subhead}
-     </div>) : (<button className="x x-float" onClick={requestClose} aria-label="ปิด (Esc)" title="ปิด · Esc">✕</button>)}
+     </div>) : (<IconButton className="x-float" onClick={requestClose} label="ปิด (Esc)" title="ปิด · Esc">✕</IconButton>)}
 
     <div className="sheet-body">{children}</div>
 
@@ -92,8 +57,8 @@ export function Sheet({
     title="ปิดโดยไม่บันทึก?"
     onClose={() => setAskClose(false)}
     footer={<div className="confirm-foot">
-      <button className="btn ghost danger-text" onClick={() => { setAskClose(false); onClose(); }}>ปิดโดยไม่บันทึก</button>
-      <button className="btn dark" autoFocus onClick={() => setAskClose(false)}>กลับไปกรอกต่อ</button>
+      <Button variant="danger-outline" onClick={() => { setAskClose(false); onClose(); }}>ปิดโดยไม่บันทึก</Button>
+      <Button variant="primary" autoFocus onClick={() => setAskClose(false)}>กลับไปกรอกต่อ</Button>
      </div>}
    >
    <div className="confirm-msg">
@@ -114,14 +79,14 @@ export function Field({ label, required, hint, info, children, }) {
    {hint && <div className="field-hint">{hint}</div>}
   </div>);
 }
-/* ---------- ปุ่มท้าย popup: หลักดำ + รอง ghost + ข้อความช่วย ---------- */
+/* ---------- ปุ่มท้าย popup: หลัก + รอง + ข้อความช่วย ---------- */
 export function SheetActions({ primaryLabel, onPrimary, primaryDisabled, secondaryLabel, onSecondary, danger, help, }) {
   return (<>
    <div className="sheet-actions">
-    {secondaryLabel && (<button className="btn ghost" onClick={onSecondary}>{secondaryLabel}</button>)}
-    <button className={`btn ${danger ? "danger" : "dark"}`} disabled={primaryDisabled} onClick={onPrimary}>
+    {secondaryLabel && (<Button onClick={onSecondary}>{secondaryLabel}</Button>)}
+    <Button variant={danger ? "danger" : "primary"} disabled={primaryDisabled} onClick={onPrimary}>
      {primaryLabel}
-    </button>
+    </Button>
    </div>
    {help && <div className="gate-msg">{help}</div>}
   </>);
@@ -134,11 +99,11 @@ export function ConfirmDialog({ options, onResolve, }) {
   return (<Sheet compact title={options.title} onClose={() => onResolve(false)}
     footer={<div className="confirm-foot">
      {options.danger ? (<>
-       <button className="btn ghost danger-text" onClick={() => onResolve(true)}>{confirm}</button>
-       <button className="btn dark" autoFocus onClick={() => onResolve(false)}>{cancel}</button>
+       <Button variant="danger-outline" onClick={() => onResolve(true)}>{confirm}</Button>
+       <Button variant="primary" autoFocus onClick={() => onResolve(false)}>{cancel}</Button>
       </>) : (<>
-       <button className="btn ghost" onClick={() => onResolve(false)}>{cancel}</button>
-       <button className="btn dark" autoFocus onClick={() => onResolve(true)}>{confirm}</button>
+       <Button onClick={() => onResolve(false)}>{cancel}</Button>
+       <Button variant="primary" autoFocus onClick={() => onResolve(true)}>{confirm}</Button>
       </>)}
     </div>}>
    {options.message && (<div className="confirm-msg">{options.message}</div>)}

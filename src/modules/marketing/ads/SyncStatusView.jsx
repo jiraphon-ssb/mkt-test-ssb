@@ -2,6 +2,8 @@
    โครง: สรุปบนสุด → เรื่องที่ควรดู → ตารางแหล่งข้อมูล (แหล่งละแถว) → แท็บรายละเอียด (บัญชี Meta · ยอดขาย · สิทธิ์และคีย์ · ประวัติ)
    โหลดแยกทีละส่วน — ส่วนไหนยังไม่มาขึ้น "กำลังตรวจ…" ห้ามสรุปว่า "ยังไม่มี" จากค่าเก่า (บั๊กหน้าเดิมบน production)
    logic อยู่ใน syncOverview.js (มีเทส) · ไฟล์นี้ประกอบหน้าและสั่งงานเท่านั้น */
+import { onTabListKeyDown } from "../../../foundation/design/tabNavigation.js";
+import { Button } from "../../../foundation/design/controls.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -226,7 +228,7 @@ export function HistoryList({ items, filter, onFilter }) {
   }
   return <div className="sy-history" ref={top}>
     <div className="sy-filter" role="group" aria-label="กรองประวัติ">{HISTORY_FILTERS.map(([key, label]) => <button type="button" key={key} aria-pressed={filter === key} onClick={() => onFilter(key)}>{label}</button>)}</div>
-    <p className="sy-note">ดึงอัตโนมัติวันละครั้งตอน {DAILY_RUN_LABEL} น. (รอบ {DAILY_WINDOW_LABEL} เก็บงานที่ค้าง) · ทุกแหล่งดึงวันละครั้ง · รอบที่ไม่มีงานไม่แสดง{oldest ? ` · แสดงตั้งแต่ ${new Intl.DateTimeFormat("th-TH", { timeZone: TZ, day: "numeric", month: "short", year: "numeric" }).format(new Date(oldest))} (ระบบเก็บไว้ 90 วัน)` : ""}</p>
+    <p className="sy-note">ดึงทุกวัน {DAILY_RUN_LABEL} น. · รอบ {DAILY_WINDOW_LABEL} เก็บงานค้าง · แสดงเฉพาะรอบที่มีงาน{oldest ? ` · แสดงตั้งแต่ ${new Intl.DateTimeFormat("th-TH", { timeZone: TZ, day: "numeric", month: "short", year: "numeric" }).format(new Date(oldest))} (ระบบเก็บไว้ 90 วัน)` : ""}</p>
     {items.length ? <>
       {groups.map((group) => <section className="sy-day" key={group.key}>
         <h4>{group.at ? dayHead(group.at) : "ไม่ทราบวัน"}<span>{perDay.get(group.key)} รายการ</span></h4>
@@ -410,7 +412,7 @@ export function SyncStatusView() {
   const surveySales = () => salesAction("inventory", async () => {
     const report = await apiClient.ads.salesInventory();
     const ok = report?.status === "success";
-    toast?.(ok ? "สำรวจแหล่งข้อมูลของระบบขายแล้ว" : "สำรวจแหล่งข้อมูลของระบบขายไม่ครบ ดูรายละเอียดที่แท็บยอดขาย", ok ? "ok" : "bad");
+    toast?.(ok ? "สำรวจแหล่งข้อมูลของระบบขายแล้ว" : "สำรวจไม่ครบ ตรวจในแท็บยอดขาย", ok ? "ok" : "bad");
   });
   /* ดึงยอดขาย — คืนผลเป็นข้อความสั้น ไม่ toast เอง เพื่อให้ "ดึงข้อมูลทั้งหมด" รวมผลเป็นข้อความเดียว */
   const runSalesSync = async () => {
@@ -583,9 +585,10 @@ export function SyncStatusView() {
     if (issue.source === "sales" && canSync) return <button type="button" onClick={syncSales} disabled={busy}>ดึงยอดขายตอนนี้</button>;
     if (issue.key === "token") return <Link to="/mkt/ads?panel=settings&tab=sources">ไปเชื่อม Meta</Link>;
     if (issue.source === "google") return <Link to="/mkt/web/google">รายงาน Google</Link>;
-    if (issue.source === "openai") return <Link to="/mkt/ads?panel=settings&tab=sources">ไปหน้าตั้งค่า ChatGPT Ads</Link>;
+    if (issue.source === "openai") return <Link to="/mkt/ads?panel=settings&tab=sources">ตั้งค่า ChatGPT Ads</Link>;
     const target = tabOfIssue(issue);
-    return target ? <button type="button" onClick={() => setTab(target)}>ดูรายละเอียด</button> : null;
+    const label = TABS.find(([key]) => key === target)?.[1];
+    return label ? <button type="button" onClick={() => setTab(target)}>ดู{label}</button> : null;
   };
   /* แถว "ค่าแอดที่นำเข้าจากไฟล์" → เลื่อนลงการ์ดนำเข้าแล้วย้ายโฟกัสไปหัวการ์ด (คนใช้คีย์บอร์ดไม่หลง) */
   const importRef = useRef(null);
@@ -603,7 +606,10 @@ export function SyncStatusView() {
   const sourcesOk = sourceStates.filter((state) => state === "ok").length;
   const metaConnected = metaAccounts.filter((row) => row.connected).length;
   const verdictLine = sourceStates.includes("loading") ? "กำลังตรวจแต่ละแหล่ง…"
-    : `แหล่งข้อมูลปกติ ${sourcesOk}/${sourceStates.length}${metaAccounts.length ? ` · บัญชี Meta เชื่อมอยู่ ${metaConnected}/${metaAccounts.length}` : ""}`;
+    : <>แหล่งข้อมูลปกติ {sourcesOk}/{sourceStates.length}{metaAccounts.length > 0 && <>
+        <span className="ui-separator"> · </span>
+        <span className="ui-line">บัญชี Meta <span className="ui-unit">เชื่อมอยู่ {metaConnected}/{metaAccounts.length}</span></span>
+      </>}</>;
   const timelineRows = stepRows(run);
   const jkRow = !jkBrand ? null : jkReady ? failedLoad(["pipes", "facts"], {
     key: jkBrand.id, name: `ยอดขาย ${jkBrand.name}`, icon: "sales",
@@ -632,7 +638,7 @@ export function SyncStatusView() {
       <header className="aw-header"><div className="aw-title"><h1>สถานะ Sync</h1></div></header>
     </section>
     <section className="sy-card sy-hero" aria-label="สรุปสถานะข้อมูล">
-      <div className="sy-verdict loading" role="status"><Database size={22} aria-hidden="true" /><div><strong>โหมดตัวอย่าง — <span className="nobr">ยังไม่ได้ต่อฐานข้อมูล</span></strong><span>หน้านี้แสดงสถานะการดึงข้อมูลจริงเท่านั้น ตัวเลขในหน้าอื่นตอนนี้เป็นข้อมูลจำลอง</span></div></div>
+      <div className="sy-verdict loading" role="status"><Database size={22} aria-hidden="true" /><div><strong>ยังไม่ได้ต่อฐานข้อมูล</strong><span>สถานะ Sync ใช้ข้อมูลจริงเท่านั้น</span></div></div>
     </section>
   </main>;
 
@@ -640,35 +646,35 @@ export function SyncStatusView() {
     <section className="aw-toolbar aw-toolbar--bare" aria-label="สถานะ Sync">
       <header className="aw-header"><div className="aw-title"><h1>สถานะ Sync</h1></div>
         <div className="aw-controls sy-head-actions">
-          <button type="button" className="sy-btn" onClick={reload} disabled={anyLoading} aria-busy={anyLoading}><RefreshCw size={14} className={anyLoading ? "spin" : ""} aria-hidden="true" />{anyLoading ? "กำลังตรวจ…" : "ตรวจใหม่"}</button>
-          {canSync && <button type="button" className="sy-btn primary" onClick={syncAll} disabled={busy} aria-busy={busy} title={`${syncLabel} + Creative + ยอดขาย + เป้า + ยอดค้างบัญชี — ชุดเดียวกับรอบอัตโนมัติ ${DAILY_RUN_LABEL}`}><Download size={14} aria-hidden="true" />ดึงข้อมูลทั้งหมด</button>}
+          <Button size="compact" className="sy-btn" onClick={reload} busy={anyLoading}><RefreshCw size={14} className={anyLoading ? "spin" : ""} aria-hidden="true" />{anyLoading ? "กำลังตรวจ…" : "ตรวจใหม่"}</Button>
+          {canSync && <Button variant="primary" size="compact" className="sy-btn" onClick={syncAll} busy={busy} title={`${syncLabel} + Creative + ยอดขาย + เป้า + ยอดค้างบัญชี — ชุดเดียวกับรอบอัตโนมัติ ${DAILY_RUN_LABEL}`}><Download size={14} aria-hidden="true" />ดึงข้อมูลทั้งหมด</Button>}
           {canSync && <details className="sy-menu" ref={menuRef}>
-            <summary className="sy-btn" aria-label="งานอื่น"><span>งานอื่น</span><ChevronDown size={14} aria-hidden="true" /></summary>
+            <summary className="ui-btn sy-btn" data-variant="secondary" data-size="compact" aria-label="งานอื่น"><span>งานอื่น</span><ChevronDown size={14} aria-hidden="true" /></summary>
             {/* จัดกลุ่ม + บอกใต้ชื่อว่าแต่ละอันทำอะไร — ชื่ออย่างเดียวแยกไม่ออกว่า "ตรวจการเชื่อมต่อ" ต่างจาก "สำรวจแหล่งข้อมูล" ยังไง */}
             <div className="sy-menu-list" role="menu">
               <p className="sy-menu-group" role="presentation">ดึงแหล่งเดียว</p>
               <button type="button" role="menuitem" onClick={syncNow} disabled={busy || !syncable.length}>
-                <Download size={14} aria-hidden="true" /><span><b>ดึง{syncLabel} เท่านั้น</b><small>เติมช่วงวันที่ขาด + 3 วันล่าสุด แล้วดึง Creative ต่อ</small></span>
+                <Download size={14} aria-hidden="true" /><span><b>ดึง{syncLabel} เท่านั้น</b><small>วันที่ขาดและ 3 วันล่าสุด พร้อม Creative</small></span>
               </button>
               <button type="button" role="menuitem" onClick={syncSales} disabled={busy}>
                 <ShoppingBag size={14} aria-hidden="true" /><span><b>ดึงยอดขายเท่านั้น</b><small>ย้อน {SALES_MIN_LOOKBACK_DAYS} วัน ทุกแบรนด์ที่เชื่อมแหล่งแล้ว</small></span>
               </button>
               <button type="button" role="menuitem" onClick={snapshotNow} disabled={busy}>
-                <CalendarClock size={14} aria-hidden="true" /><span><b>ดึงยอดค้างบัญชีแอด</b><small>เก็บยอดค้าง · สถานะบัญชี · บัญชีนอกระบบ · รายการตัดบัตร เดี๋ยวนี้ (ปกติเก็บเองทุกเช้า {DAILY_RUN_LABEL} น.)</small></span>
+                <CalendarClock size={14} aria-hidden="true" /><span><b>ดึงยอดค้างบัญชีแอด</b><small>รวมสถานะบัญชี บัญชีนอกระบบ และรายการตัดบัตร</small></span>
               </button>
               <p className="sy-menu-group" role="presentation">ระบบขาย</p>
               <button type="button" role="menuitem" onClick={backfillSales} disabled={busy}>
-                <CalendarClock size={14} aria-hidden="true" /><span><b>ดึงยอดขายย้อนหลัง 3 เดือน</b><small>เติมข้อมูลเก่า ใช้ตอนเพิ่งเชื่อมแหล่งใหม่</small></span>
+                <CalendarClock size={14} aria-hidden="true" /><span><b>ดึงยอดขายย้อนหลัง 3 เดือน</b><small>เติมยอดเก่าเมื่อเชื่อมแหล่งใหม่</small></span>
               </button>
               <button type="button" role="menuitem" onClick={checkSales} disabled={busy}>
-                <KeyRound size={14} aria-hidden="true" /><span><b>ตรวจการเชื่อมต่อ</b><small>เช็กว่าคีย์กับ URL ใช้ได้ ไม่เขียนอะไรลงฐาน</small></span>
+                <KeyRound size={14} aria-hidden="true" /><span><b>ตรวจการเชื่อมต่อ</b><small>ตรวจคีย์และ URL แบบอ่านอย่างเดียว</small></span>
               </button>
               <button type="button" role="menuitem" onClick={surveySales} disabled={busy}>
-                <Radar size={14} aria-hidden="true" /><span><b>สำรวจแหล่งข้อมูล</b><small>ดูว่าฝั่งขายเปิดอะไรให้เราอ่านได้</small></span>
+                <Radar size={14} aria-hidden="true" /><span><b>สำรวจแหล่งข้อมูล</b><small>ดูสิทธิ์อ่านข้อมูลขาย</small></span>
               </button>
               <p className="sy-menu-group" role="presentation">Meta</p>
               <button type="button" role="menuitem" onClick={reconcileNow} disabled={busy || !syncable.length}>
-                <Scale size={14} aria-hidden="true" /><span><b>ตรวจยอดกับ Meta</b><small>เทียบยอดในฐานกับ Meta ย้อน 7 และ 30 วัน</small></span>
+                <Scale size={14} aria-hidden="true" /><span><b>ตรวจยอดกับ Meta</b><small>ย้อนหลัง 7 และ 30 วัน</small></span>
               </button>
             </div>
           </details>}
@@ -724,8 +730,8 @@ export function SyncStatusView() {
     {/* บัญชีที่ยังไม่ได้เชื่อม API (ChatGPT Ads ที่ยังไม่วาง key · Google ระหว่างรอ) — ค่าแอดเข้าระบบทางไฟล์ การ์ดนี้จึงอยู่คู่กับแหล่งข้อมูลอื่น */}
     {canSync && <section className="sy-card" aria-labelledby="sy-import-title" ref={importRef}>
       <header className="sy-card-head">
-        <div><h2 id="sy-import-title" tabIndex={-1}>นำเข้าค่าแอดจากไฟล์</h2><p className="sy-card-sub">สำหรับบัญชีที่ยังไม่ได้เชื่อม API — อัปไฟล์รายงานจาก Ads Manager</p></div>
-        <button type="button" className="sy-btn" onClick={() => setAddFileAccount(true)}><Plus size={14} aria-hidden="true" />เพิ่มบัญชี</button>
+        <div><h2 id="sy-import-title" tabIndex={-1}>นำเข้าค่าแอดจากไฟล์</h2><p className="sy-card-sub">รายงาน Ads Manager สำหรับบัญชีที่ไม่เชื่อม API</p></div>
+        <Button size="compact" className="sy-btn" onClick={() => setAddFileAccount(true)}><Plus size={14} aria-hidden="true" />เพิ่มบัญชี</Button>
       </header>
       <ImportSpendPanel
         connections={fileConnections}
@@ -738,10 +744,7 @@ export function SyncStatusView() {
       onCreated={() => { setAddFileAccount(false); reload(); }} />}
 
     <section className="sy-card sy-detail" aria-label="รายละเอียด">
-      <div className="sy-tabs" role="tablist" aria-label="รายละเอียดแต่ละเรื่อง" onKeyDown={(e) => {
-        const i = TABS.findIndex(([key]) => key === tab);
-        if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); const next = TABS[(i + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length][0]; setTab(next); document.getElementById(`sy-tab-${next}`)?.focus(); }
-      }}>
+      <div className="sy-tabs" role="tablist" aria-label="รายละเอียดแต่ละเรื่อง" onKeyDown={onTabListKeyDown}>
         {TABS.map(([key, label]) => {
           const list = tabIssues[key];
           return <button type="button" key={key} id={`sy-tab-${key}`} role="tab" aria-selected={tab === key} aria-controls={`sy-panel-${key}`} tabIndex={tab === key ? 0 : -1} onClick={() => setTab(key)}
@@ -753,7 +756,7 @@ export function SyncStatusView() {
       <div className="sy-tabpanel" role="tabpanel" id={`sy-panel-${tab}`} aria-labelledby={`sy-tab-${tab}`}>
         {tab === "meta" && (rows.meta.state === "loading" ? <Skeleton lines={4} wide /> : <>
           <div className="sy-pane-head">
-            <p>ค่าแอดและ Creative ของแต่ละบัญชี · บัญชีที่มีปัญหาขึ้นก่อน</p>
+            <p>บัญชีที่มีปัญหาขึ้นก่อน</p>
             <Link to="/mkt/ads?panel=settings&tab=sources">จัดการบัญชี</Link>
           </div>
           {metaAccounts.length
@@ -763,7 +766,7 @@ export function SyncStatusView() {
         {tab === "sales" && (!ready("facts", "goals", "goalOverrides", "pipes") ? <Skeleton lines={5} wide /> : <div className="sy-sales-tab">
           {(() => {
             const salesRun = pipes.find((run) => run.pipeline === "sales") ?? null;
-            return <div className="sy-pane-head"><p>เป้าและยอดจากระบบขาย (TD · JD · TA) และระบบ TMK (JUNTAKARN){salesRun ? ` · ดึงล่าสุด ${when(salesRun.started_at)} (${ago(salesRun.started_at, now)})` : ""}</p></div>;
+            return <div className="sy-pane-head"><p>CRM (TD · JD · TA) · TMK (JUNTAKARN){salesRun ? ` · ดึงล่าสุด ${when(salesRun.started_at)} (${ago(salesRun.started_at, now)})` : ""}</p></div>;
           })()}
           <SalesCheckResult result={checkResult} />
           <GoalMatrix brands={brands} goals={goals} />

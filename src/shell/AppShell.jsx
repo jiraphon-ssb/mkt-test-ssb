@@ -1,5 +1,6 @@
-import { lazy, Suspense } from "react";
-import { Routes, Route, Navigate, useLocation } from "react-router-dom";
+import { lazy, Suspense, useLayoutEffect, useRef } from "react";
+import { Routes, Route, Navigate, useLocation, useNavigationType } from "react-router-dom";
+import { compactLayout } from "../foundation/design/compact.js";
 import NavIsland from "./NavIsland.jsx";
 import ReadOnlyBanner from "./ReadOnlyBanner.jsx";
 import Login from "./Login.jsx";
@@ -33,19 +34,27 @@ const MODULE_ELEMENTS = {
 
 function NoAccess() {
   return <div className="mx-auto max-w-md px-6 py-20 text-center">
-    <h1 className="font-display text-xl font-semibold text-zinc-100">บัญชีนี้ยังไม่มีสิทธิ์ดูหน้าไหน</h1>
-    <p className="mt-2 text-sm leading-relaxed text-zinc-400">ขอให้หัวหน้าทีมการตลาดเพิ่มสิทธิ์ให้ แล้วออกจากระบบและเข้าใหม่อีกครั้ง</p>
+    <h1 className="text-zinc-100">บัญชีนี้ยังไม่มีสิทธิ์เข้าถึง</h1>
+    <p className="mt-2 text-body leading-reading text-zinc-400">ขอสิทธิ์จากหัวหน้าทีมการตลาด แล้วเข้าสู่ระบบใหม่</p>
   </div>;
 }
 
 export default function AppShell() {
   const { user, loading, signOut } = useAuth();
   const { pathname, search } = useLocation();
+  const action = useNavigationType();
+  const previousPath = useRef(pathname);
+  useLayoutEffect(() => {
+    if (pathname !== previousPath.current && action === "PUSH" && window.matchMedia?.(compactLayout).matches) {
+      window.scrollTo(0, 0);
+    }
+    previousPath.current = pathname;
+  }, [pathname, action]);
 
   /* เดโมนี้ไม่บังคับ Supabase — AuthContext จะแจกผู้ใช้เดโมให้เมื่อยังไม่ได้ตั้ง .env
      (ของจริงบนแพลตฟอร์มจะโชว์หน้าบอกให้ตั้งค่า แล้วปิดทางเข้า) */
   if (loading) {
-    return <div className="flex min-h-screen items-center justify-center bg-zinc-950 font-sans text-sm text-zinc-400">กำลังโหลด…</div>;
+    return <div className="flex min-h-screen items-center justify-center bg-zinc-950 font-sans text-body text-zinc-400">กำลังโหลด…</div>;
   }
   if (!user) return <Login />;
 
@@ -68,7 +77,7 @@ export default function AppShell() {
   const elements = MODULE_ELEMENTS;
 
   return (
-    <div className="flex min-h-screen w-full bg-zinc-950 text-zinc-100 font-sans antialiased">
+    <div className="ssb-shell flex min-h-screen w-full bg-zinc-950 text-zinc-100 font-sans antialiased">
       <DialogHost />
       <NavIsland user={user} onSignOut={signOut} />
 
@@ -80,7 +89,7 @@ export default function AppShell() {
           {/* กันจอขาว: โมดูลพัง/โหลด chunk ไม่ได้ → พังแค่พื้นที่เนื้อหา, key=pathname
               ให้ลองใหม่เมื่อเปลี่ยนหน้า */}
           <ErrorBoundary key={pathname}>
-            <Suspense fallback={<div className="py-20 text-center text-sm text-zinc-400">กำลังโหลด…</div>}>
+            <Suspense fallback={<div className="py-20 text-center text-body text-zinc-400">กำลังโหลด…</div>}>
               <Routes>
                 <Route path="/" element={home} />
                 {/* shell-level page — เข้าจากกระดิ่ง ไม่อยู่ในเมนู */}

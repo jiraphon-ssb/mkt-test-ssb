@@ -2,6 +2,7 @@
    และ Google Ads ระหว่างที่ยังไม่ได้เชื่อม API (9 ต.ค. 69: อาร์ตขอนำเข้าไฟล์ของ TEAMDEE ไปก่อน)
    ต้องมีบัญชีในระบบก่อนถึงจะอัปไฟล์ได้ เพราะค่าแอดทุกแถวต้องรู้ว่าเป็นของแบรนด์ไหน
    spec: docs/superpowers/specs/2026-10-08-ads-multi-provider-import-design.md */
+import { TextField } from "../../../foundation/design/controls.jsx";
 import { useState } from "react";
 import { Sheet, SheetActions } from "../detail/Sheet.jsx";
 import { Dropdown } from "../ui/Dropdown.jsx";
@@ -57,7 +58,7 @@ export function FileAccountDialog({ brands = [], onClose, onCreated, createFn })
       primaryDisabled={!ready}
       secondaryLabel="ยกเลิก"
       onSecondary={onClose}
-      help="ค่าแอดของบัญชีนี้เข้าระบบด้วยการอัปโหลดไฟล์จาก Ads Manager"
+      help="นำเข้าค่าแอดด้วยไฟล์จาก Ads Manager"
     />}>
     <div className="facc">
       {noBrands && <p className="facc-error" role="alert">ยังไม่มีแบรนด์ในระบบ — ตั้งแบรนด์ก่อนจึงจะผูกบัญชีได้</p>}
@@ -72,17 +73,10 @@ export function FileAccountDialog({ brands = [], onClose, onCreated, createFn })
           options={brands.map((brand) => [brand.id, brand.name])}
           value={brandId} onChange={setBrandId} />
       </label>
-      <label className="facc-field">
-        <span>{meta.idLabel}</span>
-        <input type="text" value={accountId} onChange={(event) => setAccountId(event.target.value)}
-          placeholder={meta.placeholder} autoComplete="off" />
-        <small>{meta.hint}</small>
-      </label>
-      <label className="facc-field">
-        <span>ชื่อบัญชี</span>
-        <input type="text" value={accountName} onChange={(event) => setAccountName(event.target.value)}
-          placeholder="ไม่ใส่ก็ได้ — จะใช้รหัสบัญชีแทน" autoComplete="off" />
-      </label>
+      <TextField label={meta.idLabel} value={accountId} onChange={(event) => setAccountId(event.target.value)}
+        placeholder={meta.placeholder} autoComplete="off" hint={meta.hint} />
+      <TextField label="ชื่อบัญชี" value={accountName} onChange={(event) => setAccountName(event.target.value)}
+        placeholder="เว้นว่างเพื่อใช้รหัสบัญชี" autoComplete="off" />
       {error && <p className="facc-error" role="alert">{error}</p>}
     </div>
   </Sheet>;

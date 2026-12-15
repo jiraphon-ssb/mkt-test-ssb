@@ -182,8 +182,8 @@ export function GoalMatrix({ brands = [], goals = [] }) {
     </ul>}
     {connected.some(row => row.goal?.goal_source === "tmk_month") &&
       <p className="sy-note">JUNTAKARN ใช้เป้า Facebook + LINE จาก TMK · ช่องที่ TMK ไม่ส่งแสดงเป็น —</p>}
-    <p className="sy-note">ตรวจความครบทุกช่องที่ต้นทางรองรับ{view !== "ads" && " · มัดจำคือขั้นเริ่มออกแบบ (Design)"}
-      {connected.some(row => row.manual.length) && " · จุดหน้าตัวเลขหมายถึงตั้งค่าเอง"}</p>
+    <p className="sy-note">นับเฉพาะช่องที่ต้นทางรองรับ{view !== "ads" && " · มัดจำคือขั้นเริ่มออกแบบ (Design)"}
+      {connected.some(row => row.manual.length) && " · จุดหน้าตัวเลขคือค่าที่ตั้งเอง"}</p>
   </section>;
 }
 
@@ -252,7 +252,7 @@ export function CoverageTable({ facts = [], brands = [], from, to, today = null 
         </tbody>
       </table>
     </div>
-    <p className="sy-note">{waiting.length > 0 ? `${waiting.map((brand) => brand.name).join(" · ")}: รอเชื่อมแหล่งข้อมูลยอดขาย · ` : ""}วันนี้ยังไม่ปิดไม่นับเป็นวันที่ทีมไม่กรอก · ชี้ที่ช่องเพื่อดูคำเต็ม</p>
+    <p className="sy-note">{waiting.length > 0 ? `${waiting.map((brand) => brand.name).join(" · ")}: รอเชื่อมแหล่งข้อมูลยอดขาย · ` : ""}ไม่นับวันนี้เป็นวันที่ขาด</p>
   </section>;
 }
 
@@ -266,7 +266,7 @@ export function InventoryList({ run }) {
       <h3 className="sy-sub" id="sy-sec-inv">แหล่งอื่นในระบบขาย</h3>
       {run && <p className={`sy-sec-sum sy-inv-sum ${readable === sources.length ? "ok" : "warn"}`}>อ่านได้ {readable} จาก {sources.length} แหล่ง</p>}
     </header>
-    {!run ? <div className="sy-empty"><Radar size={22} aria-hidden="true" /><strong>ยังไม่เคยสำรวจแหล่งข้อมูล</strong><span>ระบบสำรวจเองวันละครั้งพร้อมรอบดึงยอดขาย</span></div> : <>
+    {!run ? <div className="sy-empty"><Radar size={22} aria-hidden="true" /><strong>ยังไม่เคยสำรวจแหล่งข้อมูล</strong><span>สำรวจทุกวันพร้อมดึงยอดขาย</span></div> : <>
       <p className="sy-inventory-meta">สำรวจล่าสุด {when(run.started_at)} · {pipelineRunView(run).trigger}</p>
       <ul>{sources.map((source) => <li key={source.key}>
         <span className="sy-inv-main"><b>{source.label}</b><small>{source.detail}</small></span>
@@ -292,8 +292,8 @@ export function AccessPanel({ authorizations = [], salesRun = null, now = Date.n
           <span className="sy-access-ico" aria-hidden="true"><KeyRound size={16} /></span>
           <span className="sy-access-main"><b>Meta · {item.provider_user_name ?? "บัญชีที่เชื่อม"}</b>
             <small>{days == null
-              ? "Meta ไม่ได้ส่งวันหมดอายุมาตอนเชื่อม — ระบบเตือนล่วงหน้าไม่ได้ ถ้าข้อมูลหยุดเข้า ให้กดเชื่อมใหม่"
-              : `หมดอายุ ${when(item.expires_at)} · กดเชื่อมใหม่ก่อนถึงกำหนด`}</small></span>
+              ? "Meta ไม่ระบุวันหมดอายุ จึงเตือนล่วงหน้าไม่ได้ หากข้อมูลหยุดเข้าให้เชื่อมใหม่"
+              : `หมดอายุ ${when(item.expires_at)} · เชื่อมใหม่ก่อนหมดอายุ`}</small></span>
           {/* อายุ token ที่เหลือจาก 60 วัน (อายุ long-lived token ของ Meta) — เห็นว่าใกล้หมดแค่ไหนโดยไม่ต้องคิดเลข */}
           {days != null ? <span className={`sy-life ${tone}`} aria-hidden="true" style={{ "--p": Math.max(0, Math.min(1, days / 60)) }}><i /></span> : <span aria-hidden="true" />}
           <span className={`sy-chip ${tone}`}>{days == null ? "ไม่รู้วันหมดอายุ" : `เหลือ ${days} วัน`}</span>

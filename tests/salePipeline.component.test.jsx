@@ -3,6 +3,8 @@
    กติกา: บนจอเหลือ ค่า + จังหวะ + ส่วนโค้งเปล่า · บริบทย้ายเข้าไอคอน i · "หล่นแรงสุด" ยังอยู่บนจอ */
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { salesPipeline } from "../src/modules/marketing/ads/salesOverview.js";
+import { stageRate } from "../src/modules/marketing/ads/stageRates.js";
 import { SalePipeline } from "../src/modules/marketing/ads/AdsView.jsx";
 
 afterEach(cleanup);
@@ -48,22 +50,14 @@ describe("SalePipeline โหมด gauge", () => {
     }
     expect(screen.getByText("คอขวด")).toBeTruthy();      // คอขวดต้องเห็นโดยไม่ต้องเปิดไอคอน
   });
-  /* รื้อ UI 9 ธ.ค. 69: อัตราผ่านจากขั้นก่อนขึ้นบนจอเป็นป้ายบนเส้นคั่น — อ่าน funnel ได้โดยไม่ต้องเปิดไอคอน i */
-  it("ป้ายอัตราผ่านจากขั้นก่อนอยู่บนขั้นที่ 2 เป็นต้นไป · ขั้นคอขวดมีป้ายเตือน", () => {
+  it("ป้ายอัตราอยู่ระหว่างสองขั้น ไม่มีช่องป้ายว่างเหนือหัวข้อ", () => {
     const { container } = show();
-    const stages = [...container.querySelectorAll(".ads-stage")];
-    expect(stages[0].querySelector(".ads-stage-conv")).toBeNull();
-    const conv = stages[1].querySelector(".ads-stage-conv");
-    expect(conv.textContent).toContain("8.43%");   // ทศนิยม 2 ตำแหน่งตามกติกาตัวเลขทั้งแอป
-    expect(conv.getAttribute("title")).toContain("จากขั้นก่อน");
-    expect(conv.className).toContain("is-leak");
-  });
-  /* อาร์ต 10 ธ.ค. 69 "สะเปะสะปะ": ขั้นแรกไม่มีป้าย หัว/ตัวเลขเลยลอยสูงกว่าขั้นอื่น → ทุกขั้นมีช่องป้าย (ขั้นแรกว่าง) */
-  it("ทุกขั้นมีช่องป้ายอัตราผ่าน (ขั้นแรกว่าง) — หัวและตัวเลขทุกขั้นอยู่ระดับเดียวกัน", () => {
-    const { container } = show();
-    const stages = [...container.querySelectorAll(".ads-stage")];
-    expect(stages.every((s) => s.firstElementChild.className === "ads-stage-flow")).toBe(true);
-    expect(stages[0].querySelector(".ads-stage-flow").childElementCount).toBe(0);
+    const path = container.querySelector(".sf-path");
+    expect([...path.children].map(el => el.classList.contains("ads-stage"))).toEqual([true, false, true]);
+    const rate = screen.getByRole("group", { name: /คนทัก → Lead.*8.43%/ });
+    expect(rate.closest(".sf-between").classList.contains("is-leak")).toBe(true);
+    expect(rate.textContent).toContain("เทียบไม่ได้");
+    expect(path.querySelector(".ads-stage .sf-link")).toBeNull();
   });
 });
 
@@ -87,5 +81,61 @@ describe("SalePipeline โหมด gauge ในช่วงที่เลื�
     expect(feet[0]).toContain("เทียบช่วงก่อนหน้าไม่ได้");
     expect(container.querySelectorAll(".pg")).toHaveLength(0);
     expect(container.querySelectorAll(".ads-stage")).toHaveLength(2);
+  });
+});
+
+describe("เทียบอัตราระหว่างขั้น", () => {
+  const sales = { inquiries: 702, days: 14, inquiryFilledDays: 14, leads: 198, deposits: 96, orders: 97 };
+  const prevSales = { inquiries: 603, days: 14, inquiryFilledDays: 14, leads: 264, deposits: 118, orders: 102 };
+  const make = (over = {}) => salesPipeline({
+    sales, prevSales, depositsSince: "2026-09-01", from: "2026-12-01", to: "2026-12-14",
+    previousRange: { from: "2026-11-01", to: "2026-11-14" }, ...over,
+  });
+  const draw = over => {
+    const pipe = make(over);
+    return render(<SalePipeline row gauge items={pipe.items.slice(0, 4)} worstKey={pipe.worstKey}
+      previousLabel="1 – 14 พ.ย."/>);
+  };
+  it("เทียบอัตราจากจำนวนสองคู่ด้วยจุดเปอร์เซ็นต์ ไม่ตัดอัตราเกินร้อยและไม่มีแผงขยาย", () => {
+    draw();
+    const link = screen.getByRole("group", { name: /คนทัก → Lead.*28.20%.*43.78%.*ลดลง 15.57 จุดเปอร์เซ็นต์/ });
+    expect(screen.getByRole("group", { name: /Lead → มัดจำ.*48.48%.*เพิ่มขึ้น/ })).toBeTruthy();
+    expect(screen.getByRole("group", { name: /มัดจำ → ยืนยันออเดอร์.*101.04%.*เพิ่มขึ้น/ })).toBeTruthy();
+    expect(within(link).getByText("เดิม 43.78%")).toBeTruthy();
+    expect(within(link).getByText("15.57 จุด")).toBeTruthy();
+    expect(link.querySelector("button")).toBeNull();
+    expect(screen.queryByText(/วิธีคิด|อัตราเกิน 100% ได้/)).toBeNull();
+    expect(screen.queryByRole("region")).toBeNull();
+  });
+  it("คนทักไม่แยกกลุ่ม ห้ามเทียบกับ Lead ลูกค้าใหม่ ส่วนมัดจำใช้เฉพาะกลุ่มเดียวกันทั้งสองช่วง", () => {
+    draw({ basis: "new", sales: { ...sales, leadsNew: 100, depositsNew: 55 }, prevSales: { ...prevSales, leadsNew: 120, depositsNew: 60 } });
+    const first = screen.getByRole("group", { name: /คนทัก → Lead/ });
+    expect(first.textContent).toContain("คนทักรวมทุกกลุ่ม");
+    expect(first.textContent).not.toContain("%");
+    expect(screen.getByRole("group", { name: /Lead → มัดจำ.*55.00%.*50.00%.*เพิ่มขึ้น 5.00 จุดเปอร์เซ็นต์/ })).toBeTruthy();
+  });
+  it("ระบบสองขั้นเปรียบเทียบคนทักกับยืนยันออเดอร์โดยตรง ไม่สร้างสองขั้นที่ต้นทางไม่มี", () => {
+    const { container } = draw({ stages: ["inquiries", "closed"] });
+    expect(container.querySelectorAll(".ads-stage")).toHaveLength(2);
+    expect(screen.getByRole("group", { name: /คนทัก → ยืนยันออเดอร์.*13.81%.*16.91%/ })).toBeTruthy();
+    expect(screen.queryByText("คอขวด")).toBeNull();
+  });
+  it("ช่วงก่อนมีวันขาดหรือมัดจำเพิ่งเริ่มกลางช่วง งดระบุทิศทาง", () => {
+    const { items: steps } = make({ prevSales: { ...prevSales, inquiryFilledDays: 13 }, depositsSince: "2026-11-05" });
+    for (const i of [1,2,3]) {
+      expect(stageRate(steps[i-1], steps[i])).toMatchObject({ previous:null, points:null });
+    }
+    const old = make({ depositsSince: "2026-12-01" });
+    expect(old.items[2].before).toBeNull();
+    expect(stageRate(old.items[2], old.items[3]).previous).toBeNull();
+  });
+  it("รักษาค่าศูนย์ ฐานเดิมศูนย์ เท่าเดิม และฐานน้อยแยกจากข้อมูลที่หาย", () => {
+    const rate = (a, b, x, y) => stageRate({ value: a, before: x }, { value: b, before: y, conv: a ? b/a : null });
+    expect(rate(100,0,100,20)).toMatchObject({ current:0, previous:0.2, points:-20 });
+    expect(rate(100,20,100,0)).toMatchObject({ points:20 });
+    expect(rate(0,2,10,2)).toMatchObject({ current:null, points:null });
+    expect(rate(10,1,0,2)).toMatchObject({ previous:null, points:null });
+    expect(rate(10,1,20,2)).toMatchObject({ points:0 });
+    expect(rate(5,4,5,5)).toMatchObject({ lowBase:true });
   });
 });

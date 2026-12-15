@@ -2,25 +2,26 @@
    ไม่มีกล่องกรอบ: เป็นบรรทัดเงียบๆ ใต้รายการ · ซ้าย = ช่วงที่แสดง + ต่อหน้า · ขวา = ‹ เลขหน้า ›
    ปุ่มไม่มีกรอบ โผล่พื้นตอนชี้ · หน้าปัจจุบันใช้พื้นผิวเข้มขึ้น + เส้นบาง ไม่ใช้สี (น้ำเงินสงวนให้ "แผน")
    specificity (0,2,0) ชนะ reset .mkt-root * { margin:0; padding:0 } */
-.mkt-root .pgn { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin:20px 0 0; }
-.mkt-root .pgn-count { margin:0; color:var(--ink-soft); font-size:12px; font-variant-numeric:tabular-nums; }
-.mkt-root .pgn-count b { color:var(--ink); font-weight:600; }
-.mkt-root .pgn-size .dd .dd-trigger { min-width:0; height:30px; padding:0 8px; border-color:transparent; background:none; }
-.mkt-root .pgn-size .dd .dd-trigger:hover, .mkt-root .pgn-size .dd .dd-trigger[aria-expanded="true"] { border-color:var(--line); background:var(--surface); }
+.mkt-root .pgn { --page-height:var(--ui-compact-height); --page-font:var(--ui-compact-font); display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin:20px 0 0; }
+.mkt-root .pgn-count { margin:0; color:var(--ink-soft); font-size:var(--page-font); font-variant-numeric:tabular-nums; }
+.mkt-root .pgn-count b { color:var(--ink); font-weight:var(--font-weight-semibold); }
 .mkt-root .pgn-pages { display:flex; align-items:center; gap:2px; margin-left:auto; }
 .mkt-root .pgn-pages ol { display:flex; align-items:center; gap:2px; margin:0; padding:0; list-style:none; }
-.mkt-root .pgn button { display:inline-flex; align-items:center; justify-content:center; min-width:30px; height:30px; padding:0 8px; border:0; border-radius:7px; background:none; color:var(--ink-soft); font:inherit; font-size:12px; font-variant-numeric:tabular-nums; cursor:pointer; transition:background-color .12s ease-out, color .12s ease-out; }
-.mkt-root .pgn button:hover:not(:disabled) { background:var(--surface-2); color:var(--ink); }
-.mkt-root .pgn button.is-current { background:var(--surface-2); color:var(--ink); font-weight:700; box-shadow:inset 0 0 0 1px var(--line); cursor:default; }
-.mkt-root .pgn button:disabled { opacity:.35; cursor:default; }
-.mkt-root .pgn button:focus-visible { outline:2px solid var(--focus); outline-offset:1px; }
+.mkt-root .pgn-pages button { display:inline-flex; align-items:center; justify-content:center; min-width:var(--page-height); height:var(--page-height); padding:0 8px; border:0; border-radius:var(--ui-control-radius); background:none; color:var(--ink-soft); font:inherit; font-size:var(--page-font); font-variant-numeric:tabular-nums; cursor:pointer; transition:background-color .12s ease-out, color .12s ease-out; }
+.mkt-root .pgn-pages button:hover:not(:disabled) { background:var(--surface-2); color:var(--ink); }
+.mkt-root .pgn-pages button.is-current { background:var(--surface-2); color:var(--ink); font-weight:var(--font-weight-bold); box-shadow:inset 0 0 0 1px var(--line); cursor:default; }
+.mkt-root .pgn-pages button:disabled { opacity:.35; cursor:default; }
+.mkt-root .pgn-pages button:focus-visible { outline:2px solid var(--focus); outline-offset:1px; }
 .mkt-root .pgn-step { padding:0; }
-.mkt-root .pgn-compact { display:none; color:var(--ink-soft); font-size:12.5px; font-variant-numeric:tabular-nums; }
-.mkt-root .pgn-compact b { color:var(--ink); font-weight:700; }
-.mkt-root .pgn-gap { min-width:20px; color:var(--ink-faint); text-align:center; font-size:12px; }
+.mkt-root .pgn-compact { display:none; color:var(--ink-soft); font-size:var(--text-caption); font-variant-numeric:tabular-nums; }
+.mkt-root .pgn-compact b { color:var(--ink); font-weight:var(--font-weight-bold); }
+.mkt-root .pgn-gap { min-width:20px; color:var(--ink-faint); text-align:center; font-size:var(--page-font); }
+@media (min-width:1024px) and (hover:hover) and (pointer:fine) {
+  .mkt-root .pgn[data-size="roomy"] { --page-height:var(--ui-roomy-height); --page-font:var(--ui-roomy-font); }
+}
 @media(max-width:760px){
   .mkt-root .pgn-pages { width:100%; justify-content:space-between; margin-left:0; }
   .mkt-root .pgn-pages ol { display:none; }
   .mkt-root .pgn-compact { display:inline; }
-  .mkt-root .pgn button { min-width:40px; height:40px; }
+  .mkt-root .pgn-pages button { min-width:40px; height:40px; }
 }

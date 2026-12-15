@@ -73,9 +73,7 @@ export function CreativeViewer({ rows, index, onIndex, onClose, canPreview = fal
       if (event.key === "ArrowLeft" && i > 0) go(i - 1);
     };
     document.addEventListener("keydown", onKey);
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = overflow; };
+    return () => document.removeEventListener("keydown", onKey);
   }, []);
   if (!row) return null;
 
@@ -92,13 +90,18 @@ export function CreativeViewer({ rows, index, onIndex, onClose, canPreview = fal
   const isVideo = view.kind === "video";
   const hasInstagram = Boolean(row.asset?.permalinkUrl || row.asset?.instagramMediaId);
   const playFormat = hasInstagram ? "INSTAGRAM_STORY" : "MOBILE_FEED_STANDARD";
-  const meta = [row.brand, row.platform, FORMAT_LABELS[creativeFormatOf(row)] + (view.count > 1 ? ` ${view.count} ภาพ` : "")].filter(Boolean).join(" · ");
+  const meta = [row.brand, row.platform, FORMAT_LABELS[creativeFormatOf(row)] + (view.count > 1 ? ` ${view.count} ภาพ` : "")].filter(Boolean);
 
   return <div className="cl-preview-layer" role="presentation">
     <button type="button" className="cl-preview-backdrop" aria-label="ปิด" onClick={onClose} tabIndex={-1} />
     <section ref={dialogRef} className="cl-preview cv" role="dialog" aria-modal="true" aria-labelledby="cv-title">
       <header className="cv-head">
-        <div className="cv-head-text"><span>{meta}</span><h2 id="cv-title">{row.creative}</h2></div>
+        <div className="cv-head-text">
+          <span>{meta.map((item, i) => (
+            <span key={i} className="cv-meta-part">{i > 0 && <span className="cv-meta-divider"> · </span>}{item}</span>
+          ))}</span>
+          <h2 id="cv-title">{row.creative}</h2>
+        </div>
         <div className="cv-nav">
           <div className="cv-stepper">
             <button type="button" aria-label="ชิ้นก่อนหน้า" disabled={index === 0} onClick={() => onIndex(index - 1)}><ChevronLeft size={16} /></button>
@@ -147,7 +150,7 @@ export function CreativeViewer({ rows, index, onIndex, onClose, canPreview = fal
 
         {per.length > 0 && <section className="cv-campaigns" aria-label={`อยู่ใน ${per.length} แคมเปญ`}>
           <h3>อยู่ใน {per.length} แคมเปญ</h3>
-          <div className="cv-campaigns-scroll"><table>
+          <div className="cv-campaigns-scroll ui-report" tabIndex={0} role="region" aria-label="แคมเปญของชิ้นงาน"><table>
             <thead><tr><th>แคมเปญ</th><th>สถานะ</th><th className="num">ค่าแอด</th><th className="num">การแสดงผล</th><th className="num">CTR ลิงก์</th><th className="num">{METRIC_LABEL.chats}</th><th className="num">{METRIC_LABEL.costPerChat}</th><th className="num">ซื้อ (Meta)</th><th className="num">ROAS (Meta)</th></tr></thead>
             <tbody>{per.map((p) => <tr key={p.campaign} className={p.campaign === highlightCampaign ? "is-here" : undefined}>
               <th title={p.campaign}><Link to={`/mkt/campaigns?open=${encodeURIComponent(p.campaign)}`} onClick={onClose}>{p.campaign}</Link>

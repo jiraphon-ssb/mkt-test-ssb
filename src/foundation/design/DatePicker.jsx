@@ -24,7 +24,7 @@ function monthCells(y, m) {
 
 /* neutrals via CSS vars so the popover follows the light theme (index.css remap) */
 const navBtn = { display: "flex", alignItems: "center", justifyContent: "center", height: 26, width: 26, borderRadius: 7, border: "none", background: "transparent", color: "var(--color-zinc-400)", cursor: "pointer" };
-const footBtn = { border: "1px solid var(--color-zinc-700)", background: "transparent", color: "var(--color-zinc-300)", borderRadius: 7, padding: "4px 10px", fontSize: 11, cursor: "pointer" };
+const footBtn = { border: "1px solid var(--color-zinc-700)", background: "transparent", color: "var(--color-zinc-300)", borderRadius: 7, padding: "4px 10px", fontSize: "var(--text-meta)", cursor: "pointer" };
 const POP_H = 300;
 
 export default function DatePicker({ value = "", onChange, placeholder = "เลือกวันที่", className, style, disabled, min, max, id }) {
@@ -90,11 +90,11 @@ export default function DatePicker({ value = "", onChange, placeholder = "เล
           background: "var(--color-zinc-900)", border: "1px solid var(--color-zinc-700)", borderRadius: 12, boxShadow: "0 12px 40px rgba(0,0,0,.35)", padding: 10, fontFamily: "inherit" }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
             <button type="button" onClick={() => setView(new Date(view.getFullYear(), view.getMonth() - 1, 1))} style={navBtn} aria-label="เดือนก่อน"><ChevronLeft size={16} /></button>
-            <span style={{ fontSize: 13, fontWeight: 600, color: "var(--color-zinc-200)" }}>{THAI_MONTHS_SHORT[view.getMonth()]} {view.getFullYear() + 543}</span>
+            <span style={{ fontSize: "var(--text-body)", fontWeight: 600, color: "var(--color-zinc-200)" }}>{THAI_MONTHS_SHORT[view.getMonth()]} {view.getFullYear() + 543}</span>
             <button type="button" onClick={() => setView(new Date(view.getFullYear(), view.getMonth() + 1, 1))} style={navBtn} aria-label="เดือนถัดไป"><ChevronRight size={16} /></button>
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(7,1fr)", gap: 2, textAlign: "center" }}>
-            {DOW.map((d) => <div key={d} style={{ fontSize: 10, color: "var(--color-zinc-600)", padding: "2px 0" }}>{d}</div>)}
+            {DOW.map((d) => <div key={d} style={{ fontSize: "var(--text-meta)", color: "var(--color-zinc-600)", padding: "2px 0" }}>{d}</div>)}
             {monthCells(view.getFullYear(), view.getMonth()).map((d, i) => {
               if (!d) return <div key={i} />;
               const s = ymd(d);
@@ -104,7 +104,7 @@ export default function DatePicker({ value = "", onChange, placeholder = "เล
                 <button key={i} type="button" disabled={dis} onClick={() => !dis && pick(d)}
                   onMouseEnter={(e) => { if (!sel && !dis) e.currentTarget.style.background = "var(--color-zinc-800)"; }}
                   onMouseLeave={(e) => { if (!sel) e.currentTarget.style.background = "transparent"; }}
-                  style={{ height: 30, borderRadius: 7, border: "none", fontSize: 12, cursor: dis ? "not-allowed" : "pointer",
+                  style={{ height: 30, borderRadius: 7, border: "none", fontSize: "var(--text-caption)", cursor: dis ? "not-allowed" : "pointer",
                     background: sel ? "var(--color-amber-500)" : "transparent", color: dis ? "var(--color-zinc-700)" : sel ? "#1c232e" : "var(--color-zinc-300)", fontWeight: sel ? 600 : 400 }}>
                   {d.getDate()}
                 </button>

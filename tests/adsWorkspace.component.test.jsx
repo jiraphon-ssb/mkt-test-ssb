@@ -96,7 +96,7 @@ describe("การ์ดยอดขาย", () => {
     const side = container.querySelector(".aw-hero .aw-hero-side");
     expect(side.querySelector(".pg")).toBeTruthy();
     expect(within(side).getByText(/ช้ากว่าแผน ฿1,044,601.00/)).toBeTruthy();
-    expect(within(side).getByText(/ต้องทำให้ได้เฉลี่ย ฿252,733.44\/วัน ใน 9 วันที่เหลือ/)).toBeTruthy();
+    expect(within(side).getByText(/ต้องทำเฉลี่ย ฿252,733.44\/วัน อีก 9 วัน/)).toBeTruthy();
   });
   /* อาร์ต 9 ธ.ค. 69 "ภาพสองมีที่โล่ง": คอลัมน์หน้าปัดยาวกว่าซ้ายเพราะซ้ำตัวเลข → ฝั่งหน้าปัดเหลือ หน้าปัด + ประโยคตัดสินใจ + คำอธิบาย
      "ถึงวันนี้ควรได้" กับ "ที่เหลือถึงเป้า" ย้ายไปอยู่ในตัวเลขฝั่งซ้าย (ไม่หาย) */
@@ -203,6 +203,11 @@ describe("การ์ดประสิทธิภาพ — กฎ: หนึ
     expect(budget.querySelector(".aw-metric-head").textContent).toContain("ค่าแอด");
     expect(budget.querySelector(".aw-metric-body .aw-metric-num")).toBeTruthy();
     expect(budget.querySelector(".aw-metric-foot .aw-budget-state")).toBeTruthy();   // สถานะอยู่ใต้เส้นคั่น ระดับเดียวกับ "ทำได้ …% ของเป้า"
+    expect(budget.querySelectorAll(".aw-metric-foot .aw-facts > div")).toHaveLength(3);
+    expect(container.querySelector(".aw-budget > .aw-facts")).toBeNull();
+    for (const metric of container.querySelectorAll(".aw-middle--strip .aw-metric")) {
+      expect([...metric.children].map(child => child.classList[0])).toEqual(["aw-metric-head", "aw-metric-body", "aw-metric-foot"]);
+    }
   });
 });
 
@@ -258,12 +263,14 @@ describe("ตัวกรองช่วงวันที่บน Overview", (
     expect(foot).not.toContain("ยังไม่ตั้งเป้า");
     expect(foot).not.toContain("เดือนก่อน");
   });
-  it("funnel ใช้การ์ดขั้นแบบหน้าเดือน (ป้าย → บอก % ผ่าน) เทียบช่วงก่อนหน้า", () => {
+  it("funnel แสดงช่วงอ้างอิงที่ใช้เทียบอัตราระหว่างขั้น", () => {
     const seen = [];
     const { container } = render(<MemoryRouter><AdsWorkspace v={rangeModel()} ads={ads()} controls={null}
       ChannelCard={() => null} SalePipeline={(p) => { seen.push(p); return null; }} settings={{}} updateAdsControl={() => {}} toast={() => {}} /></MemoryRouter>);
     expect(seen.at(-1)).toMatchObject({ row: true, gauge: true, vsLabel: "ช่วงก่อนหน้า", goals: null });
-    expect(container.querySelector(".aw-journey .aw-section-label").textContent).toContain("ป้าย → คือ % ที่ผ่านจากขั้นก่อน");   // ป้ายอยู่หัวขั้นแล้ว ไม่ได้นั่งบนเส้นคั่น (10 ธ.ค. 69)
+    const journey = container.querySelector(".aw-journey");
+    expect(journey.querySelector(".aw-section-label").textContent).toContain("เทียบ ช่วงก่อนหน้า");
+    expect(seen.at(-1).previousLabel).toBe("ช่วงก่อนหน้า");
   });
 
   it("ตารางแบรนด์เทียบช่วงก่อนหน้าและยังเปิดรายละเอียดแบรนด์ได้", () => {
@@ -456,7 +463,7 @@ it("%Ads บอกเป็น % ของเพดาน ไม่ใช่ '�
 /* ทดสอบแบบผู้ใช้จริง: หัวหน้าบอก "1 – 27 ก.ย." แต่ค่าแอดดึงวันละครั้งตอนเช้า มีถึงเมื่อวาน — ไม่มีที่ไหนบอก */
 it("กล่องงบบอกว่าค่าแอดมีถึงวันไหน เมื่อยังไม่ถึงวันนี้ · วันที่แสดงแบบไทย", () => {
   const { container } = show(model({ spendThrough: "2026-09-20" }));
-  expect(container.textContent).toContain("ค่าแอดถึง 20 ก.ย. (ดึงวันละครั้งตอนเช้า)");
+  expect(container.textContent).toContain("ค่าแอดถึง 20 ก.ย.");
   expect(container.textContent).not.toContain("2026-09-20");
 });
 
@@ -464,7 +471,8 @@ it("กล่องงบบอกว่าค่าแอดมีถึงว�
 it("มี asOf: ป้ายจังหวะบอกวันที่ใช้คิด ไม่ใช่ 'วันนี้'", () => {
   const { container } = show(model({ asOf: "2026-09-20" }));
   const t = container.textContent;
-  expect(t).toContain("ควรถึง 20 ก.ย.");
+  expect(t).toContain("ถึง 20 ก.ย. ควรได้");
+  expect(t).not.toContain("ขีดน้ำเงิน =");
   expect(t).toContain("ควรใช้ถึง 20 ก.ย.");
   expect(t).toContain("ของที่ควรได้ถึง 20 ก.ย.");
   expect(t).not.toMatch(/ถึงวันนี้|ใช้วันนี้/);
@@ -586,7 +594,7 @@ it("กล่องงบของแบรนด์บอกช่องทา�
   const td = { ...brands[0], channels: [{ key: "Meta Ads", dataThrough: null }, { key: "Google Ads", dataThrough: "2026-11-05" }, { key: "ChatGPT Ads", dataThrough: "2026-11-05" }] };
   const { container } = render(<MemoryRouter><AdsWorkspace v={model({ brands: [td, brands[1]] })} ads={ads()} controls={null} selected="b_td" onSelect={() => {}}
     ChannelCard={() => null} SalePipeline={() => null} settings={{}} updateAdsControl={() => {}} toast={() => {}} /></MemoryRouter>);
-  expect(container.querySelector(".aw-file-stale").textContent).toBe("Google Ads · ChatGPT Ads ข้อมูลจากไฟล์มีถึง 5 พ.ย. — จังหวะงบรวมยังต่ำกว่าจริงจนกว่าจะอัปโหลดวันที่เหลือ");
+  expect(container.querySelector(".aw-file-stale").textContent).toBe("Google Ads · ChatGPT Ads ข้อมูลจากไฟล์มีถึง 5 พ.ย. · จังหวะงบรวมอาจต่ำกว่าจริงจนกว่าจะอัปโหลดครบ");
 });
 it("ไม่มีช่องทางที่ไฟล์ค้าง = ไม่มีป้าย", () => {
   const { container } = render(<MemoryRouter><AdsWorkspace v={model()} ads={ads()} controls={null} selected="b_td" onSelect={() => {}}

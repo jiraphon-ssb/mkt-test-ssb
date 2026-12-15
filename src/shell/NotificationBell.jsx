@@ -119,7 +119,7 @@ export default function NotificationBell() {
       >
         <Bell size={19} />
         {unread > 0 && (
-          <span className="absolute -right-1.5 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-semibold leading-none text-white">
+          <span className="absolute -right-1.5 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1 text-meta font-semibold leading-none text-white">
             {unread > 9 ? "9+" : unread}
           </span>
         )}
@@ -132,25 +132,25 @@ export default function NotificationBell() {
           className="overflow-hidden rounded-xl border border-zinc-700 bg-zinc-900 shadow-2xl"
         >
           <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-2.5">
-            <span className="text-sm font-medium text-zinc-100">แจ้งเตือน</span>
+            <span className="text-body font-medium text-zinc-100">แจ้งเตือน</span>
             {unread > 0 && (
-              <button onClick={markAll} className="inline-flex items-center gap-1 text-xs text-zinc-400 hover:text-zinc-200">
+              <button onClick={markAll} className="inline-flex items-center gap-1 text-caption text-zinc-400 hover:text-zinc-200">
                 <CheckCheck size={13} /> อ่านทั้งหมด
               </button>
             )}
           </div>
           <div className="max-h-[60vh] overflow-y-auto p-1.5">
             {items == null ? (
-              <div className="py-10 text-center text-xs text-zinc-400">กำลังโหลด…</div>
+              <div className="py-10 text-center text-caption text-zinc-400">กำลังโหลด…</div>
             ) : items.length === 0 ? (
-              <div className="py-10 text-center text-xs text-zinc-400">ยังไม่มีแจ้งเตือน</div>
+              <div className="py-10 text-center text-caption text-zinc-400">ยังไม่มีแจ้งเตือน</div>
             ) : (
               items.map((n) => <NotifRow key={n.id} n={n} onOpen={openItem} compact />)
             )}
           </div>
           <button
             onClick={() => { setOpen(false); navigate("/notifications"); }}
-            className="block w-full border-t border-zinc-800 px-4 py-2.5 text-center text-xs text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200"
+            className="block w-full border-t border-zinc-800 px-4 py-2.5 text-center text-caption text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200"
           >
             ดูทั้งหมด →
           </button>

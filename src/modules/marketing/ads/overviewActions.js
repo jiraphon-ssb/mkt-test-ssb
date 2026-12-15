@@ -61,8 +61,8 @@ export function decideLine(rev) {
   if (rev.state === "unknown") return { tone: "zinc", text: `ยังตัดสินใจไม่ได้ — ${paceReason(rev.reason) ?? "ข้อมูลไม่ครบ"}` };
   if (rev.gap == null) return null;
   if (rev.gap < 0) return { tone: "rose", text: `ช้ากว่าแผน ${fmtMoney(-rev.gap)}`,
-    more: rev.requiredDaily == null ? null : `ต้องทำให้ได้เฉลี่ย ${fmtMoney(rev.requiredDaily)}/วัน ใน ${rev.daysLeft} วันที่เหลือ` };
+    more: rev.requiredDaily == null ? null : `ต้องทำเฉลี่ย ${fmtMoney(rev.requiredDaily)}/วัน อีก ${rev.daysLeft} วัน` };
   const label = paceLabel("ontrack", "higher", rev.value);
   return { tone: "emerald", text: label === "เหนือแผน" ? `เหนือแผน ${fmtMoney(rev.gap)}` : `ตามแผน · เกิน ${fmtMoney(rev.gap)}`,
-    more: rev.requiredDaily == null ? null : `รักษาเฉลี่ย ${fmtMoney(rev.requiredDaily)}/วัน อีก ${rev.daysLeft} วันก็ถึงเป้า` };
+    more: rev.requiredDaily == null ? null : `รักษาเฉลี่ย ${fmtMoney(rev.requiredDaily)}/วัน อีก ${rev.daysLeft} วัน` };
 }

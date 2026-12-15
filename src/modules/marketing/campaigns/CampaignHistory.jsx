@@ -1,3 +1,4 @@
+import { SearchField } from "../../../foundation/design/controls.jsx";
 import { useMemo } from "react";
 import { ArrowRight, Clock, History } from "lucide-react";
 import { PlatformIcon } from "../ads/PlatformIcon.jsx";
@@ -88,14 +89,8 @@ export function CampaignHistory({ events, inventory, route, update, go, onOpen, 
     <>
       <div className="cw-between cw-toolbar">
         <div className="cw-row">
-          <input
-            type="search"
-            className="cw-input"
-            aria-label="ค้นหาประวัติ"
-            placeholder="ค้นหาชื่อหรือสิ่งที่เปลี่ยน"
-            value={route.query ?? ""}
-            onChange={(e) => update({ query: e.target.value, event: "", detail: false })}
-          />
+          <SearchField className="cw-search" label="ค้นหาประวัติ" placeholder="ค้นหาชื่อหรือสิ่งที่เปลี่ยน"
+            value={route.query} onChange={(query) => update({ query, event: "", detail: false })} />
           {choices.length > 0 && (
             <Dropdown
               ariaLabel="กรองค่าที่เปลี่ยน"
@@ -123,8 +118,8 @@ export function CampaignHistory({ events, inventory, route, update, go, onOpen, 
         ? (
           <Empty title={targeted ? "ไม่พบเหตุการณ์ที่เลือกในขอบเขตนี้" : "ยังไม่มีประวัติการเปลี่ยนแปลงในขอบเขตนี้"}>
             <p>{targeted
-              ? "ตรวจสอบบัญชี แคมเปญ และเวลาที่บันทึกไว้ หรือเลือกเหตุการณ์ใหม่จากประวัติทั้งหมด"
-              : "ต้องมีข้อมูลการตั้งค่าต่างกันอย่างน้อยสองครั้ง จึงจะเทียบค่าก่อนและหลังได้"}</p>
+              ? "ตรวจบัญชี แคมเปญ และเวลาที่บันทึก"
+              : "บันทึกครั้งแรกเป็นค่าตั้งต้น ประวัติจะแสดงเมื่อค่าเปลี่ยน"}</p>
             {target === undefined && events.length > 0 && <button className="cw-link" onClick={clear}>ดูประวัติทั้งหมด</button>}
           </Empty>
         )
@@ -184,7 +179,7 @@ export function CampaignHistory({ events, inventory, route, update, go, onOpen, 
                   <h3>ผลงานก่อนและหลัง</h3>
                   <p className="cw-caption">
                     {subject !== event.node && <>วัดทั้ง{nodeWord(subject)} {subject.name} · </>}
-                    เว้นวันที่ตรวจพบ · ผลที่เปลี่ยนไปอาจมาจากหลายปัจจัย
+                    เว้นวันที่ตรวจพบ · ผลต่างยังยืนยันสาเหตุไม่ได้
                   </p>
                   {restriction?.status && (
                     <p className="cw-caption" role="status">

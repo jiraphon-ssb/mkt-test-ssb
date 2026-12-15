@@ -1,7 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { IconButton } from '../../../foundation/design/controls.jsx';
+import { compactLayout } from '../../../foundation/design/compact.js';
 import { adFactRows, adsMetricBoard, adsRevenue, adsSalePipeline, adsChannelList, filterByChannel, change, share } from '../adsOverview.js';
 import { ChartBox } from '../dash/charts/ChartBox.jsx';
-import { baseOpts, chartColor, fmtMoney, fmtPct, fmtCompact, lineSeries, barSeries, dayLabel, fmtNum, fmtInt } from '../dash/charts/theme.js';
+import { useMediaQuery } from '../ui/useMediaQuery.js';
+import { baseOpts, chartColor, chartFont, fmtMoney, fmtPct, fmtCompact, lineSeries, barSeries, dayLabel, fmtNum, fmtInt } from '../dash/charts/theme.js';
 import { isoDay } from '../adsScope.js';
 import { METRIC_LABEL } from './glossary.js';
 import { SALES_TREND_KEYS, SPEND_TREND_KEYS, salesTrendValue } from './salesOverview.js';
@@ -158,13 +162,16 @@ export function WorkspaceTrends({v,brandId,sales=null,spendFrom=null}) {
     if(chartType==='bar'){const c=d.kind==='compare'?`${COMPARE}80`:d.borderColor;return {text:d.label,fillStyle:c,strokeStyle:c,lineWidth:0,pointStyle:'rectRounded',datasetIndex:i,hidden,fontColor};}
     return {text:d.label,fillStyle:d.borderColor,strokeStyle:d.borderColor,lineWidth:2,lineDash:d.borderDash??[],pointStyle:'line',datasetIndex:i,hidden,fontColor};
   })};
-  const narrow=typeof window!=='undefined'&&window.matchMedia?.('(max-width: 640px)').matches;
+  const narrow = useMediaQuery('(max-width: 640px)');
+  const desktop = useMediaQuery('(min-width:1024px) and (hover:hover) and (pointer:fine)');
+  const font = { family: chartFont.text(), ...(desktop && { size: chartFont.size(15) }) };
+  const axisText = { font, color: chartColor.inkSoft() };
   const cumulativeBlocked=chosenMode==='cumulative'&&mode!=='cumulative';
   const needsTarget=mode==='cumulative'&&v.monthView&&!result.splitOn&&additive&&!waiting&&!blank&&result.target==null;
   const segment=fromSales && ['new','old'].includes(v.revenueBasis) && ['revenue','roas','leads','deposits','orders'].includes(key);
   const partialTarget=key==='revenue'&&!brandId?v.summary?.partialTarget:null;
   return <section className="aw-panel aw-trends"><h2 className="aw-section-label">ตัวชี้วัดและแนวโน้ม <span>{/* ป้ายช่วงชุดเดียวกับหัวหน้า — ช่วงว่าง (วันที่ 1 เดือนนี้) ไม่ขึ้น "1 ต.ค. – 30 ก.ย." (รีวิวโค้ด 28 ก.ย.) */}{v.rangeLabel ?? (new Date(v.range.end) > new Date(v.range.start) ? `${dayTh(v.range.start)} – ${dayTh(new Date(v.range.end)-1)}` : dayTh(v.range.start))}</span></h2>
-    <div className="aw-trend-controls"><div className="aw-tabs">{shownMetrics.map(([k,l])=><button key={k} aria-pressed={key===k} aria-selected={key===k} onClick={(e)=>{setKey(k);e.currentTarget.scrollIntoView?.({block:'nearest',inline:'nearest'});}}>{l}</button>)}</div>
+    <div className="aw-trend-controls"><MetricTabs>{shownMetrics.map(([k,l])=><button key={k} aria-pressed={key===k} aria-selected={key===k} onClick={(e)=>{setKey(k);e.currentTarget.scrollIntoView?.({block:'nearest',inline:'nearest'});}}>{l}</button>)}</MetricTabs>
       <div className="aw-trend-view"><div className="aw-seg" role="group" aria-label="รูปแบบกราฟ">{TREND_MODES.map(([k,l])=>{const blocked=k==='cumulative'&&!canCumulate(key);return <button key={k} type="button" aria-pressed={mode===k} disabled={blocked} title={blocked?`${label} สะสมไม่ได้`:undefined} onClick={()=>chooseMode(k)}>{l}</button>;})}</div>
       <label title={canSplit?undefined:'ยอดขายจากระบบขายไม่แยกตามแพลตฟอร์มโฆษณา'}><input type="checkbox" checked={split&&canSplit} disabled={!canSplit} onChange={e=>setSplit(e.target.checked)}/>แยก{brandId?'แพลตฟอร์ม':'แบรนด์'}</label></div></div>
     {/* หัวกราฟแบบเดียวทุกโหมด (อาร์ต 9 ธ.ค. 69 "ถ้าไม่เอาคือไม่เอาเลย"): ตัวเลขทั้งช่วง + เทียบช่วงก่อน
@@ -178,10 +185,52 @@ export function WorkspaceTrends({v,brandId,sales=null,spendFrom=null}) {
       </div>
     </div>
     {result.current==null&&<p className="aw-key">{segment&&!blank&&!waiting&&!leadsCut&&['leads','orders','deposits'].includes(key)?'ข้อมูลแยกกลุ่มลูกค้ายังไม่ครบช่วงที่เลือก':emptyNote}</p>}
-    {cumulativeBlocked&&<p className="aw-key">{label} สะสมไม่ได้ (คิดจากจำนวนคนที่เห็น ซึ่งคนเดียวกันถูกนับซ้ำข้ามวัน) · แสดงรายวันแทน</p>}
-    <ChartBox type={chartType} height={340} ariaLabel={`${label}${mode==='cumulative'?'สะสม':'รายวัน'}`} data={{labels:result.days.map(dayLabel),datasets:result.datasets.map(paint)}} options={baseOpts({plugins:{legend:{display:true,position:'bottom',labels:legendLabels},tooltip:{callbacks:{label:tooltipLabel}}},scales:{x:{ticks:{maxRotation:0,autoSkip:true,maxTicksLimit:narrow?5:12}},y:{beginAtZero:true,ticks:{precision:COUNT_KEYS.includes(key)?0:undefined,callback:n=>tick(key,n)}}}})}/>
+    {cumulativeBlocked&&<p className="aw-key">{label} นับคนซ้ำข้ามวันได้ จึงแสดงรายวัน</p>}
+    <ChartBox type={chartType} height={340} ariaLabel={`${label}${mode==='cumulative'?'สะสม':'รายวัน'}`} data={{labels:result.days.map(dayLabel),datasets:result.datasets.map(paint)}} options={baseOpts({
+      plugins: {
+        legend: { display: true, position: 'bottom', labels: { ...legendLabels, font } },
+        tooltip: { titleFont: font, bodyFont: font, callbacks: { label: tooltipLabel } },
+      },
+      scales: {
+        x: { ticks: { ...axisText, maxRotation: 0, autoSkip: true, maxTicksLimit: narrow ? 5 : 12 } },
+        y: { beginAtZero: true, ticks: { ...axisText, precision: COUNT_KEYS.includes(key) ? 0 : undefined, callback: n => tick(key, n) } },
+      },
+    })}/>
     {needsTarget&&<p className="aw-key">{partialTarget
-      ? `มีเป้า ${partialTarget.count}/${partialTarget.total} แบรนด์ จึงไม่วาดเส้นเป้าทับยอดทุกแบรนด์`
-      : segment ? 'ยังไม่มีเป้าแยกครบในกลุ่มที่เลือก จึงไม่มีเส้นเป้า' : 'ยังไม่ตั้งเป้าเดือนของตัวนี้ในระบบขาย จึงไม่มีเส้นเป้า'}</p>}
+      ? `มีเป้า ${partialTarget.count}/${partialTarget.total} แบรนด์ จึงไม่มีเส้นเป้ารวม`
+      : segment ? 'เป้ากลุ่มนี้ไม่ครบ จึงไม่มีเส้นเป้า' : 'ยังไม่ตั้งเป้าเดือนในระบบขาย'}</p>}
   </section>;
+}
+
+function MetricTabs({ children }) {
+  const compact = useMediaQuery(compactLayout);
+  const tabs = useRef(null);
+  const [ends, setEnds] = useState({ start: true, end: false });
+  useEffect(() => {
+    if (!compact) return;
+    const el = tabs.current;
+    const measure = () => {
+      const { clientWidth, scrollLeft, scrollWidth } = el;
+      setEnds({ start: scrollLeft < 1, end: scrollLeft + clientWidth >= scrollWidth - 1 });
+    };
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    observer?.observe(el);
+    el.addEventListener("scroll", measure, { passive: true });
+    measure();
+    return () => {
+      observer?.disconnect();
+      el.removeEventListener("scroll", measure);
+    };
+  }, [compact, children.length]);
+  const list = <div className="aw-tabs" ref={tabs}>{children}</div>;
+  if (!compact) return list;
+  const move = direction => {
+    const el = tabs.current;
+    el.scrollBy({ left: direction * Math.max(80, el.clientWidth - 72) });
+  };
+  return <div className="aw-metric-rail">
+    <IconButton label="เลื่อนดูตัวชี้วัดก่อนหน้า" disabled={ends.start} onClick={() => move(-1)}><ChevronLeft size={16}/></IconButton>
+    {list}
+    <IconButton label="เลื่อนดูตัวชี้วัดถัดไป" disabled={ends.end} onClick={() => move(1)}><ChevronRight size={16}/></IconButton>
+  </div>;
 }

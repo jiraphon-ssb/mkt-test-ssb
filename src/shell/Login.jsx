@@ -1,3 +1,4 @@
+import { Button, TextField } from "../foundation/design/controls.jsx";
 import { useState } from "react";
 import { useAuth } from "../foundation/auth/AuthContext.jsx";
 import { AppIdentity } from "./appIdentity.jsx";
@@ -26,33 +27,22 @@ export default function Login() {
       <form onSubmit={submit} className="w-full max-w-sm rounded-2xl border border-zinc-800 bg-zinc-900 p-7">
         {/* โลโก้ SSB จริง + ชื่อระบบ (อาร์ต 10 ธ.ค. 69) — เดิมตัว S บนสี่เหลี่ยม + "SSB GROUP Platform" */}
         <AppIdentity logoHeight={26} className="app-id--login mb-6" />
-        <h1 className="mb-4 text-sm font-medium text-zinc-300">เข้าสู่ระบบ</h1>
+        <h1 className="mb-4 text-zinc-100">เข้าสู่ระบบ</h1>
 
-        <label className="mb-1 block text-xs text-zinc-400">อีเมล</label>
-        <input
-          type="email" value={email} onChange={(e) => setEmail(e.target.value)} required
-          autoComplete="username"
-          className="mb-3 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm outline-none focus:border-plan-500"
-        />
-        <label className="mb-1 block text-xs text-zinc-400">รหัสผ่าน</label>
-        <input
-          type="password" value={password} onChange={(e) => setPassword(e.target.value)} required
-          autoComplete="current-password"
-          className="mb-4 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm outline-none focus:border-plan-500"
-        />
+        <TextField label="อีเมล" type="email" value={email} onChange={(e) => setEmail(e.target.value)}
+          required autoComplete="username" className="mb-3" />
+        <TextField label="รหัสผ่าน" type="password" value={password} onChange={(e) => setPassword(e.target.value)}
+          required autoComplete="current-password" className="mb-4" />
 
         {error && (
-          <div className="mb-3 rounded-lg border border-rose-900 bg-rose-950 px-3 py-2 text-xs text-rose-300">
+          <div className="mb-3 rounded-lg border border-rose-900 bg-rose-950 px-3 py-2 text-caption text-rose-300">
             {error}
           </div>
         )}
 
-        <button
-          type="submit" disabled={busy}
-          className="w-full rounded-lg bg-plan-600 py-2 text-sm font-medium text-white hover:bg-plan-700 disabled:opacity-60"
-        >
+        <Button type="submit" variant="primary" size="large" className="w-full" busy={busy}>
           {busy ? "กำลังเข้าสู่ระบบ…" : "เข้าสู่ระบบ"}
-        </button>
+        </Button>
       </form>
     </div>
   );

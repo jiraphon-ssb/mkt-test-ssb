@@ -1,3 +1,4 @@
+import { Button } from "../foundation/design/controls.jsx";
 import { Component } from "react";
 
 /* กันจอขาวทั้งแอป — โมดูลไหน crash หรือโหลด chunk ไม่ได้ ให้พังแค่พื้นที่เนื้อหา
@@ -22,18 +23,13 @@ export default class ErrorBoundary extends Component {
     const isChunk = /dynamically imported module|Importing a module script failed|Loading chunk|error loading/i.test(msg);
     return (
       <div className="mx-auto mt-16 max-w-md rounded-xl border border-zinc-800 bg-zinc-900 p-6 text-center">
-        <div className="mb-1.5 text-sm font-medium text-zinc-100">
+        <div className="mb-1.5 text-body font-medium text-zinc-100">
           {isChunk ? "ระบบมีเวอร์ชันใหม่" : "หน้านี้มีปัญหา"}
         </div>
-        <p className="mb-4 break-words text-sm leading-relaxed text-zinc-400">
+        <p className="mb-4 break-words text-body leading-reading text-zinc-400">
           {isChunk ? "กดโหลดใหม่เพื่อใช้เวอร์ชันล่าสุด" : msg}
         </p>
-        <button
-          onClick={() => window.location.reload()}
-          className="rounded-md bg-plan-600 px-4 py-2 text-sm font-medium text-white hover:bg-plan-700"
-        >
-          โหลดใหม่
-        </button>
+        <Button variant="primary" onClick={() => window.location.reload()}>โหลดใหม่</Button>
       </div>
     );
   }

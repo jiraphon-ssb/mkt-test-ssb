@@ -53,8 +53,8 @@ export default function Info({ info, className = "" }) {
         <div style={{ position: "fixed", left: pos.left, top: pos.top, width: WIDTH, zIndex: 90 }}
           onClick={(e) => e.stopPropagation()}
           className="rounded-lg border border-zinc-700 bg-zinc-900 p-3 text-left shadow-2xl">
-          <div className="text-[12.5px] font-normal leading-relaxed text-zinc-200">{info.t}</div>
-          {info.ex && <div className="mt-1.5 border-t border-zinc-800 pt-1.5 text-[11.5px] font-normal leading-relaxed text-zinc-400">เช่น {info.ex}</div>}
+          <div className="text-caption font-normal leading-reading text-zinc-200">{info.t}</div>
+          {info.ex && <div className="mt-1.5 border-t border-zinc-800 pt-1.5 text-meta font-normal leading-reading text-zinc-400">เช่น {info.ex}</div>}
         </div>,
         document.body
       )}

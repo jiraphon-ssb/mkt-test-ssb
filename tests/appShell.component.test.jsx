@@ -16,7 +16,7 @@ afterEach(cleanup);
 it("ไม่มีสิทธิ์ดูหน้าไหนเลย = บอกตรงๆ ว่ายังไม่มีสิทธิ์ ไม่เด้งไปหน้าที่ไม่มีอยู่", async () => {
   mockUser = { name: "ทดสอบ", role: "guest", permissions: [] };
   render(<MemoryRouter initialEntries={["/"]}><AppShell /></MemoryRouter>);
-  expect(await screen.findByRole("heading", { name: "บัญชีนี้ยังไม่มีสิทธิ์ดูหน้าไหน" })).toBeTruthy();
+  expect(await screen.findByRole("heading", { name: "บัญชีนี้ยังไม่มีสิทธิ์เข้าถึง" })).toBeTruthy();
 });
 
 it("redirects old Optimize links to the same brand, channel and period inside campaigns", async () => {

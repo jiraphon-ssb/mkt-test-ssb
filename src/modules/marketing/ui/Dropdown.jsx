@@ -5,7 +5,7 @@ import "./dropdown.css";
 /* Dropdown — เมนูเลือกค่าแบบของเราเอง (แทน <select> ที่แต่ง popup ไม่ได้)
    props: options [[key,label]] · display (ข้อความบนปุ่มแทนชื่อตัวเลือก) · value · onChange(key) · placeholder · align "start"|"end" · className · active (ปุ่มโชว์สถานะเลือกอยู่)
    คีย์บอร์ด: Enter/Space/↓ เปิด · ↑↓ เลื่อน · Home/End · Enter เลือก · Esc ปิด · คลิกนอกปิด */
-export function Dropdown({ options, value, onChange, placeholder = "เลือก", label = null, align = "start", className = "", active = false, ariaLabel, display }) {
+export function Dropdown({ options, value, onChange, placeholder = "เลือก", label = null, align = "start", size = "compact", appearance, disabled = false, className = "", active = false, ariaLabel, display }) {
   const [open, setOpen] = useState(false);
   const [cursor, setCursor] = useState(-1);
   const root = useRef(null);
@@ -13,11 +13,12 @@ export function Dropdown({ options, value, onChange, placeholder = "เลือ
   const selected = options.find(([k]) => k === value) ?? null;
 
   useEffect(() => {
+    if (disabled) { setOpen(false); return; }
     if (!open) return;
     const close = (e) => { if (!root.current?.contains(e.target)) setOpen(false); };
     document.addEventListener("pointerdown", close);
     return () => document.removeEventListener("pointerdown", close);
-  }, [open]);
+  }, [open, disabled]);
 
   useEffect(() => {
     if (!open) return;
@@ -33,7 +34,8 @@ export function Dropdown({ options, value, onChange, placeholder = "เลือ
     return next;
   });
   const onKey = (e) => {
-    if (e.key === "Escape") { setOpen(false); root.current?.querySelector("button")?.focus(); return; }
+    if (disabled) return;
+    if (open && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setOpen(false); root.current?.querySelector("button")?.focus(); return; }
     if (!open) { if (["ArrowDown", "ArrowUp", "Enter", " "].includes(e.key)) { e.preventDefault(); setOpen(true); } return; }
     if (e.key === "ArrowDown") { e.preventDefault(); move(1); }
     else if (e.key === "ArrowUp") { e.preventDefault(); move(-1); }
@@ -43,8 +45,8 @@ export function Dropdown({ options, value, onChange, placeholder = "เลือ
     else if (e.key === "Tab") setOpen(false);
   };
 
-  return <div ref={root} className={`dd ${open ? "dd--open" : ""} ${active || selected ? "dd--active" : ""} ${className}`} onKeyDown={onKey}>
-    <button type="button" className="dd-trigger" aria-haspopup="listbox" aria-expanded={open} aria-controls={listId} aria-label={ariaLabel ?? label ?? undefined} onClick={() => setOpen((o) => !o)}>
+  return <div ref={root} data-size={size} data-appearance={appearance} className={`dd ${open ? "dd--open" : ""} ${active || selected ? "dd--active" : ""} ${className}`} onKeyDown={onKey}>
+    <button type="button" className="dd-trigger" disabled={disabled} aria-haspopup="listbox" aria-expanded={open} aria-controls={listId} aria-label={ariaLabel ?? label ?? undefined} onClick={() => setOpen((o) => !o)}>
       <span>{label && <em className="dd-label">{label} · </em>}<b>{display ?? (selected ? selected[1] : placeholder)}</b></span><ChevronDown size={14} aria-hidden="true" />
     </button>
     {open && <ul id={listId} role="listbox" className={`dd-menu dd-menu--${align}`} aria-label={ariaLabel ?? placeholder} aria-activedescendant={cursor >= 0 ? `${listId}-${cursor}` : undefined}>

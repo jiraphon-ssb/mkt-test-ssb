@@ -120,7 +120,7 @@ describe("การ์ดแพลตฟอร์มโหมดเดือน"
     const google = { ...c, key: "Google Ads", roas: null, cpl: null, delivery: {} };
     const { container } = render(<ChannelCard c={google} real />);
     expect(container.querySelector(".ch-metrics")).toBeNull();
-    expect(container.textContent).toContain("Google Ads มีแค่ค่าแอด");
+    expect(container.textContent).toContain("Google Ads มีเฉพาะค่าแอด");
   });
 
   it("ยังไม่ตั้งงบ = บอกว่าเทียบจังหวะไม่ได้ ไม่มีแถบ ตัวชี้วัดยังขึ้น", () => {

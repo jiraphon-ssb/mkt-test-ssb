@@ -20,8 +20,8 @@ export default function MarketingModule({ view = "ads" }) {
   return (
     <div className="mkt-root">
       <MktStyles />
-      {demo && <div role="note" className="ads-demo-banner">โหมดตัวอย่าง · ข้อมูลจำลอง · การแก้ไขอยู่ในหน้านี้เท่านั้น</div>}
-      {readOnly ? <div className="empty">ยังโหลดข้อมูลการตลาดไม่ได้ กรุณาลองเชื่อมต่อใหม่</div> : <div className={settingsOpen ? "" : "ads-suite"}>
+      {demo && <div role="note" className="ads-demo-banner">โหมดตัวอย่าง · ข้อมูลจำลอง · การแก้ไขไม่กระทบข้อมูลจริง</div>}
+      {readOnly ? <div className="empty">โหลดข้อมูลการตลาดไม่ได้ ลองเชื่อมต่อใหม่</div> : <div className={settingsOpen ? "" : "ads-suite"}>
         <Suspense fallback={<div className="empty">กำลังโหลด…</div>}>
           {view === "google" ? <GoogleView /> : view === "campaigns" ? <CampaignsView /> : view === "creatives" ? <CreativeLibraryView /> : view === "sync" ? <SyncStatusView /> : view === "billing" ? <BillingView /> : <AdsView />}
         </Suspense>

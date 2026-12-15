@@ -1,10 +1,13 @@
+import { onTabListKeyDown } from "../../../foundation/design/tabNavigation.js";
+import { UnitText } from "../../../foundation/design/UnitText.jsx";
+import { Button, SaveButton } from "../../../foundation/design/controls.jsx";
 import { fmtMoney, fmtNum } from "../dash/charts/theme.js";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { sourceChips } from "./adsSourceStrip.js";
 import { DAILY_RUN_LABEL } from "../../../../supabase/functions/_shared/dailySchedule.js";
 import { isoDay } from "../adsScope.js";
-import { ArrowLeft, Check, CircleAlert, ExternalLink, KeyRound, Link2, LoaderCircle, Save, Scale } from "lucide-react";
+import { ArrowLeft, CircleAlert, ExternalLink, KeyRound, Link2, LoaderCircle, Scale } from "lucide-react";
 import { apiClient } from "../../../foundation/data/apiClient.js";
 import { useAuth } from "../../../foundation/auth/AuthContext.jsx";
 import { BrandMark } from "./BrandMark.jsx";
@@ -222,10 +225,10 @@ function Connections({ brands, config, setConfig, toast, isLead, conflicts = {},
     </span>
     {/* API key: ปุ่มวาง key อยู่ตลอด (เพิ่มบัญชีของแบรนด์อื่น / หมุน key ทับของเดิม) — ตัดการเชื่อมอยู่ที่รายการบัญชีข้างล่าง */}
     {!oauth.loading && (keySource
-      ? <button type="button" className="acc-oauth-connect" onClick={connectProvider}><KeyRound size={14} aria-hidden="true" /> {providerConnected ? "เพิ่มหรือเปลี่ยน key" : "เชื่อมด้วย API key"}</button>
+      ? <Button size="compact" variant="primary" className="acc-oauth-connect" onClick={connectProvider}><KeyRound size={14} aria-hidden="true" /> {providerConnected ? "เพิ่มหรือเปลี่ยน key" : "เชื่อมด้วย API key"}</Button>
       : providerConnected
-        ? <button type="button" className="acc-oauth-disconnect" onClick={() => setAskDisconnect({ id: oauth.authorizations[0]?.id, name: null })}>ตัดการเชื่อม</button>
-        : <button type="button" className="acc-oauth-connect" onClick={connectProvider}><Link2 size={14} aria-hidden="true" /> เชื่อมบัญชี</button>)}
+        ? <Button size="compact" className="acc-oauth-disconnect" onClick={() => setAskDisconnect({ id: oauth.authorizations[0]?.id, name: null })}>ตัดการเชื่อม</Button>
+        : <Button size="compact" variant="primary" className="acc-oauth-connect" onClick={connectProvider}><Link2 size={14} aria-hidden="true" /> เชื่อมบัญชี</Button>)}
   </div> : <p className="acc-oauth acc-oauth--off">ยังไม่เปิดเชื่อมต่อแพลตฟอร์มนี้ · บันทึกการจับคู่เตรียมไว้ได้</p>;
 
   return <div className="acc-connection-layout">
@@ -241,15 +244,15 @@ function Connections({ brands, config, setConfig, toast, isLead, conflicts = {},
       {keySource && !oauth.loading && keyAccounts.length > 0 && <ul className="acc-keys" aria-label={`บัญชี ${source.name} ที่เชื่อมด้วย key`}>
         {keyAccounts.map((item) => <li key={item.id}>
           <span className="acc-keys-name"><b>{item.name}</b>{item.accountId && item.accountId !== item.name && <small>{item.accountId}</small>}</span>
-          <button type="button" className="acc-oauth-disconnect" aria-label={`ตัดการเชื่อม ${item.name}`}
-            onClick={() => setAskDisconnect({ id: item.id, name: item.name })}>ตัดการเชื่อม</button>
+          <Button size="compact" className="acc-oauth-disconnect" aria-label={`ตัดการเชื่อม ${item.name}`}
+            onClick={() => setAskDisconnect({ id: item.id, name: item.name })}>ตัดการเชื่อม</Button>
         </li>)}
       </ul>}
-      {sourceId === "meta" && !oauth.loading && needsPostScopeReconnect(oauth.authorizations) && <div className="acc-callout acc-callout--action" role="status"><CircleAlert size={17} /><span><b>เชื่อม Meta ใหม่อีกครั้งเพื่อแสดงภาพโฆษณาจริง</b> · โฆษณาแบบบูสต์โพสต์เพจต้องใช้สิทธิ์อ่านเพจ (อ่านอย่างเดียว) ตอนนี้การ์ดจึงเป็นรูปโปรไฟล์เพจ · ตอนเชื่อม ให้กดยืนยันสิทธิ์เพจทุกเพจที่ยิงแอด และยืนยัน Business ที่เป็นเจ้าของเพจด้วย (เพจใต้ Business Manager ไม่โผล่ถ้าไม่ยืนยัน)</span><button type="button" className="acc-oauth-connect" onClick={connectProvider}><Link2 size={14} /> เชื่อมใหม่</button></div>}
-      {!isLead && <p className="acc-note">หัวหน้าทีมเป็นคนผูกบัญชีกับแบรนด์ · คุณเชื่อม {source.name} ของตัวเองด้านบนได้ แล้วแจ้งหัวหน้าทีมว่าเชื่อมบัญชีไหนไว้</p>}
+      {sourceId === "meta" && !oauth.loading && needsPostScopeReconnect(oauth.authorizations) && <div className="acc-callout acc-callout--action" role="status"><CircleAlert size={17} /><span><b>เชื่อม Meta ใหม่อีกครั้งเพื่อแสดงภาพโฆษณาจริง</b> · โฆษณาแบบบูสต์โพสต์เพจต้องใช้สิทธิ์อ่านเพจ (อ่านอย่างเดียว) ตอนนี้การ์ดจึงเป็นรูปโปรไฟล์เพจ · ตอนเชื่อม ให้กดยืนยันสิทธิ์เพจทุกเพจที่ยิงแอด และยืนยัน Business ที่เป็นเจ้าของเพจด้วย (เพจใต้ Business Manager ไม่โผล่ถ้าไม่ยืนยัน)</span><Button size="compact" variant="primary" className="acc-oauth-connect" onClick={connectProvider}><Link2 size={14} /> เชื่อมใหม่</Button></div>}
+      {!isLead && <p className="acc-note">เชื่อม {source.name} แล้วแจ้งหัวหน้าทีมให้ผูกบัญชีกับแบรนด์</p>}
 
       <table className="acc-map">
-        <caption>{enabledCount ? `ดึงข้อมูล ${enabledCount} จาก ${brands.length} แบรนด์` : "ยังไม่ได้เลือกบัญชีไหนให้ดึงข้อมูล"}{issueCount ? <span className="acc-map-issues"> · {issueCount} แบรนด์ต้องแก้</span> : null}</caption>
+        <caption>{enabledCount ? `ดึงข้อมูล ${enabledCount} จาก ${brands.length} แบรนด์` : "ยังไม่ได้เลือกบัญชีที่จะดึงข้อมูล"}{issueCount ? <span className="acc-map-issues"> · {issueCount} แบรนด์ต้องแก้</span> : null}</caption>
         <thead><tr><th scope="col">แบรนด์</th><th scope="col">บัญชีโฆษณา</th><th scope="col">เงิน · เวลา</th><th scope="col">ดึงข้อมูล</th></tr></thead>
         <tbody>{rows.map(({ brand, row, account, currency, timezone, fromMeta, mismatch, issues }) => <tr key={brand.id} aria-label={brand.name} className={`acc-mapping-row${row.enabled ? "" : " is-off"}${issues.length ? " has-issue" : ""}`}>
           <th scope="row"><span className="acc-brand-cell"><BrandMark brand={brand} size={28} /><span>{brand.name}</span></span></th>
@@ -291,7 +294,7 @@ function Connections({ brands, config, setConfig, toast, isLead, conflicts = {},
           ? <div className="acc-fixed-field"><span>Attribution</span><b>{fixedAttribution}</b><small>ตามที่ {source.name} รายงาน · เปลี่ยนไม่ได้</small></div>
           : <label><span>Attribution</span><Dropdown className="dd--block" ariaLabel="Attribution" options={Object.entries(attributionLabel)} value={sourceConfig.attribution} onChange={(value) => updateSource({ attribution: value })} /></label>}
         <label><span>ผลลัพธ์ที่ใช้วัด</span><Dropdown className="dd--block" ariaLabel="ผลลัพธ์ที่ใช้วัด" options={source.leadEvents.map((event) => [event, resultLabel(event)])} value={sourceConfig.leadEvent ?? source.leadEvents[0]} onChange={(value) => updateSource({ leadEvent: value })} /></label>
-        <p className="acc-source-foot">ดึงอัตโนมัติวันละครั้ง {DAILY_RUN_LABEL} น. (เวลาไทย) · กดดึงเองได้ที่หน้า Sync · <a href={source.doc} target="_blank" rel="noreferrer">เอกสาร API ของ {source.name} <ExternalLink size={12} aria-hidden="true" /></a></p>
+        <p className="acc-source-foot">ดึงอัตโนมัติวันละครั้ง {DAILY_RUN_LABEL} น. (เวลาไทย)<span className="ui-separator"> · </span><span className="ui-line">กดดึงเองได้ที่หน้า Sync</span><span className="ui-separator"> · </span><a href={source.doc} target="_blank" rel="noreferrer">เอกสาร API ของ {source.name} <ExternalLink size={12} aria-hidden="true" /></a></p>
       </div></details>
     </section>
     {askDisconnect && <ConfirmDialog options={{
@@ -367,7 +370,9 @@ function Rules({ rules, setRules, creativeRules, setCreativeRules, optimizeRules
     <section className="acc-block" aria-labelledby="acc-rules-title">
       <header className="acc-block-head"><div><h2 id="acc-rules-title">เกณฑ์ข้อมูล</h2><p>ใช้ตัดสินป้ายสถานะข้อมูลทุกหน้า และผลตรวจยอด</p></div></header>
       <div className="acc-rule-list">{RULE_FIELDS.map(([key, label, unit, help, floor = 0]) => <label className="acc-rule" key={key}>
-        <span><strong>{label}</strong><small>{help}</small></span>
+        <span><strong>{label}</strong><small>{help.split(" · ").map((line, i) =>
+          <span key={i} className="ui-line">{i > 0 && <span className="ui-separator"> · </span>}<UnitText>{line}</UnitText></span>
+        )}</small></span>
         <span className="acc-input-unit"><input type="number" min={floor} disabled={!isLead} value={Math.max(floor, Number(rules[key]) || 0)} onChange={(e) => setRules((current) => ({ ...current, [key]: numberValue(e.target.value) }))} /><b>{unit}</b></span>
       </label>)}</div>
     </section>
@@ -424,10 +429,10 @@ function Reconciliation({ config, brands, toast, isLead }) {
   return <div className="acc-stack">
     <section className="acc-block" aria-labelledby="acc-recon-title">
       <header className="acc-block-head">
-        <div><h2 id="acc-recon-title">ตรวจยอดค่าแอด</h2><p>เทียบค่าแอดในระบบกับในแพลตฟอร์ม ย้อนหลัง 7 และ 30 วัน (ไม่รวมวันนี้) · ต่างได้ไม่เกิน {tolerance}%</p></div>
+        <div><h2 id="acc-recon-title">ตรวจยอดค่าแอด</h2><p>เทียบค่าแอดย้อนหลัง 7 และ 30 วัน (ไม่รวมวันนี้)<span className="ui-separator"> · </span><span className="ui-line">ต่างได้ไม่เกิน {tolerance}%</span></p></div>
         <div className="acc-block-actions">
           {checkedAt && <small>ตรวจล่าสุด {new Date(checkedAt).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" })}</small>}
-          {isLead && !demo && <button type="button" className="acc-btn" onClick={checkNow} disabled={checking} aria-busy={checking}>{checking ? <LoaderCircle size={14} className="spin" aria-hidden="true" /> : <Scale size={14} aria-hidden="true" />} {checking ? "กำลังตรวจ…" : "ตรวจยอดตอนนี้"}</button>}
+          {isLead && !demo && <Button size="compact" onClick={checkNow} busy={checking}>{checking ? <LoaderCircle size={14} className="spin" aria-hidden="true" /> : <Scale size={14} aria-hidden="true" />} {checking ? "กำลังตรวจ…" : "ตรวจยอดตอนนี้"}</Button>}
         </div>
       </header>
       {rows.length ? <div className="acc-recon-scroll"><table className="acc-recon" aria-labelledby="acc-recon-title">
@@ -453,9 +458,9 @@ function Reconciliation({ config, brands, toast, isLead }) {
 }
 
 const TAB_NOTE = {
-  sources: "จับคู่บัญชีโฆษณากับแบรนด์ แล้วเปิดสวิตช์ \"ดึงข้อมูล\" ของบัญชีที่ให้ระบบดึงค่าแอดทุกวัน",
-  rules: "เกณฑ์ที่ระบบใช้บอกว่าข้อมูลล่าช้าหรือขาด และกฎคัดครีเอทีฟที่ใช้กรองในหน้าคลัง Creative",
-  reconcile: "ตัวเลขจะเปิดใช้ได้เมื่อข้อมูลสด และค่าแอดในระบบตรงกับยอดในแพลตฟอร์ม",
+  sources: "ผูกบัญชีกับแบรนด์ แล้วเปิด “ดึงข้อมูล” เพื่อซิงก์ทุกวัน",
+  rules: "เกณฑ์ข้อมูลล่าช้า ข้อมูลขาด และการคัดครีเอทีฟ",
+  reconcile: "ใช้ตัวเลขเมื่อข้อมูลล่าสุดตรงกับยอดในแพลตฟอร์ม",
 };
 
 export function AdsControlCenter({ brands, saved, onSave, toast, ads = null }) {
@@ -542,7 +547,7 @@ export function AdsControlCenter({ brands, saved, onSave, toast, ads = null }) {
       ads?.reload?.();
       const problems = linked.reduce((n, item) => n + item.errors, 0);
       const detail = linked.map((item) => `${item.name} ${item.ready}`).join(" · ");
-      if (problems) setSaveError(`ผูกบัญชีไม่สำเร็จ ${problems} แบรนด์ ตรวจรายละเอียดในแท็บบัญชี`);
+      if (problems) setSaveError(`ผูกบัญชีไม่สำเร็จ ${problems} แบรนด์ ตรวจที่แท็บบัญชี`);
       toast?.(problems ? `บันทึกกฎแล้ว · ผูกบัญชีได้ ${detail} · มีปัญหา ${problems} แบรนด์` : `บันทึกแล้ว · ผูกบัญชีพร้อมดึงข้อมูล ${detail}`, problems ? "bad" : "ok");
     } catch (error) {
       const text = error?.message === "ADS_CONTROL_CONFLICT" ? "มีผู้แก้ไขการตั้งค่าแล้ว กรุณาโหลดใหม่ก่อนบันทึก"
@@ -559,7 +564,7 @@ export function AdsControlCenter({ brands, saved, onSave, toast, ads = null }) {
   const currentConfig = { ...config, rules };
   const health = adsDataHealth(currentConfig);
   /* ข้อมูลจริง: ป้ายหัวหน้าอ่านความสดค่าแอดจากแหล่งเดียวกับแถบสถานะข้อมูล (ตรวจรอบ 28 ก.ย.: เดิมคิดจากค่าที่บันทึกไว้ 21 ก.ย.
-     ขึ้น "ข้อมูลขาด" ตลอด ขณะหน้าสถานะ Sync ขึ้น "ข้อมูลใช้ได้") · กดไปดูรายละเอียดที่หน้าสถานะ Sync */
+     ขึ้น "ข้อมูลขาด" ตลอด ขณะหน้าสถานะ Sync ขึ้น "ข้อมูลใช้ได้") · กดไปดูสถานะ Sync */
   const liveMeta = ads?.source === "meta_pilot" && ads.pilot?.status === "ready"
     ? sourceChips({ summary: ads.pilot.summary ?? {}, sales: ads.sales ?? [], salesGoals: ads.salesGoals ?? [], today: isoDay(new Date()) })[0] : null;
   /* ระหว่างโหลด/โหลดไม่สำเร็จ ห้ามตกไปอ่านค่าที่บันทึกไว้นานแล้ว — เคยขึ้น "ข้อมูลขาด" สีแดงแวบก่อนเป็น "ข้อมูลใช้ได้" (10 ธ.ค. 69) */
@@ -591,15 +596,6 @@ export function AdsControlCenter({ brands, saved, onSave, toast, ads = null }) {
   const savedAt = initial.updatedAt ? new Date(initial.updatedAt).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" }) : null;
   /* แท็บ = แท็บจริง (tablist) ไม่ใช่ปุ่มในกล่องสีเทา · ไม่มีเลข 1-4 นำหน้า (ไม่ใช่ wizard ที่ต้องทำตามลำดับ) · ไม่มีไอคอน */
   const TABS = [["sources", "บัญชี"], ["goals", "เป้า"], ["rules", "กฎ"], ["reconcile", "ตรวจยอด"]];
-  const onTabKey = (event) => {
-    const at = TABS.findIndex(([id]) => id === tab);
-    const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: TABS.length - 1 }[event.key];
-    if (to === undefined) return;
-    event.preventDefault();
-    const [next] = TABS[(to + TABS.length) % TABS.length];
-    setTab(next);
-    document.getElementById(`acc-tab-${next}`)?.focus();
-  };
   const status = <span className={`acc-health-pill ${pill.state}`}>{pill.label}</span>;
   return <main className="aw acc">
     {/* หัวหน้าแบบเดียวกับหน้าสถานะ Sync / บิล: ชื่อหน้า + บรรทัดรอง (สถานะข้อมูล) ซ้าย · ปุ่มบันทึกขวา
@@ -609,25 +605,25 @@ export function AdsControlCenter({ brands, saved, onSave, toast, ads = null }) {
       <div className="acc-head-row">
         <div className="acc-title">
           <h1>ตั้งค่าข้อมูลโฆษณา</h1>
-          <p className="acc-status">{liveMeta ? <Link to="/mkt/ads/sync" className="acc-health-link" title="ดูรายละเอียดที่หน้าสถานะ Sync">{status}</Link> : status}</p>
+          <p className="acc-status">{liveMeta ? <Link to="/mkt/ads/sync" className="acc-health-link" title="ดูสถานะ Sync">{status}</Link> : status}</p>
         </div>
         {/* ปุ่มบันทึกอยู่ที่นี่ที่เดียวทุกแท็บ — แท็บเป้าส่งปุ่มของตัวเองขึ้นมาวางช่องนี้ (บันทึกแยกตาราง) */}
         <div className="acc-actions" ref={setActionsEl}>
           {tab !== "goals" && <>
-            <small className="acc-save-note">{linking ? "รอผลการบันทึก" : dirty ? "มีการแก้ไขยังไม่บันทึก" : savedAt ? `บันทึกล่าสุด ${savedAt}` : "ยังไม่เคยบันทึก"}</small>
-            <button type="button" className="acc-save" onClick={() => save()} disabled={linking || !isLead || !dirty} aria-busy={linking}
-              title={!isLead ? "เฉพาะหัวหน้าทีมบันทึกการตั้งค่าได้" : dirty ? "บันทึกแท็บบัญชีและกฎ" : "ไม่มีการแก้ไขค้าง"}>
-              {linking ? <LoaderCircle size={15} className="spin" aria-hidden="true" /> : dirty ? <Save size={15} aria-hidden="true" /> : <Check size={15} aria-hidden="true" />} {linking ? "กำลังบันทึก…" : saveError ? "ลองบันทึกอีกครั้ง" : dirty ? "บันทึก" : "บันทึกแล้ว"}</button>
+            {!linking && (dirty || savedAt) && <small className="acc-save-note">{dirty ? "มีการแก้ไขยังไม่บันทึก" : `บันทึกล่าสุด ${savedAt}`}</small>}
+            <SaveButton className="acc-save" onClick={() => save()} busy={linking} disabled={!isLead}
+              dirty={dirty} saved={!!savedAt} failed={!!saveError}
+              title={!isLead ? "เฉพาะหัวหน้าทีมบันทึกการตั้งค่าได้" : dirty ? "บันทึกแท็บบัญชีและกฎ" : "ไม่มีการแก้ไขค้าง"} />
           </>}
         </div>
       </div>
     </header>
-    <div className="acc-tabs" role="tablist" aria-label="หมวดการตั้งค่าภาพรวมโฆษณา">
+    <div className="acc-tabs" role="tablist" onKeyDown={onTabListKeyDown} aria-label="หมวดการตั้งค่าภาพรวมโฆษณา">
       {TABS.map(([id, label]) => {
         const tabDirty = (id === "sources" && dirtySources) || (id === "rules" && dirtyRules);
         const on = tab === id;
         return <button type="button" role="tab" key={id} id={`acc-tab-${id}`} aria-selected={on} aria-controls="acc-panel" tabIndex={on ? 0 : -1}
-          onClick={() => setTab(id)} onKeyDown={onTabKey}>
+          onClick={() => setTab(id)}>
           {label}{tabDirty && <><i className="acc-dot" aria-hidden="true" /><span className="ads-sr-only"> (ยังไม่บันทึก)</span></>}
         </button>;
       })}
@@ -636,7 +632,7 @@ export function AdsControlCenter({ brands, saved, onSave, toast, ads = null }) {
     <div className="acc-panel" inert={linking || undefined} role="tabpanel" id="acc-panel" aria-labelledby={`acc-tab-${tab}`}>
       {/* คำอธิบายเปลี่ยนตามแท็บ — บรรทัดเดียว */}
       <p className="acc-tab-note" role="note">{tab === "goals"
-        ? <>เป้าดึงจากระบบขายทุกวัน · ช่องที่แก้ที่นี่ใช้แทนค่าที่ดึงมา · <span className="nobr">ความครบดูที่ <Link to="/mkt/ads/sync">สถานะ Sync</Link></span></>
+        ? <>ค่าที่แก้เองจะแทนเป้าที่ดึงจากระบบขายทุกวัน · <span className="nobr">ความครบดูที่ <Link to="/mkt/ads/sync">สถานะ Sync</Link></span></>
         : TAB_NOTE[tab]}</p>
       {tab === "sources" && <Connections brands={brands} config={config} setConfig={setConfig} toast={toast} isLead={isLead}
         conflicts={conflicts} conflictLabels={conflictLabels}

@@ -45,7 +45,7 @@ export function MetaPreviewPane({ row, initialFormat = FORMATS[0][0] }) {
       </div>
     <div className="cl-preview-frame" style={{ minHeight: Math.min(height, 720) }}>
           {state.status === "loading" && <div className="cl-preview-state" role="status"><LoaderCircle size={20} className="spin" /><span>กำลังโหลดตัวอย่างจาก Meta…</span></div>}
-          {state.status === "error" && <div className="cl-preview-state bad" role="alert"><strong>แสดงตัวอย่างไม่ได้</strong><span>{adsErrorText(state.error, "ลองตำแหน่งอื่นหรือกดดึงข้อมูลใหม่")}</span></div>}
+          {state.status === "error" && <div className="cl-preview-state bad" role="alert"><strong>แสดงตัวอย่างไม่ได้</strong><span>{adsErrorText(state.error, "ลองตำแหน่งอื่นหรือดึงข้อมูลใหม่")}</span></div>}
           {state.status === "ready" && <iframe key={state.src} src={state.src} title={`ตัวอย่างโฆษณา ${row.creative}`} width="540" height={height} loading="lazy" referrerPolicy="no-referrer"
             sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" />}
         </div>

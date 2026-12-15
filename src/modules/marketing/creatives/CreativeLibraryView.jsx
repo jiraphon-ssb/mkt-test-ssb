@@ -1,6 +1,7 @@
+import { SearchField } from "../../../foundation/design/controls.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Image as ImageIcon, Search } from "lucide-react";
+import { Image as ImageIcon } from "lucide-react";
 import { useApp } from "../useMkt.jsx";
 import { useAdsData } from "../ads/useAdsData.js";
 import { AdsSourceNotice } from "../ads/AdsSourceControl.jsx";
@@ -116,7 +117,8 @@ export function CreativeLibraryView() {
     <section className="aw-toolbar aw-toolbar--bare" aria-label="ตัวกรองครีเอทีฟ">
       <header className="aw-header"><div className="aw-title"><h1>คลัง Creative</h1></div>
         <div className="aw-controls">
-          <label className="cl-search ads-search"><Search size={14} aria-hidden="true" /><input type="search" aria-label="ค้นหาครีเอทีฟ" placeholder="ค้นหาชิ้นงานหรือแคมเปญ" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
+          <SearchField className="cl-search ads-search" label="ค้นหาครีเอทีฟ" placeholder="ค้นหาชิ้นงานหรือแคมเปญ"
+            value={query} onChange={setQuery} />
           <Dropdown label="แบรนด์" options={[["all", "ทุกแบรนด์"], ...v.brands.map((item) => [item.id, item.name])]} value={v.brandSel} onChange={setBrand} /><Dropdown label="เรียง" options={[["spend", "ค่าแอดสูงสุด"], ["purchases", "การซื้อสูงสุด"], ["cpa", "ต้นทุนต่อการซื้อต่ำสุด"], ["roas", "ROAS (Meta) สูงสุด"], ["cpl", "ต้นทุนต่อแชทต่ำสุด"], ["ctr", "CTR ทั้งหมด สูงสุด"], ["frequency", "ความถี่เฉลี่ยรายวันสูงสุด"]]} value={sort} onChange={setSort} />
           <details ref={moreRef} className="cl-more"><summary>ตัวกรอง{moreActive ? ` · ${moreActive}` : ""}</summary><div className="cl-more-body"><Dropdown label="ช่องทาง" options={[["all", "ทุกช่องทาง"], ...v.platforms.map((item) => [item, item])]} value={platform} onChange={setPlatform} /><Dropdown label="รูปแบบ" options={[["all", "ทุกรูปแบบ"], ...Object.entries(FORMAT_LABELS)]} value={format} onChange={setFormat} /><Dropdown label="สภาพชิ้นงาน" options={[["all", "ทั้งหมด"], ["fatigue", FATIGUE_LABEL], ["ready", "มีสื่อแล้ว"], ["waiting", "รอสื่อ"]]} value={state} onChange={setState} /><Dropdown label="กฎ" options={[["none", "ไม่ใช้กฎ"], ...(rules.length > 1 ? [["all", "ทุกกฎ"]] : []), ...rules.map((rule) => [rule.id, ruleTitle(rule)])]} value={activeRule} onChange={(next) => setFilters(next === "none" ? { rule: next, outcome: "all" } : { rule: next })} />{v.ruleSummary && <Dropdown label="ผล" options={outcomeOptions(v.ruleSummary)} value={outcome} onChange={setOutcome} />}{ruleFooter}</div></details>
           <DateRangePicker period={period} from={fromShown} to={toShown} max={today} through={v.cutoff} onChange={({ period: nextPeriod, from: nextFrom, to: nextTo }) => setFilters({ period: nextPeriod, from: nextFrom, to: nextTo })} />
@@ -124,8 +126,8 @@ export function CreativeLibraryView() {
       <AdsSourceNotice ads={ads} todayOnly={period === "today"} /><StatusSnapshotNote note={v.statusNote} />
     </section>
     {/* โหลดพัง/กำลังโหลด (อาร์ตเคาะ 26 ก.ย.): ระหว่างโหลดห้ามบอก "ไม่พบชิ้นงาน" หรือ ฿0.00 · ภาพพังบอกตรงๆ พร้อมลองใหม่ */}
-    {(ads.pilot?.creativesFailed || ads.pilot?.mediaFailed) && <div className="cl-alert" role="alert"><span><b>โหลดภาพครีเอทีฟไม่สำเร็จ</b> · ตัวเลขยังถูกต้อง แต่ชิ้นงานยังไม่มีภาพ{ads.pilot?.creativesFailed ? "และอาจแยกเป็นหลายชิ้น" : ""}</span><button type="button" onClick={ads.reload}>ลองใหม่</button></div>}
-    {loadError ? <div className="cl-alert" role="alert"><span><b>โหลดตัวเลขไม่สำเร็จ{(r => r ? ` · ${r}` : "")(adsErrorText(ads.pilot?.error, null))}</b> — ยังแสดงชิ้นงานไม่ได้ ไม่ได้แปลว่าช่วงนี้ไม่มีครีเอทีฟ</span><button type="button" onClick={() => ads.reload?.()}>ลองใหม่</button></div>
+    {(ads.pilot?.creativesFailed || ads.pilot?.mediaFailed) && <div className="cl-alert" role="alert"><span><b>โหลดภาพครีเอทีฟไม่สำเร็จ</b>{ads.pilot?.creativesFailed && " · ชิ้นงานอาจแยกเป็นหลายชิ้น"}</span><button type="button" onClick={ads.reload}>ลองใหม่</button></div>}
+    {loadError ? <div className="cl-alert" role="alert"><span><b>โหลดตัวเลขไม่สำเร็จ{(r => r ? ` · ${r}` : "")(adsErrorText(ads.pilot?.error, null))}</b></span><button type="button" onClick={() => ads.reload?.()}>ลองใหม่</button></div>
     : loading ? <section className="cl-loading" role="status" aria-label="กำลังโหลด"><span>กำลังโหลดชิ้นงาน…</span><div className="cl-grid">{[0, 1, 2, 3].map((i) => <div key={i} className="cl-skeleton" aria-hidden="true" />)}</div></section> : <>
     <div ref={listTop} className="cl-list-top" />
     {v.rows.length ? <>
@@ -133,7 +135,7 @@ export function CreativeLibraryView() {
       <Pagination pager={pager} sizes={PAGE_SIZES} unit="ชิ้นงาน" label="แบ่งหน้า Creative" onChange={() => scrollToList(listTop)} /></>
       : pending
         ? <DataPending label={rangeLabel(fromShown, toShown)} through={v.dataThrough} />
-        : <section className="cl-empty"><ImageIcon size={28} /><strong>ไม่พบชิ้นงานในช่วงนี้</strong><span>ลองเปลี่ยนช่วงเวลาหรือล้างตัวกรอง</span></section>}
+        : <section className="cl-empty"><ImageIcon size={28} /><strong>ไม่พบชิ้นงานในช่วงนี้</strong><span>เปลี่ยนช่วงวันหรือล้างตัวกรอง</span></section>}
     </>}
     {/* หน้าต่างเลื่อน ‹ › ได้ครบทุกชิ้น ไม่หยุดที่ขอบหน้าที่แบ่งไว้ (ชุด B ข้อ 17) */}
     {openIndex != null && <CreativeViewer rows={v.rows} index={openIndex} onIndex={setOpenIndex} onClose={() => setOpenIndex(null)} canPreview={ads.canPreview} campaignStatus={statusIndex} ruleOf={activeRule === "none" ? null : (row) => evaluateCreativeRules(row, rules, activeRule)} />}

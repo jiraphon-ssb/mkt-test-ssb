@@ -33,12 +33,13 @@ export const C = {
   violetSoft: "var(--ssb-violet-soft)",
 };
 
-export const FONT = "'Noto Sans Thai', ui-sans-serif, system-ui, -apple-system, sans-serif";
-export const MONO = "'IBM Plex Mono', 'Noto Sans Thai', ui-monospace, 'SF Mono', Menlo, monospace";
+export const FONT = "var(--font-sans)";
+export const MONO = "var(--font-mono)";
 
-/* สเกลตัวอักษร 6 ระดับ (px — สาย inline style ไม่ใช้ rem เหมือน CSS เดิม) */
-/* สเกลเดียวกับ token กลาง (--fs-*) — xxl = --fs-kpi ของแพลตฟอร์ม ห้ามบวมกว่านี้ */
-export const FS = { xxs: 10, xs: 11, sm: 12, md: 13, lg: 14, xl: 16, xxl: 22 };
+export const FS = {
+  xxs: "var(--text-meta)", xs: "var(--text-meta)", sm: "var(--text-caption)",
+  md: "var(--text-body)", lg: "var(--text-body)", xl: "var(--text-section)", xxl: "var(--text-metric)",
+};
 /* ระยะ 4px grid */
 export const SP = { xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 24 };
 export const R = { sm: 8, md: 12, lg: 16, pill: 999 };
@@ -216,7 +217,6 @@ export function Toaster() {
 /* ---------- scoped style — hover/scrollbar/media query ที่ inline ทำไม่ได้ ---------- */
 export const MktStyles = () => (
   <style>{`
-    .mkt-root { font-family: ${FONT}; color: ${C.text}; }
     .mkt-root *, .mkt-root *::before, .mkt-root *::after { box-sizing: border-box; }
     .mkt-root button:disabled { opacity: .5; cursor: not-allowed; }
     .mkt-row:hover { background: ${C.surface2}; }

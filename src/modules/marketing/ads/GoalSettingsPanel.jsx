@@ -2,9 +2,10 @@
    ตอบสองคำถาม: เดือนนี้ได้เป้าอะไรมาแล้วจากไหน · ยังขาดอะไร — แล้วเติมเองได้ตรงนั้นเลย
    กติกา 18 ก.ย. 69: ค่าที่แก้ที่นี่ชนะค่าที่ดึงมาเสมอ ทีละช่อง ทีละเดือน (ตรรกะอยู่ใน goalOverrides.js)
    เก็บคนละตารางกับเป้าที่ดึงมา ท่อ sync จึงเขียนทับไม่ได้ */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Button, IconButton, SaveButton } from "../../../foundation/design/controls.jsx";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, CircleAlert, CopyPlus, LoaderCircle, Save } from "lucide-react";
+import { ChevronLeft, ChevronRight, CircleAlert, CopyPlus, LoaderCircle } from "lucide-react";
 import { apiClient } from "../../../foundation/data/apiClient.js";
 import { fmtMoney, fmtNum, fmtPct } from "../dash/charts/theme.js";
 import { Dropdown } from "../ui/Dropdown.jsx";
@@ -42,6 +43,58 @@ const displayOf = (value, unit) => {
   return fmtNum(value, 0);
 };
 
+// The sticky label is inside the scrollport. Native focus scrolling alone considers
+// an input hidden behind it visible. Align the entire cell, including its error/reset.
+function revealGoalCell(event) {
+  const box = event.currentTarget;
+  if (box.scrollWidth <= box.clientWidth) return;
+  const cell = event.target.closest("td");
+  const label = cell?.parentElement.querySelector("th[scope=row]");
+  if (!label) return;
+  const { left, right } = cell.getBoundingClientRect();
+  const start = label.getBoundingClientRect().right;
+  const end = box.getBoundingClientRect().left + box.clientLeft + box.clientWidth;
+  const shift = left < start - 1 ? left - start : right > end + 1 ? right - end : 0;
+  if (shift) box.scrollLeft += shift;
+}
+
+function GoalColumns({ count, children }) {
+  const scroll = useRef(null);
+  const [range, setRange] = useState(null);
+  useEffect(() => {
+    const box = scroll.current;
+    const measure = () => {
+      const cell = box.querySelector("thead th");
+      if (!cell || box.scrollWidth <= box.clientWidth + 1) return setRange(null);
+      const width = cell.getBoundingClientRect().width;
+      if (!width) return;
+      const first = Math.round(box.scrollLeft / width);
+      const visible = count - Math.round((box.scrollWidth - box.clientWidth) / width);
+      setRange({ first, last: Math.min(first + visible, count), width });
+    };
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    observer?.observe(box);
+    box.addEventListener("scroll", measure, { passive: true });
+    measure();
+    return () => {
+      observer?.disconnect();
+      box.removeEventListener("scroll", measure);
+    };
+  }, [count]);
+  const step = (by) => { scroll.current.scrollLeft = (range.first + by) * range.width; };
+  return <>
+    {range && <div className="gs-pager">
+      <span aria-live="polite">แบรนด์ {range.first + 1}{range.last > range.first + 1 && `–${range.last}`} จาก {count}</span>
+      <IconButton label="แบรนด์ก่อนหน้า" disabled={!range.first} onClick={() => step(-1)}><ChevronLeft size={17} /></IconButton>
+      <IconButton label="แบรนด์ถัดไป" disabled={range.last >= count} onClick={() => step(1)}><ChevronRight size={17} /></IconButton>
+    </div>}
+    <div className="gs-scroll" style={{ "--brands": count }} ref={scroll} tabIndex={0}
+      onFocus={revealGoalCell} aria-label="ตารางเป้า เลื่อนซ้ายขวาได้">
+      {children}
+    </div>
+  </>;
+}
+
 /** actionsSlot = ช่องปุ่มบนหัวหน้าตั้งค่า (มุมขวาบน) — ปุ่มบันทึกของแท็บนี้ไปอยู่ที่เดียวกับแท็บอื่น
     ไม่ส่งมา (ใช้เดี่ยวๆ / ในเทส) = วางปุ่มในแถบเครื่องมือของตัวเอง */
 export function GoalSettingsPanel({ brands = [], isLead = false, toast, actionsSlot = null }) {
@@ -49,13 +102,15 @@ export function GoalSettingsPanel({ brands = [], isLead = false, toast, actionsS
   const [state, setState] = useState({ status: "loading", goals: [], overrides: [], error: null });
   const [draft, setDraft] = useState({});        // { brandId: { field: ข้อความที่พิมพ์ } }
   const [saving, setSaving] = useState(false);
-  const [savedAt, setSavedAt] = useState(null);
+  const [saveResult, setSaveResult] = useState(null);
+  const latestLoad = useRef(0);
 
   const canEdit = isLead && !state.overrideError;
   const sourceBrands = useMemo(() => brands.filter((brand) => SALES_BRAND_IDS.includes(brand.id)), [brands]);
   const waitingBrands = useMemo(() => brands.filter((brand) => !SALES_BRAND_IDS.includes(brand.id)), [brands]);
 
   const load = useCallback(async (target) => {
+    const request = ++latestLoad.current;
     setState((prev) => ({ ...prev, status: "loading", error: null }));
     let overrideError = null;
     try {
@@ -65,20 +120,28 @@ export function GoalSettingsPanel({ brands = [], isLead = false, toast, actionsS
         apiClient.ads.salesGoals(target),
         apiClient.ads.goalOverrides({ months: [target] }).catch((error) => { overrideError = error; return []; }),
       ]);
+      if (request !== latestLoad.current) return;
       setState({ status: "ready", goals: goals ?? [], overrides: overrides ?? [], error: null, overrideError });
-      setDraft({});                                  // สลับเดือนแล้วต้องไม่เอาค่าที่ค้างในฟอร์มข้ามเดือน
     } catch (error) {
+      if (request !== latestLoad.current) return;
       setState({ status: "error", goals: [], overrides: [], error, overrideError });
     }
   }, []);
-  useEffect(() => { load(month); }, [load, month]);
+  useEffect(() => {
+    setDraft({});
+    setSaveResult(null);
+    load(month);
+  }, [load, month]);
 
   const merged = useMemo(() => mergeGoals(state.goals, state.overrides), [state.goals, state.overrides]);
   const rowOf = useCallback((brandId) => goalRowFor(merged, brandId, month), [merged, month]);
 
   /* ค่าที่อยู่ในช่อง = สิ่งที่พิมพ์ไว้ (ถ้ามี) ไม่งั้นคือค่าที่ใช้จริงตอนนี้ */
   const valueText = (brandId, field) => draft[brandId]?.[field.key] ?? textOf(rowOf(brandId)?.[field.key], field.unit);
-  const setValue = (brandId, key, text) => setDraft((prev) => ({ ...prev, [brandId]: { ...prev[brandId], [key]: text } }));
+  const setValue = (brandId, key, text) => {
+    setSaveResult(null);
+    setDraft((prev) => ({ ...prev, [brandId]: { ...prev[brandId], [key]: text } }));
+  };
 
   /* แปลงฟอร์มทั้งแบรนด์เป็นค่าที่จะบันทึก — เขียน override เฉพาะช่องที่ต่างจากค่าต้นทางจริงๆ
      (พิมพ์เลขเดิมซ้ำ = ไม่สร้าง override ที่ไม่มีความหมาย) */
@@ -111,9 +174,10 @@ export function GoalSettingsPanel({ brands = [], isLead = false, toast, actionsS
   const anyInvalid = dirtyBrands.length > 0 && dirtyBrands.every((brand) => GOAL_EDIT_FIELDS.some((field) => fieldError(brand.id, field)));
 
   const save = async () => {
-    if (!canEdit || saving || !dirty) return;
+    if (!canEdit || saving || !dirty || state.status !== "ready") return;
     setSaving(true);
     const failed = [];
+    const remaining = { ...draft };
     try {
       for (const brand of sourceBrands) {
         if (!draft[brand.id] || !Object.keys(draft[brand.id]).length) continue;
@@ -123,10 +187,13 @@ export function GoalSettingsPanel({ brands = [], isLead = false, toast, actionsS
         try {
           if (hasAny) await apiClient.ads.saveGoalOverride({ brandId: brand.id, month, values });
           else await apiClient.ads.clearGoalOverride(brand.id, month);
+          delete remaining[brand.id];
         } catch (error) { failed.push(`${brand.name} (${adsErrorText(error, "บันทึกไม่สำเร็จ")})`); }
       }
+      // Refresh successful brands, keeping only the unsaved inputs for correction or retry.
+      setDraft(remaining);
+      setSaveResult(failed.length ? "failed" : "saved");
       await load(month);
-      setSavedAt(new Date().toISOString());
       toast?.(failed.length ? `บันทึกไม่ครบ — ${failed.join(" · ")}` : `บันทึกเป้าเดือน ${monthLabel(month)} แล้ว`, failed.length ? "bad" : "ok");
     } finally {
       setSaving(false);
@@ -136,12 +203,14 @@ export function GoalSettingsPanel({ brands = [], isLead = false, toast, actionsS
   /** คัดลอกจากเดือนก่อน — เติมเฉพาะช่องที่เดือนนี้ยังว่าง ไม่ทับของที่ตั้งไว้แล้ว */
   const copyPrev = async () => {
     if (!canEdit) return;
+    const request = latestLoad.current;
     const prev = shiftMonth(month, -1);
     try {
       const [goals, overrides] = await Promise.all([
         apiClient.ads.salesGoals(prev),
         apiClient.ads.goalOverrides({ months: [prev] }),
       ]);
+      if (request !== latestLoad.current) return;
       const prevMerged = mergeGoals(goals ?? [], overrides ?? []);
       const next = { ...draft };
       let filled = 0;
@@ -156,6 +225,7 @@ export function GoalSettingsPanel({ brands = [], isLead = false, toast, actionsS
           filled += 1;
         }
       }
+      if (filled) setSaveResult(null);
       setDraft(next);
       toast?.(filled ? `เติมจากเดือน ${monthLabel(prev)} ให้ ${filled} ช่อง — ตรวจแล้วกดบันทึก` : `เดือน ${monthLabel(prev)} ไม่มีช่องที่เติมให้ได้`, filled ? "ok" : "warn");
     } catch (error) {
@@ -188,12 +258,12 @@ export function GoalSettingsPanel({ brands = [], isLead = false, toast, actionsS
 
   const actions = <>
         {canEdit
-          ? <button type="button" className="acc-save" onClick={save} disabled={!dirty || saving || anyInvalid} aria-busy={saving}
+          ? <SaveButton className="acc-save" onClick={save} dirty={dirty} saved={saveResult === "saved"}
+              failed={saveResult === "failed" && !anyInvalid} busy={saving} disabled={anyInvalid || state.status !== "ready"}
               title={anyInvalid ? "มีช่องที่กรอกไม่ถูก" : !dirty ? "ยังไม่มีอะไรเปลี่ยน" : undefined}>
-              {saving ? <LoaderCircle size={15} className="spin" aria-hidden="true" /> : dirty || !savedAt ? <Save size={15} aria-hidden="true" /> : <Check size={15} aria-hidden="true" />}
-              {saving ? "กำลังบันทึก…" : dirty ? `บันทึกเป้าเดือนนี้ · ${editedCount} ช่อง` : savedAt ? "บันทึกแล้ว" : "บันทึก"}
-            </button>
-          : <span className="gs-readonly">{isLead ? "ดูอย่างเดียวชั่วคราว — ยังบันทึกค่าที่แก้ไม่ได้" : "ดูอย่างเดียว — เฉพาะหัวหน้าทีมแก้เป้าได้"}</span>}
+              {dirty ? "บันทึกเป้าเดือนนี้ · " + editedCount + " ช่อง" : "บันทึก"}
+            </SaveButton>
+          : <span className="gs-readonly">{isLead ? "อ่านอย่างเดียวชั่วคราว" : "เฉพาะหัวหน้าทีมแก้เป้าได้"}</span>}
   </>;
 
   if (state.status === "error") {
@@ -206,20 +276,20 @@ export function GoalSettingsPanel({ brands = [], isLead = false, toast, actionsS
   return <section className="gs" aria-label="ตั้งค่าเป้า">
     {actionsSlot && createPortal(actions, actionsSlot)}
     <header className="gs-bar">
-      <Dropdown label="เดือน" ariaLabel="เดือนของเป้า" options={monthOptions} value={month} onChange={setMonth} active />
-      {canEdit && <button type="button" className="gs-ghost" onClick={copyPrev}><CopyPlus size={14} aria-hidden="true" /> คัดลอกจากเดือนก่อน</button>}
+      <Dropdown label="เดือน" ariaLabel="เดือนของเป้า" options={monthOptions} value={month} onChange={setMonth} disabled={saving} active />
+      {canEdit && <Button size="compact" onClick={copyPrev} disabled={saving || state.status !== "ready"}><CopyPlus size={14} aria-hidden="true" /> คัดลอกจากเดือนก่อน</Button>}
       {!actionsSlot && <span className="gs-bar-end">{actions}</span>}
     </header>
 
     {state.overrideError && <p className="gs-alert" role="alert">
-      <CircleAlert size={15} aria-hidden="true" /> ยังแก้เป้าเองไม่ได้ — {adsErrorText(state.overrideError, "อ่านค่าที่แก้เองไม่สำเร็จ")} · ตอนนี้แสดงเฉพาะเป้าที่ดึงมา
+      <CircleAlert size={15} aria-hidden="true" /> ยังแก้เป้าเองไม่ได้ — {adsErrorText(state.overrideError, "โหลดค่าที่แก้เองไม่สำเร็จ")} · ตอนนี้แสดงเฉพาะเป้าที่ดึงมา
     </p>}
     {state.status === "loading"
       ? <p className="gs-loading" role="status"><LoaderCircle size={14} className="spin" aria-hidden="true" /> กำลังโหลดเป้าเดือน {monthLabel(month)}…</p>
       : <>
         {/* ตารางเดียว: แถว = เป้า · คอลัมน์ = แบรนด์ — เทียบแบรนด์กันได้ในแถวเดียว ช่องว่างเห็นเป็นรูในตาราง
             (เดิมการ์ดแบรนด์ละใบ 4 ใบไล่ลงยาว 1,800px อ่านเทียบกันไม่ได้) */}
-        <div className="gs-scroll" tabIndex={0} aria-label="ตารางเป้า เลื่อนซ้ายขวาได้">
+        <GoalColumns count={columns.length}>
           <table className="gs-table">
             <caption><span>เป้าเดือน {monthLabel(month)}{emptyCount ? <span className="gs-cap-gap"> · ว่าง {emptyCount} ช่อง</span> : " · ครบทุกช่อง"}</span></caption>
             <colgroup><col className="gs-col-label" />{columns.map(({ brand }) => <col key={brand.id} />)}</colgroup>
@@ -250,7 +320,7 @@ export function GoalSettingsPanel({ brands = [], isLead = false, toast, actionsS
                     const note = bad ? "bad" : manual && synced != null && !edited ? "manual" : null;
                     const noteId = note ? `gs-${brand.id}-${key}` : undefined;
                     return <td key={brand.id} className={`${manual ? "is-manual" : ""}${edited ? " is-edited" : ""}${bad ? " is-bad" : ""}`.trim() || undefined}>
-                      <input type="text" inputMode="decimal" autoComplete="off" disabled={!canEdit}
+                      <input type="text" inputMode="decimal" autoComplete="off" disabled={!canEdit || saving}
                         aria-label={`${field.label} · ${brand.name}`} aria-invalid={bad || undefined} aria-describedby={noteId}
                         value={valueText(brand.id, field)} placeholder="—"
                         onChange={(event) => setValue(brand.id, key, event.target.value)} />
@@ -266,7 +336,7 @@ export function GoalSettingsPanel({ brands = [], isLead = false, toast, actionsS
               })}
             </tbody>)}
           </table>
-        </div>
+        </GoalColumns>
 
         <p className="gs-foot">ล้างช่องให้ว่าง = กลับไปใช้ค่าที่ดึงมา
           {waitingBrands.length > 0 && <> · {waitingBrands.map((brand) => brand.name).join(" · ")}: ยังไม่มีแหล่งยอดขาย จึงยังไม่มีเป้าให้ตั้ง</>}</p>

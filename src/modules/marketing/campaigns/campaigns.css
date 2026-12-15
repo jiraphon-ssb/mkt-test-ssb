@@ -5,29 +5,29 @@
 .cp-search { flex: 0 1 240px; min-width: 150px; }
 .cp-search input { width: 100%; min-width: 0; }
 .cp-basis { display: flex; flex-shrink: 0; padding: 2px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); }
-.mkt-root .cp-basis button { min-height: 26px; padding: 0 9px; border-radius: 5px; color: var(--ink-soft); font: inherit; font-size: 11px; cursor: pointer; }
-.mkt-root .cp-basis button.active { background: color-mix(in srgb,var(--aw-accent) 12%,var(--surface)); color: var(--ink); font-weight: 700; box-shadow: 0 1px 2px #00000012; }
+.mkt-root .cp-basis button { min-height: 26px; padding: 0 9px; border-radius: 5px; color: var(--ink-soft); font: inherit; font-size: var(--text-meta); cursor: pointer; }
+.mkt-root .cp-basis button.active { background: color-mix(in srgb,var(--aw-accent) 12%,var(--surface)); color: var(--ink); font-weight: var(--font-weight-bold); box-shadow: 0 1px 2px #00000012; }
 
 
 .cp-list-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 0; }
 .cp-list-head>div { display: flex; align-items: baseline; gap: 8px; }
-.cp-list-head h2 { margin: 0; font-size: 15px; }
-.cp-list-head>div>span { color: var(--ink-soft); font-size: 11px; }
-.cp-sort-select { display: flex; align-items: center; gap: 7px; color: var(--ink-soft); font-size: 11px; }
-.cp-sort-select select { height: 30px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-2); color: var(--ink); padding: 0 8px; font: inherit; font-size: 11px; }
+.cp-list-head h2 { margin: 0; font-size: var(--text-section); }
+.cp-list-head>div>span { color: var(--ink-soft); font-size: var(--text-meta); }
+.cp-sort-select { display: flex; align-items: center; gap: 7px; color: var(--ink-soft); font-size: var(--text-meta); }
+.cp-sort-select select { height: 30px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-2); color: var(--ink); padding: 0 8px; font: inherit; font-size: var(--text-meta); }
 .cp-list-tools { display: flex!important; align-items: center!important; gap: 8px!important; }
 
 /* เกินพื้นที่ = เลื่อนแนวนอนในตาราง ไม่ตัดทิ้ง (เดิมปุ่มเปิดแผงหลุดขอบที่จอ 1024 — ชุด B ข้อ 4) */
 /* คอลัมน์มาจาก JSX (--cp-cols) ตามข้อมูลที่มีจริง — ไม่มีงบ = ไม่มีคอลัมน์งบ (26 ก.ย.) */
 .cp-list-labels,.cp-campaign-row { display: grid; grid-template-columns: var(--cp-cols); gap: 14px; align-items: center; }
-.cp-no-value { color: var(--ink-faint); font-size: 11px; }
+.cp-no-value { color: var(--ink-faint); font-size: var(--text-meta); }
 .cp-empty { display: grid; place-items: center; gap: 5px; min-height: 160px; border: 1px dashed var(--line); border-radius: 10px; color: var(--ink-soft); text-align: center; }
-.cp-empty b { color: var(--ink); font-size: 13px; }.cp-empty span { font-size: 11px; }
+.cp-empty b { color: var(--ink); font-size: var(--text-body); }.cp-empty span { font-size: var(--text-meta); }
 
 .cp-drawer-backdrop { position: fixed; z-index: 90; inset: 0; border: 0; background: #00000073; backdrop-filter: blur(1.5px); cursor: default; animation: cp-fade-in .15s ease-out; }
 .cp-drawer { position: fixed; z-index: 91; top: 0; right: 0; bottom: 0; width: min(720px,calc(100vw - 260px)); border-left: 1px solid var(--line); background: var(--surface-2); box-shadow: -18px 0 48px #00000028; overflow: auto; animation: cp-slide-in .18s ease-out; }
 .cp-drawer>header { position: sticky; z-index: 2; top: 0; display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; padding: 17px 20px; border-bottom: 1px solid var(--line); background: color-mix(in srgb,var(--surface) 94%,transparent); backdrop-filter: blur(12px); }
-.cp-drawer>header span { color: var(--ink-soft); font-size: 11px; }.cp-drawer>header h2 { margin: 4px 0 0; color: var(--ink); font-size: 17px; }
+.cp-drawer>header span { color: var(--ink-soft); font-size: var(--text-meta); }.cp-drawer>header h2 { margin: 4px 0 0; color: var(--ink); font-size: var(--text-section); }
 .mkt-root .cp-drawer>header:not(.cd-head) button { display: grid; place-items: center; width: 32px; height: 32px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); color: var(--ink-soft); cursor: pointer; }
 .cp-drawer-content { padding: 18px 20px 28px; }
 @keyframes cp-slide-in { from { transform: translateX(18px); opacity: .6; } }
@@ -40,7 +40,7 @@
 @media (max-width: 960px) {
   .cp-campaign-list { border: 0; display: grid; gap: 10px; overflow: visible; }
   /* หัวคอลัมน์ซ่อนตั้งแต่ 960 → ป้ายหน้าตัวเลขต้องขึ้นตั้งแต่ 960 ด้วย (เดิมขึ้นแค่ ≤700 · จอ 701–960 ไม่รู้ว่าเลขไหนคืออะไร) */
-  .cp-metric::before { content: attr(data-label); color: var(--ink-faint); font-size: 11px; }
+  .cp-metric::before { content: attr(data-label); color: var(--ink-faint); font-size: var(--text-meta); }
   .cp-campaign { border: 1px solid var(--line)!important; border-radius: 10px; overflow: hidden; }
   .cp-campaign-row { grid-template-columns: repeat(4,1fr) 32px; gap: 14px; }
   .cp-campaign-name { grid-column: 1/-2; }.cp-expand { grid-column: 5; grid-row: 1; }
@@ -54,7 +54,7 @@
   /* ตัวเลขเคยถูกจัดลงคอลัมน์ปุ่ม 32px แล้วโดนตัด (ROAS "2.45x") — ปุ่มขยายลอยมุมขวาบน ตัวเลขใช้ 2 คอลัมน์เต็ม */
   .cp-campaign-row { position: relative; grid-template-columns: repeat(2,minmax(0,1fr)); }
   .cp-campaign-name { grid-column: 1/-1; padding-right: 40px; }.cp-expand { position: absolute; top: 10px; right: 10px; }
-  .cp-metric::before { content: attr(data-label); color: var(--ink-faint); font-size: 11px; }
+  .cp-metric::before { content: attr(data-label); color: var(--ink-faint); font-size: var(--text-meta); }
   .cp-drawer { width: 100vw; }
 }
 
@@ -66,40 +66,40 @@
 @media (min-width: 961px) { .cp-drawer { width:min(860px,calc(100vw - 240px)); } }
 .cp-drawer>header.cd-head { align-items:center; }
 .cd-head-text { display:grid; gap:4px; justify-items:start; min-width:0; }
-.cd-head-text > span { color:var(--ink-soft); font-size:12px; }
-.cd-head-text h2 { margin:0 !important; font-size:18px !important; line-height:1.35; overflow-wrap:anywhere; }
+.cd-head-text > span { color:var(--ink-soft); font-size:var(--text-caption); }
+.cd-head-text h2 { margin:0 !important; font-size:var(--text-section) !important; line-height:var(--leading-title); overflow-wrap:anywhere; }
 .cd-head-text .cv-pill { margin-top:4px; }
 .cp-detail-body { display:grid; gap:16px; }
 
 
 .cd-kpis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
 .cd-kpi { display:grid; gap:4px; align-content:start; padding:12px 14px; border:1px solid var(--line); border-radius:12px; background:var(--surface); }
-.cd-kpi > span { color:var(--ink-soft); font-size:12px; }
-.cd-kpi > b { color:var(--ink); font-size:21px; font-weight:700; letter-spacing:-.01em; font-variant-numeric:tabular-nums; line-height:1.2; }
+.cd-kpi > span { color:var(--ink-soft); font-size:var(--text-caption); }
+.cd-kpi > b { color:var(--ink); font-size:var(--text-value); font-weight:var(--font-weight-bold); letter-spacing:-.01em; font-variant-numeric:tabular-nums; line-height:1.2; }
 .cd-kpi.bad > b { color:var(--bad-text); }
-.cd-delta { color:var(--ink-soft); font-size:11.5px; font-variant-numeric:tabular-nums; }
+.cd-delta { color:var(--ink-soft); font-size:var(--text-meta); font-variant-numeric:tabular-nums; }
 .cd-delta.good { color:var(--ok-text); } .cd-delta.bad { color:var(--bad-text); }
-.cd-compare { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 16px; margin:-6px 0 0; color:var(--ink-soft); font-size:13px; }
+.cd-compare { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 16px; margin:-6px 0 0; color:var(--ink-soft); font-size:var(--text-body); }
 .cd-compare:empty { display:none; }
 .cd-compare a { margin-left:auto; color:var(--ink); text-decoration:underline; text-underline-offset:3px; }
 .cp-creative-section { display:grid; gap:12px; }
 .cd-more .cd-lists { margin:0 0 12px; }
-.op .cd-list h3 { margin:0 0 6px; color:var(--ink); font:600 var(--fs-sub)/1.3 var(--font-display); }
+.op .cd-list h3 { margin:0 0 6px; color:var(--ink); font:var(--font-weight-semibold) var(--text-caption)/var(--leading-title) var(--font-sans); }
 
 .cd-lists { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
 .cd-list { padding:12px 14px; border:1px solid var(--line); border-radius:12px; background:var(--surface); }
-.cd-list h3 { margin:0 0 6px; color:var(--ink); font-size:12.5px; font-weight:700; }
+.cd-list h3 { margin:0 0 6px; color:var(--ink); font-size:var(--text-caption); font-weight:var(--font-weight-bold); }
 .cd-list ul { margin:0; padding:0; list-style:none; }
-.cd-list li { display:flex; justify-content:space-between; align-items:baseline; gap:10px; padding:7px 0; border-top:1px solid var(--line); font-size:12.5px; }
+.cd-list li { display:flex; justify-content:space-between; align-items:baseline; gap:10px; padding:7px 0; border-top:1px solid var(--line); font-size:var(--text-caption); }
 .cd-list li:first-child { border-top:0; }
 .cd-list li span { color:var(--ink-soft); }
-.cd-list li b { color:var(--ink); font-weight:650; font-variant-numeric:tabular-nums; text-align:right; }
+.cd-list li b { color:var(--ink); font-weight:var(--font-weight-semibold); font-variant-numeric:tabular-nums; text-align:right; }
 
 @media (max-width:900px) { .cd-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); } .cd-lists { grid-template-columns:1fr; } }
 
 /* มุมกลุ่มเป้าหมาย — รายชื่อแคมเปญข้างในกลุ่ม (26 ก.ย.) */
 
-.mkt-root .cp-load-failed button, .cp-load-failed button { margin-top:6px; min-height:34px; padding:0 14px; border:1px solid var(--line); border-radius:99px; background:var(--surface); color:var(--ink); font:inherit; font-size:12.5px; font-weight:650; cursor:pointer; }
+.mkt-root .cp-load-failed button, .cp-load-failed button { margin-top:6px; min-height:34px; padding:0 14px; border:1px solid var(--line); border-radius:99px; background:var(--surface); color:var(--ink); font:inherit; font-size:var(--text-caption); font-weight:var(--font-weight-semibold); cursor:pointer; }
 .cp-load-failed b { color:var(--bad-text); }
 
 /* ── รื้อ UI 9 ธ.ค. 69 (mockup docs/mockups/campaigns-2026-12-09) ─────────────────────────────
@@ -116,43 +116,43 @@
 .cp-workspace>.cp-list-head { padding: 0 22px 14px; }
 .cp-workspace>.cp-empty { margin: 0 22px 18px; }
 .cp-workspace .pgn, .cp-workspace>nav { padding: 0 22px; }
-.cp-list-head h2 { font-family: var(--font-display); font-size: 16px; font-weight: 600; }
+.cp-list-head h2 { font-family: var(--font-sans); font-size: var(--text-section); font-weight: var(--font-weight-semibold); }
 .cp-campaign-list { border-top: 1px solid var(--line); overflow-x: auto; overflow-y: hidden; }
 .cp-list-labels,.cp-campaign-row { min-width: 940px; }
-.cp-list-labels { padding: 10px 22px; border-bottom: 1px solid var(--line); color: var(--ink-faint); font-size: 12px; white-space: nowrap; }
+.cp-list-labels { padding: 10px 22px; border-bottom: 1px solid var(--line); color: var(--ink-faint); font-size: var(--text-caption); white-space: nowrap; }
 .cp-list-labels>:is(.cp-lbl--spend,.cp-lbl--leads,.cp-lbl--cpl,.cp-lbl--roas,.cp-lbl--ctr,.cp-lbl--freq) { justify-self: end; text-align: right; }
 .mkt-root .cp-sort { display: inline-flex; align-items: center; gap: 4px; min-height: 24px; padding: 0; border: 0; background: none; color: inherit; font: inherit; white-space: nowrap; cursor: pointer; }
 .mkt-root .cp-sort:hover, .mkt-root .cp-sort[aria-pressed=true] { color: var(--ink); }
-.mkt-root .cp-sort[aria-pressed=true] { font-weight: 600; }
+.mkt-root .cp-sort[aria-pressed=true] { font-weight: var(--font-weight-semibold); }
 .mkt-root .cp-sort:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 3px; }
 .cp-campaign { border-bottom: 1px solid var(--line); background: transparent; transition: background-color .12s ease; }
 .cp-campaign:hover { background: color-mix(in srgb, var(--ink) 2.5%, transparent); }
 .cp-campaign.open { background: var(--plan-tint); }
 .cp-campaign-row { min-height: 62px; padding: 10px 22px; cursor: pointer; }
 .cp-campaign-name { display: grid; grid-template-columns: 22px minmax(0,1fr); gap: 12px; align-items: center; min-width: 0; }
-.cp-campaign-name h3 { margin: 0; overflow: hidden; color: var(--ink); font-size: 13.5px; font-weight: 500; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
-.cp-campaign-name p { margin: 1px 0 0; overflow: hidden; color: var(--ink-faint); font-size: 12px; line-height: 1.45; text-overflow: ellipsis; white-space: nowrap; }
+.cp-campaign-name h3 { margin: 0; overflow: hidden; color: var(--ink); font-size: var(--text-body); font-weight: var(--font-weight-medium); line-height: var(--leading-label); text-overflow: ellipsis; white-space: nowrap; }
+.cp-campaign-name p { margin: 1px 0 0; overflow: hidden; color: var(--ink-faint); font-size: var(--text-caption); line-height: var(--leading-label); text-overflow: ellipsis; white-space: nowrap; }
 .cp-tired { color: var(--warn-text); }
 .cp-metric { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.cp-metric>b { color: var(--ink); font-family: var(--font-display); font-size: 14.5px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cp-metric>b { color: var(--ink); font-family: var(--font-display); font-size: var(--text-body); font-weight: var(--font-weight-semibold); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .cp-num { align-items: flex-end; text-align: right; }
-.cp-delta { color: var(--ink-faint); font-family: var(--font-display); font-size: 12px; white-space: nowrap; }
+.cp-delta { color: var(--ink-faint); font-family: var(--font-display); font-size: var(--text-caption); white-space: nowrap; }
 /* งบเดือน: แถบใช้ไป + ขีดน้ำเงิน = ควรถึงวันนี้ */
 .cp-bud-line { display: grid; grid-template-columns: minmax(60px,1fr) 40px; align-items: center; gap: 10px; }
-.cp-bud-line>b { color: var(--ink); font-family: var(--font-display); font-size: 13px; font-weight: 600; text-align: right; }
+.cp-bud-line>b { color: var(--ink); font-family: var(--font-display); font-size: var(--text-body); font-weight: var(--font-weight-semibold); text-align: right; }
 .cp-track { position: relative; height: 6px; border-radius: 3px; background: var(--track); }
 .cp-track>i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--color-zinc-400); }
 .cp-track>s { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--plan); }
 .mkt-root .cp-expand { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 7px; background: none; color: var(--ink-faint); cursor: pointer; }
 .mkt-root .cp-expand:hover { background: var(--surface-2); color: var(--ink); }
 .cp-expand svg { transform: none; }
-.cp-no-value { color: var(--ink-faint); font-size: 12px; }
+.cp-no-value { color: var(--ink-faint); font-size: var(--text-caption); }
 
 /* ≤1180 (เช่น 1024) ตารางแถวเดียวไม่พอ → การ์ดต่อแถว ไม่เลื่อนข้าง (ชุด B ข้อ 4: ต้องพอดีจอ 1024) */
 @media (max-width: 1180px) {
   .cp-list-labels { display: flex; flex-wrap: wrap; gap: 4px 16px; }
   .cp-list-labels>span { display: none; }
-  .cp-metric::before { content: attr(data-label); color: var(--ink-faint); font-size: 11px; }
+  .cp-metric::before { content: attr(data-label); color: var(--ink-faint); font-size: var(--text-meta); }
   .cp-campaign-row { position: relative; }
   .cp-campaign-name { grid-column: 1 / -1; padding-right: 40px; }
   .mkt-root .cp-expand { position: absolute; top: 12px; right: 14px; }
@@ -164,8 +164,6 @@
   .cp-num { align-items: flex-start; text-align: left; }
   .cp-bud { grid-column: span 2; }
   .cp-bud::before { grid-column: 1 / -1; }
-}
-@media (max-width: 960px) {
 }
 @media (max-width: 700px) {
   .cp-workspace { padding: 14px 0 4px; }
@@ -183,8 +181,8 @@
 /* ชื่อเป็นทางลงชั้น · รายละเอียดเป็นปุ่มท้ายแถว */
 .cp .cp-list-title { display: grid; gap: 5px; }
 .cp .cp-list-title > div { display: flex; align-items: baseline; gap: 10px; }
-.cp .cp-list-title > div > span { color: var(--ink-soft); font-size: var(--fs-meta); }
-.cp .cp-list-title p { margin: 0; color: var(--ink-soft); font-size: var(--fs-meta); }
+.cp .cp-list-title > div > span { color: var(--ink-soft); font-size: var(--text-meta); }
+.cp .cp-list-title p { margin: 0; color: var(--ink-soft); font-size: var(--text-meta); }
 .cp .cp-campaign-name h3 button { display: block; max-width: 100%; overflow: hidden; padding: 3px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .cp .cp-campaign-name h3 button:hover { color: var(--color-plan-200); }
 .cp .cp-campaign-name h3 button:focus-visible, .cp .cp-expand:focus-visible { outline: 2px solid var(--color-plan-400); outline-offset: 3px; border-radius: 4px; }

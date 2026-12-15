@@ -1,3 +1,4 @@
+import { Button, TextField } from "../../../foundation/design/controls.jsx";
 import { isoDay } from "../adsScope.js";
 /* หน้า "บิล & กระทบยอด" (spec docs/superpowers/specs/2026-09-22-billing-recon.md)
    ทำให้ง่ายลง 29 ก.ย. (อาร์ต: "ใช้งานยาก เอาให้ง่ายกว่าเดิม ไม่ต้องอะไรเยอะ") — คอลัมน์เดียว 3 ส่วน:
@@ -164,7 +165,7 @@ function ConfirmForm({ row, month, onSaved, onCancel }) {
     finally { setSaving(false); }
   };
   if (pending) return <div className="bl-confirm bl-confirm--check" role="group" aria-label="ยืนยันบันทึกผลตรวจ">
-    <b>ตรวจก่อนบันทึก — บันทึกแล้วแก้ไม่ได้</b>
+    <b>บันทึกแล้วแก้ไม่ได้</b>
     <dl>
       <div><dt>ยอดก่อน VAT ตามใบแจ้งยอด</dt><dd>{pending.statement == null ? "ไม่ได้กรอก" : money(pending.statement)}</dd></div>
       <div><dt>หมายเหตุ</dt><dd>{pending.note || "—"}</dd></div>
@@ -179,15 +180,13 @@ function ConfirmForm({ row, month, onSaved, onCancel }) {
   return <div className="bl-confirm">
     {/* ระบบเทียบกับค่าแอดก่อน VAT — ต้องบอก ไม่งั้นบัญชีกรอกยอดรวม VAT แล้วขึ้น "ต้องตรวจ" ผิด (ทดสอบแบบผู้ใช้จริง) */}
     <div className="bl-confirm-fields">
-      <label><span>ยอดก่อน VAT ตามใบแจ้งยอด</span>
-        <input type="text" inputMode="decimal" aria-label="ยอดก่อน VAT ตามใบแจ้งยอด" placeholder="ไม่กรอกก็ได้ เช่น 180,900"
-          value={statementText} onChange={(e) => setStatementText(e.target.value)} /></label>
-      <label><span>หมายเหตุ</span>
-        <input type="text" aria-label="หมายเหตุ" placeholder="เช่น เทียบใบแจ้งยอดแล้ว"
-          value={note} onChange={(e) => setNote(e.target.value)} /></label>
+      <TextField label="ยอดก่อน VAT ตามใบแจ้งยอด" inputMode="decimal" placeholder="เช่น 180,900 (ไม่บังคับ)"
+        value={statementText} onChange={(e) => setStatementText(e.target.value)} />
+      <TextField label="หมายเหตุ" placeholder="เช่น เทียบใบแจ้งยอดแล้ว"
+        value={note} onChange={(e) => setNote(e.target.value)} />
     </div>
     {error && <p className="bl-error" role="alert">{error}</p>}
-    {empty && <p className="bl-hint">กรอกยอดใบแจ้งยอดหรือหมายเหตุอย่างน้อยหนึ่งอย่างก่อนบันทึก</p>}
+    {empty && <p className="bl-hint">กรอกยอดตามใบแจ้งยอดหรือหมายเหตุ</p>}
     <div className="bl-confirm-actions">
       <button type="button" disabled={empty} onClick={review}>บันทึกผลตรวจ</button>
       {!empty && <button type="button" className="bl-ghost" onClick={() => onCancel?.()}>ล้างที่กรอก</button>}
@@ -235,7 +234,7 @@ function SumSkeleton() {
 }
 
 export function BillingView({ month: initialMonth }) {
-  const { data } = useApp();
+  const { data, demo } = useApp();
   const { user } = useAuth();
   /* บิลจัดสรรรายการตัดบัตรที่คร่อมเดือนด้วยค่าแอดทุกวันที่โหลดไว้ → ต้องการทั้งหน้าต่าง (เท่าเดิม ไม่ลดช่วง) */
   const ads = useAdsData({ needFrom: FULL_FACTS_WINDOW, media: true });   // ภาพย่อในใบเสร็จ
@@ -249,14 +248,14 @@ export function BillingView({ month: initialMonth }) {
   const isLead = user?.role === "team_lead";
 
   useEffect(() => {
-    if (!isLead) return;
+    if (!isLead || demo) return;
     let alive = true;
     setRemote((r) => ({ ...r, status: "loading" }));
     Promise.all([apiClient.ads.accountSnapshots(), apiClient.ads.billingReviews(month), apiClient.ads.billingCharges(month)])
       .then(([snapshots, reviews, charges]) => { if (alive) setRemote({ status: "ready", snapshots, reviews, charges }); })
       .catch(() => { if (alive) setRemote({ status: "error", snapshots: [], reviews: [], charges: [] }); });
     return () => { alive = false; };
-  }, [month, isLead, reloadKey]);
+  }, [month, isLead, demo, reloadKey]);
 
   const thisMonth = monthIso(new Date());
   const atLatestMonth = month >= thisMonth;
@@ -307,7 +306,11 @@ export function BillingView({ month: initialMonth }) {
     ? (ads.cards ?? []).filter((c) => Number(c?.metrics?.spend) > 0).map((c) => String(c.fact_date ?? "").slice(0, 10)).filter((d) => d.startsWith(month.slice(0, 7))).sort().at(-1) : null;
 
   /* การเงินบริษัท — จำกัดตามข้อเคาะ 22 ก.ย. · RLS ฝั่งฐานปิดข้อมูลอยู่แล้ว หน้านี้แค่ไม่หลอกให้กดต่อ */
-  if (!isLead) return <main className="aw bl"><section className="aw-panel"><p>หน้านี้เปิดให้เฉพาะหัวหน้าทีม (team_lead)</p></section></main>;
+  if (!isLead) return <main className="aw bl"><section className="aw-panel"><p>เฉพาะหัวหน้าทีมเท่านั้น</p></section></main>;
+
+  if (demo) return <main className="aw bl">
+    <section className="aw-panel"><h1>บิลค่าแอด</h1><p className="bl-notice" role="status">บิลและการกระทบยอดใช้ข้อมูลจริงเท่านั้น</p></section>
+  </main>;
 
   const ready = remote.status === "ready";
   const paid = ready && allBills.totals.chargedCount > 0 ? allBills.totals.charged : null;
@@ -339,10 +342,10 @@ export function BillingView({ month: initialMonth }) {
           <h1>บิลค่าแอด</h1>
           {/* ตั้งแต่มีค่าแอด Google/ChatGPT ในระบบ ต้องบอกว่าหน้านี้ไม่ได้รวม ไม่งั้นคนอ่านจะนึกว่าครบทั้งบัตร
               เขียนเป็นภาษาคน ไม่พูดถึงวิธีที่ข้อมูลเข้าระบบ — กติกาเดิมของหน้านี้คือห้ามมีศัพท์ระบบ (billingView.component.test.jsx) */}
-          <p className="bl-scope">ยอดที่ Meta ตัดบัตรจริง ดึงใหม่ทุกเช้า {DAILY_RUN_LABEL} · นับเฉพาะ <b>Meta</b> — ค่าแอด Google Ads และ ChatGPT Ads ไม่รวมอยู่ในหน้านี้</p>
+          <p className="bl-scope">ยอดตัดบัตร · นับเฉพาะ <b>Meta</b> ไม่รวม Google Ads และ <span className="ui-unit">ChatGPT Ads</span><span className="ui-separator"> · </span><span className="ui-line">อัปเดต {DAILY_RUN_LABEL} น.</span></p>
         </div>
         <div className="aw-controls bl-head-actions">
-          {!atLatestMonth && <button type="button" className="bl-btn" onClick={() => setMonth(thisMonth)}>เดือนนี้</button>}
+          {!atLatestMonth && <Button onClick={() => setMonth(thisMonth)}>เดือนนี้</Button>}
           <div className="bl-month" role="group" aria-label="เลือกรอบเดือน">
             <button type="button" aria-label="เดือนก่อนหน้า" onClick={() => setMonth((x) => shiftMonth(x, -1))}><ChevronLeft size={16} aria-hidden="true" /></button>
             <b aria-live="polite">{model.rangeLabel}</b>
@@ -356,10 +359,10 @@ export function BillingView({ month: initialMonth }) {
     {notes.map((text) => <p key={text} className="aw-key bl-note">{text}</p>)}
     {spendState === "error" && <div className="bl-alert" role="alert">
       <AlertTriangle size={16} aria-hidden="true" />
-      <span><b>โหลดค่าแอดไม่สำเร็จ</b> — ตัวเลขจึงยังไม่แสดง ไม่ได้แปลว่าเดือนนี้ไม่มีค่าแอด</span>
+      <span><b>โหลดค่าแอดไม่สำเร็จ</b></span>
       <button type="button" onClick={() => ads.reload?.()}>ลองใหม่</button>
     </div>}
-    {spendState === "mock" && <p className="bl-notice" role="status">หน้าหลักกำลังแสดงข้อมูลจำลอง — หน้าบิลไม่เอาตัวเลขจำลองมากระทบยอด สลับเป็นข้อมูลจริงก่อนจึงจะเห็นตัวเลข</p>}
+    {spendState === "mock" && <p className="bl-notice" role="status">กระทบยอดไม่ได้ในโหมดข้อมูลจำลอง</p>}
     {remote.status === "error" && <div className="bl-alert" role="alert">
       <AlertTriangle size={16} aria-hidden="true" />
       <span><b>ยอดค้างและผลตรวจโหลดไม่สำเร็จ</b>{spendKnown ? " — ตัวเลขค่าแอดยังถูกต้อง" : ""}</span>
@@ -388,7 +391,7 @@ export function BillingView({ month: initialMonth }) {
         <ul>{issues.map((x) => <li key={x.key}>
           <span className={`bl-level ${LEVEL[x.tone]?.[0] ?? "warn"}`}>{LEVEL[x.tone]?.[1] ?? "เตือน"}</span>
           <span className="bl-issue-text">{x.text}</span>
-          {x.account ? <button type="button" className="bl-btn" onClick={() => pickAccount(x.account)}>ดูใบเสร็จ</button> : <span />}
+          {x.account ? <Button onClick={() => pickAccount(x.account)}>ดูใบเสร็จ</Button> : <span />}
         </li>)}</ul>
       </div>}
     </section>}
@@ -399,8 +402,8 @@ export function BillingView({ month: initialMonth }) {
         <h2 id="bl-receipts-title" tabIndex={-1}>ใบเสร็จ{scopeName && <span> · {scopeName}</span>}</h2>
         <div className="bl-receipts-actions">
           <a className="bl-link" href={scope ? billingHubUrl(scope) : HUB} target="_blank" rel="noreferrer">Billing hub <ExternalLink size={13} aria-hidden="true" /></a>
-          <button type="button" className="bl-btn" disabled={!items.length} onClick={() => downloadText(csvName, billListCsv(items))}>
-            <Download size={14} aria-hidden="true" /> ดาวน์โหลด CSV</button>
+          <Button disabled={!items.length} onClick={() => downloadText(csvName, billListCsv(items))}>
+            <Download size={14} aria-hidden="true" /> ดาวน์โหลด CSV</Button>
         </div>
       </header>
       <div className={`bl-receipts-body${chips.length ? " has-rail" : ""}`}>
@@ -408,7 +411,7 @@ export function BillingView({ month: initialMonth }) {
           markFor={(id, name) => <BrandMark brand={brandFor(id, name)} size={28} />} />}
         <div className="bl-receipts-main">
           {ready ? <ReceiptList key={`${month}|${scope ?? "all"}`} items={items} known={spendKnown} markFor={markFor} onOpen={sheet.show}
-            emptyText={scope && allBills.items.length ? `${scopeName} ยังไม่มีบิลใน ${model.rangeLabel} — บัญชีอื่นมี ${allBills.items.length} รายการ (กด "ทั้งหมด" เพื่อดู)` : `เดือนนี้ยังไม่มีรายการตัดบัตร — ระบบดึงจาก Meta ทุกวันตอน ${DAILY_RUN_LABEL} น. (หรือกด "ดึงยอดค้างบัญชีแอด" ในหน้าสถานะ Sync เพื่อดึงเดี๋ยวนี้)`} />
+            emptyText={scope && allBills.items.length ? `${scopeName} ยังไม่มีบิลใน ${model.rangeLabel} — บัญชีอื่นมี ${allBills.items.length} รายการ` : `เดือนนี้ยังไม่มีรายการตัดบัตร · อัปเดตได้ที่สถานะ Sync`} />
             : <p className="aw-key bl-empty">{remote.status === "error" ? "โหลดรายการใบเสร็จไม่สำเร็จ" : "กำลังโหลดใบเสร็จ…"}</p>}
           {ready && items.length > 0 && <p className="bl-total"><span>รวมที่ตัดสำเร็จ {items.filter((i) => i.kind === "charge").length} ใบ</span><b>{money(listTotal)}</b></p>}
         </div>
@@ -419,7 +422,7 @@ export function BillingView({ month: initialMonth }) {
     {ready && <details className="bl-card bl-acct">
       <summary><span className="bl-acct-title">เทียบกับค่าแอด และบันทึกผลตรวจ <small>สำหรับฝ่ายบัญชี</small></span><ChevronDown size={16} aria-hidden="true" /></summary>
       <div className="bl-acct-body">
-        {spendKnown && model.rows.length > 0 && <div className="aw-table-scroll"><table className="bl-accounts" aria-label="กระทบยอดรายบัญชี">
+        {spendKnown && model.rows.length > 0 && <div className="aw-table-scroll ui-report" tabIndex={0} role="region" aria-label="ยอดตามบัญชี"><table className="bl-accounts" aria-label="กระทบยอดรายบัญชี">
           <thead><tr><th scope="col">บัญชี</th><th scope="col" className="num">ค่าแอด</th><th scope="col" className="num">ตัดบัตร</th>{model.current && <th scope="col" className="num">ยอดค้างใน Meta</th>}<th scope="col">สถานะ</th></tr></thead>
           <tbody>{model.rows.map((r) => <tr key={r.external_account_id} data-row className={scope === r.external_account_id ? "is-picked" : undefined}>
             <th scope="row">{nameOf(r)}<small>{r.connected ? ` …${r.external_account_id.slice(-4)}` : " ยังไม่ได้เชื่อมเข้าระบบ"}</small></th>
@@ -432,7 +435,7 @@ export function BillingView({ month: initialMonth }) {
         {(model.offSystemIdle.length > 0 || model.offSystemUnknown?.length > 0 || (spendThrough && spendThrough < today)) && <div className="bl-acct-notes">
           {model.offSystemIdle.length > 0 && <p className="aw-key">บัญชีนอกระบบที่เดือนนี้ไม่ได้ใช้เงิน {model.offSystemIdle.length} บัญชี · {model.offSystemIdle.map((a) => a.accountName).join(" · ")}</p>}
           {model.offSystemUnknown?.length > 0 && <p className="aw-key">บัญชีนอกระบบที่เดือนนี้ไม่มียอดและไม่ถูกตัดบัตร {model.offSystemUnknown.length} บัญชี · {model.offSystemUnknown.map((a) => a.accountName).join(" · ")}</p>}
-          {spendThrough && spendThrough < today && <p className="aw-key">ค่าแอดเดือนนี้นับถึง {dayTh(spendThrough)} (ดึงวันละครั้งตอนเช้า)</p>}
+          {spendThrough && spendThrough < today && <p className="aw-key">ค่าแอดเดือนนี้นับถึง {dayTh(spendThrough)}</p>}
         </div>}
 
         <div className="bl-acct-grid">
@@ -440,7 +443,7 @@ export function BillingView({ month: initialMonth }) {
           {/* ผลตรวจรายบัญชี (อาร์ตเคาะ 29 ก.ย.) · เลือกบัญชีจากรางบัญชีก่อน · append-only ใช้ผลใหม่สุด */}
           <div className="bl-review">
             <h3>บันทึกผลตรวจ{picked ? ` · ${nameOf(picked)}` : ""}</h3>
-            {!picked ? <p className="aw-key">เลือกบัญชีจากปุ่มในส่วนใบเสร็จก่อน แล้วค่อยบันทึกผลตรวจของบัญชีนั้น</p> : <>
+            {!picked ? <p className="aw-key">เลือกบัญชีในส่วนใบเสร็จก่อนบันทึกผลตรวจ</p> : <>
               <p className="aw-key">{picked.review ? `ล่าสุด: ${picked.review.verdict === "match" ? "ตรง" : "มีหมายเหตุ"} · ${picked.review.reviewer}` : "ยังไม่ได้ตรวจเดือนนี้"}
                 {picked.statement != null && ` · ใบแจ้งยอด ${money(picked.statement)} ${STATUS_TEXT[picked.status] ?? ""}${picked.diff != null ? ` (${signed(picked.diff)} · ${fmtNum((picked.diffPct ?? 0) * 100, 2)}%)` : ""}`}</p>
               <ConfirmForm key={formKey} row={picked} month={month} onCancel={() => setFormKey((k) => k + 1)}
@@ -448,7 +451,10 @@ export function BillingView({ month: initialMonth }) {
             </>}
           </div>
         </div>
-        <p className="aw-key bl-foot">VAT ภ.พ.36 = 7% ของยอดที่จ่าย (ไม่นับบัญชีที่ Meta เก็บ VAT แล้ว) เป็นค่าประมาณ · ระบบไม่รู้ว่า Meta ตัดบัตรตอนไหนของวัน การแบ่งยอดตามวันจึงเป็นค่าประมาณ · เทียบใบแจ้งยอด ≤ 0.50% ตรงกัน · ≤ 2.00% ต่างเล็กน้อย · ผลตรวจแก้ย้อนหลังไม่ได้</p>
+        <p className="aw-key bl-foot">VAT ภ.พ.36 = 7% ของยอดที่จ่าย (ไม่นับบัญชีที่ Meta เก็บ VAT แล้ว) เป็นค่าประมาณ<span className="ui-separator"> · </span>
+          <span className="ui-line">ระบบไม่รู้ว่า Meta ตัดบัตรตอนไหนของวัน การแบ่งยอดตามวันจึงเป็นค่าประมาณ</span><span className="ui-separator"> · </span>
+          <span className="ui-line">เทียบใบแจ้งยอด <span className="ui-unit">≤ 0.50% ตรงกัน</span> · <span className="ui-unit">≤ 2.00% ต่างเล็กน้อย</span></span><span className="ui-separator"> · </span>
+          <span className="ui-line">ผลตรวจแก้ย้อนหลังไม่ได้</span></p>
       </div>
     </details>}
 

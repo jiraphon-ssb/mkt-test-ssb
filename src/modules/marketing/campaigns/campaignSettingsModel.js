@@ -177,9 +177,9 @@ export function explorerSettings(node, budget, campaignMeta = null) {
   if (node.snapshots?.length) {
     data.stamp = "บันทึกล่าสุด " + settingTime(node.snapshots[0].last_seen_at ?? node.snapshots[0].observed_at);
     data.note = node.snapshots[0].example
-      ? "ตัวอย่างการตั้งค่าเท่านั้น ไม่มีข้อมูลผลงานของรายการนี้"
+      ? "ตัวอย่างการตั้งค่า · ไม่มีข้อมูลผลงาน"
       : node.platform === "ChatGPT Ads"
-      ? "ข้อมูลจากรายงานที่เชื่อมไว้ รายงานนี้ไม่มีรายละเอียดการตั้งค่าการส่งโฆษณา"
+      ? "รายงานนี้ไม่มีข้อมูลการตั้งค่าการส่งโฆษณา"
       : null;
   }
   /* คำสถานะจากข้อมูลการตั้งค่าเดิม ("เปิดอยู่") ให้ตรงกับตาราง */

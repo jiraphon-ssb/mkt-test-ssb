@@ -12,13 +12,13 @@
 .mkt-root .cl-media--none, .mkt-root .cl-media[data-state="error"] { background:color-mix(in srgb,var(--surface-2) 55%,var(--surface)); }
 .mkt-root .cl-media-fallback { position:absolute; inset:0; z-index:3; display:grid; place-content:center; justify-items:center; gap:4px; padding:16px 52px; color:var(--ink-soft); text-align:center; }
 .mkt-root .cl-media-fallback svg { margin-bottom:4px; color:var(--ink-faint,var(--ink-soft)); }
-.mkt-root .cl-media-fallback b { color:var(--ink); font-size:13px; font-weight:650; }
-.mkt-root .cl-media-fallback strong { color:var(--ink); font-size:13px; font-weight:650; }
-.mkt-root .cl-media-fallback b + strong { color:var(--ink-soft); font-size:12px; font-weight:500; }   /* มีรูปแบบนำ → "ยังไม่มีภาพ" เป็นบรรทัดรอง */
-.mkt-root .cl-media-fallback small { max-width:24ch; color:var(--ink-soft); font-size:11px; line-height:1.45; }
+.mkt-root .cl-media-fallback b { color:var(--ink); font-size:var(--text-body); font-weight:var(--font-weight-semibold); }
+.mkt-root .cl-media-fallback strong { color:var(--ink); font-size:var(--text-body); font-weight:var(--font-weight-semibold); }
+.mkt-root .cl-media-fallback b + strong { color:var(--ink-soft); font-size:var(--text-caption); font-weight:var(--font-weight-medium); }   /* มีรูปแบบนำ → "ยังไม่มีภาพ" เป็นบรรทัดรอง */
+.mkt-root .cl-media-fallback small { max-width:24ch; color:var(--ink-soft); font-size:var(--text-meta); line-height:var(--leading-label); }
 .mkt-root .cl-media-play { position:absolute; left:50%; top:50%; z-index:4; display:grid; place-items:center; width:52px; height:52px; border-radius:50%; background:#000b; color:#fff; box-shadow:0 0 0 1px #fff3; transform:translate(-50%,-50%); transition:transform .15s ease-out,background-color .15s; pointer-events:none; }
 .mkt-root .cl-media-play svg { margin-left:3px; }
-.mkt-root .cl-media-badge, .mkt-root .cl-media-count { position:absolute; top:10px; z-index:4; display:inline-flex; align-items:center; gap:5px; height:24px; padding:0 9px; border-radius:99px; background:#000c; color:#fff; font-size:11px; font-weight:600; line-height:1; pointer-events:none; }
+.mkt-root .cl-media-badge, .mkt-root .cl-media-count { position:absolute; top:10px; z-index:4; display:inline-flex; align-items:center; gap:5px; height:24px; padding:0 9px; border-radius:99px; background:#000c; color:#fff; font-size:var(--text-meta); font-weight:var(--font-weight-semibold); line-height:1; pointer-events:none; }
 .mkt-root .cl-media-badge { left:10px; }
 .mkt-root .cl-media-count { right:10px; font-variant-numeric:tabular-nums; }
 .mkt-root .cl-media-sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
@@ -26,7 +26,7 @@
 /* กดทั้งกรอบเพื่อดูตัวอย่าง — ปุ่มซ้อนทับ (ไม่ห่อปุ่มเลื่อนภาพไว้ข้างใน) */
 .mkt-root .cl-media-open { position:absolute; inset:0; z-index:5; display:block; width:100%; height:100%; padding:0; border:0; background:none; cursor:pointer; }
 .mkt-root .cl-media-open:focus-visible { outline:3px solid var(--focus); outline-offset:-3px; }
-.mkt-root .cl-media-hint { position:absolute; inset:auto 0 0; display:flex; align-items:center; justify-content:center; height:36px; background:#000c; color:#fff; font-size:12px; font-weight:600; opacity:0; transform:translateY(100%); transition:opacity .15s ease-out,transform .15s ease-out; }
+.mkt-root .cl-media-hint { position:absolute; inset:auto 0 0; display:flex; align-items:center; justify-content:center; height:36px; background:#000c; color:#fff; font-size:var(--text-caption); font-weight:var(--font-weight-semibold); opacity:0; transform:translateY(100%); transition:opacity .15s ease-out,transform .15s ease-out; }
 .mkt-root .cl-media-open:hover .cl-media-hint, .mkt-root .cl-media-open:focus-visible .cl-media-hint { opacity:1; transform:none; }
 .mkt-root .cl-media:has(.cl-media-open:hover) .cl-media-play { background:#000; transform:translate(-50%,-50%) scale(1.06); }
 

@@ -16,6 +16,13 @@ export function isLightTheme() {
   return typeof document !== "undefined" && document.documentElement.classList.contains("light");
 }
 
+export const chartFont = {
+  // Canvas takes a pixel number and a resolved family, not a CSS variable.
+  size: (fallback = 12) => Number.parseFloat(token("--text-chart", "")) || fallback,
+  text: () => token("--font-sans", "sans-serif"),
+  number: () => token("--font-mono", "sans-serif"),
+};
+
 export const chartColor = {
   ink: () => token("--color-zinc-100", "#fafafa"),
   inkSoft: () => token("--color-zinc-400", "#a1a1aa"),
@@ -45,10 +52,13 @@ export const CHART_H = 250;
 
 /* ---------- option พื้นฐาน — เรียบ ไม่มีกรอบ ตัวเลขเล็ก ---------- */
 export function baseOpts(extra = {}) {
-  const tick = { color: chartColor.inkFaint(), font: { size: 11, family: "'IBM Plex Mono', 'Noto Sans Thai', monospace" } };
+  const family = chartFont.text();
+  const font = { family, size: chartFont.size() };
+  const tick = { color: chartColor.inkFaint(), font };
   const grid = { color: chartColor.line(), drawTicks: false };
   const { plugins = {}, scales = {}, ...rest } = extra;
   return {
+    font,
     responsive: true,
     maintainAspectRatio: false,
     animation: false,            // ไทล์เยอะ + สลับแท็บบ่อย → ปิดไว้ให้ไม่กระตุก
@@ -68,8 +78,8 @@ export function baseOpts(extra = {}) {
         boxPadding: 5,
         bodySpacing: 6,
         titleMarginBottom: 9,
-        titleFont: { size: 12.5, family: "'Noto Sans Thai', sans-serif", weight: "600" },
-        bodyFont: { size: 12.5, family: "'Noto Sans Thai', sans-serif" },
+        titleFont: { ...font, weight: token("--font-weight-semibold", "600") },
+        bodyFont: font,
       },
       ...plugins,
     },

@@ -4,6 +4,7 @@
    Mount <DialogHost/> once at the app root; then any module can import the
    functions from foundation/design (กติกาเหล็ก #1 — shared code lives in foundation). */
 
+import { Button } from "./controls.jsx";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
@@ -26,10 +27,7 @@ export const promptDialog = (opts = {}) => ask({ kind: "prompt", ...opts });
 /** Message + OK. Resolves when dismissed. */
 export const alertDialog = (opts = {}) => ask({ kind: "alert", ...opts });
 
-const toneCls = (tone) =>
-  tone === "amber" ? "bg-amber-600 hover:bg-amber-500"
-  : tone === "emerald" ? "bg-plan-600 hover:bg-plan-700"
-  : "bg-rose-600 hover:bg-rose-500";
+const confirmVariant = tone => tone === "amber" ? "warning" : tone === "emerald" ? "primary" : "danger";
 
 export function DialogHost() {
   const [state, setState] = useState(null);   // { kind, ..., resolve } | null
@@ -77,32 +75,30 @@ export function DialogHost() {
     <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
       onMouseDown={closeIfSelf} onKeyDown={onKey}>
       <div className="w-full max-w-md rounded-2xl border border-zinc-800 bg-zinc-900 p-5 shadow-2xl" role="dialog" aria-modal="true">
-        {title && <div className="text-base font-medium text-zinc-100">{title}</div>}
-        {message && <p className={`whitespace-pre-line text-sm leading-relaxed text-zinc-300 ${title ? "mt-1.5" : ""}`}>{message}</p>}
+        {title && <div className="text-section font-medium text-zinc-100">{title}</div>}
+        {message && <p className={`whitespace-pre-line text-body leading-reading text-zinc-300 ${title ? "mt-1.5" : ""}`}>{message}</p>}
 
         {isPrompt && (
           state.multiline ? (
             <textarea ref={inputRef} rows={3} value={value} onChange={(e) => setValue(e.target.value)}
               placeholder={state.placeholder || ""}
-              className="mt-3 w-full resize-none rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-plan-500" />
+              className="mt-3 w-full resize-none rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-body text-zinc-100 outline-none focus:border-plan-500" />
           ) : (
             <input ref={inputRef} value={value} onChange={(e) => setValue(e.target.value)}
               placeholder={state.placeholder || ""}
-              className="mt-3 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-plan-500" />
+              className="mt-3 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-body text-zinc-100 outline-none focus:border-plan-500" />
           )
         )}
 
         <div className="mt-4 flex justify-end gap-2">
           {!isAlert && (
-            <button onClick={onCancel}
-              className="rounded-md border border-zinc-700 px-3 py-1.5 text-sm text-zinc-300 hover:bg-zinc-800">
+            <Button onClick={onCancel}>
               {state.cancelLabel || "ยกเลิก"}
-            </button>
+            </Button>
           )}
-          <button onClick={onConfirm} disabled={!canConfirm}
-            className={`rounded-md px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50 ${isAlert ? "bg-plan-600 hover:bg-plan-700" : toneCls(state.tone)}`}>
+          <Button onClick={onConfirm} disabled={!canConfirm} variant={isAlert ? "primary" : confirmVariant(state.tone)}>
             {state.confirmLabel || "ตกลง"}
-          </button>
+          </Button>
         </div>
       </div>
     </div>,

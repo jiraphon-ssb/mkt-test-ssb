@@ -17,10 +17,10 @@ export function CreativeRulesEditor({ rules, setRules, brands = [], disabled = f
   /* รอบ 3 (10 ธ.ค. 69): ตาราง หัวคอลัมน์ครั้งเดียว — เดิมป้าย 6 ช่องซ้ำทุกกฎ + ประโยคสรุปซ้ำใต้ทุกกฎ
      ข้อความใต้ช่องมีเฉพาะตอนต้องแก้ (ยังไม่ใส่ / อ่านไม่ออก) และอยู่ใต้ช่องที่ผิด ไม่ใช่ท้ายแถว */
   return <section className="acc-block acc-creative-rules" aria-labelledby="acc-crule-title">
-    <header className="acc-block-head"><div><h2 id="acc-crule-title">กฎคัดครีเอทีฟ</h2><p>ใช้กรองในหน้าคลัง Creative · การซื้อและ ROAS นับตาม Meta</p></div>
+    <header className="acc-block-head"><div><h2 id="acc-crule-title">กฎคัดครีเอทีฟ</h2><p>การซื้อและ ROAS นับตาม Meta</p></div>
       <button type="button" className="acc-btn acc-rule-add" onClick={add} disabled={disabled || rules.length >= MAX_CREATIVE_RULES}><Plus size={14} aria-hidden="true" /> เพิ่มกฎ</button></header>
     {rules.length === 0
-      ? <p className="acc-empty-line">ยังไม่มีกฎ — เช่น ต้นทุนต่อการซื้อไม่เกิน ฿1,000 เมื่อใช้เงินแล้ว ฿500 · CTR อย่างน้อย 1%</p>
+      ? <p className="acc-empty-line">ยังไม่มีกฎ</p>
       : <div className="acc-crule-scroll"><table className="acc-crule-table" aria-labelledby="acc-crule-title">
         <thead><tr><th scope="col">ชื่อกฎ</th><th scope="col">แบรนด์</th><th scope="col">ตัวชี้วัด</th><th scope="col">เงื่อนไข</th><th scope="col">ค่าเกณฑ์</th><th scope="col">เมื่อใช้เงินแล้ว</th><td /></tr></thead>
         <tbody>{rules.map((rule, i) => {
@@ -43,6 +43,6 @@ export function CreativeRulesEditor({ rules, setRules, brands = [], disabled = f
           </tr>;
         })}</tbody>
       </table></div>}
-    <p className="acc-block-foot">ต้นทุนต่อผล: ยังไม่มีผลแต่ใช้เงินเกินเพดานแล้ว = ไม่ผ่าน · ใช้เงินยังไม่ถึงขั้นต่ำ = ยังตัดสินไม่ได้</p>
+    {rules.length > 0 && <p className="acc-block-foot">ต้นทุนต่อผล · ใช้เกินเพดานแต่ไม่มีผลถือว่าไม่ผ่าน ถ้ายังไม่ถึงยอดใช้ขั้นต่ำจะไม่ประเมิน</p>}
   </section>;
 }

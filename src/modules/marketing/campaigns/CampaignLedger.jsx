@@ -1,3 +1,5 @@
+import { UnitText } from "../../../foundation/design/UnitText.jsx";
+import { Button } from "../../../foundation/design/controls.jsx";
 import { useMemo, useRef } from "react";
 import { ArrowDown, ArrowDownUp, ArrowRight, ArrowUp, Columns2, Columns3, SlidersHorizontal, X } from "lucide-react";
 import { Dropdown } from "../ui/Dropdown.jsx";
@@ -128,11 +130,16 @@ export function CampaignLedger(
             onClick={() => onOpen(node)}
             title={node.name}
           >
-            {node.name}
+            {phone ? <UnitText>{node.name}</UnitText> : node.name}
             <SlidersHorizontal size={12} />
           </button>
           <span className="cg-meta">
-            <small title={path}>{path}</small>
+            {phone && node.kind !== "campaign" ? (
+              <small className="cg-path" title={path}>
+                <span>{!filters.brand || filters.brand === "all" ? `${node.brand} · ` : ""}<UnitText>{node.campaign.name}</UnitText></span>
+                {node.parent?.kind === "adset" && <span><ArrowRight size={12} aria-hidden="true" /><UnitText>{node.parent.name}</UnitText></span>}
+              </small>
+            ) : <small title={path}>{path}</small>}
             {node.accountId && <small title={node.accountId}>บัญชี {node.accountId}</small>}
             {node.children.length > 0 && (
               <button
@@ -220,8 +227,8 @@ export function CampaignLedger(
         <div className="cg-toolbar" hidden={!showTools && !picked.length}>
           <div className="cw-row">
             {picked.length > 0 && (
-              <button
-                className="cw-btn primary"
+              <Button
+                variant="primary" className="cw-btn"
                 title="เปรียบเทียบ"
                 aria-label={picked.length ? "เปรียบเทียบ " + picked.length + " รายการ" : "เปรียบเทียบ"}
                 onClick={() => go("compare", { ids: picked, kind })}
@@ -229,10 +236,10 @@ export function CampaignLedger(
                 <Columns2 size={15} />
                 <span className="cd-compare-label">เปรียบเทียบ</span>
                 {picked.length ? " (" + picked.length + ")" : ""}
-              </button>
+              </Button>
             )}
             {showTools && (
-              <button
+              <Button
                 className="cw-btn"
                 aria-label={"คอลัมน์ " + (keys.length + 1)}
                 title="ปรับคอลัมน์"
@@ -241,7 +248,7 @@ export function CampaignLedger(
                 <Columns3 size={15} />
                 <span>คอลัมน์</span>
                 <small>{keys.length + 1}</small>
-              </button>
+              </Button>
             )}
           </div>
         </div>
@@ -370,7 +377,7 @@ export function CampaignLedger(
           : (
             <div className="cx-empty">
               <h3>ไม่พบรายการตามตัวกรอง</h3>
-              <p>ลองเปลี่ยนคำค้น สถานะ หรือแคมเปญที่กรองไว้</p>
+              <p>ลองเปลี่ยนคำค้นหรือสถานะ</p>
               <button className="cx-action" onClick={() => setFilters({ q: "", status: "all", fc: "", fs: "" })}>
                 ล้างตัวกรองรายการ
               </button>
@@ -392,7 +399,7 @@ export function CampaignLedger(
           unit={levels.find((l) => l[2] === kind)[1]}
           onChange={() => scrollToList(listTop)}
         />
-        {keys.includes("usage") && <small className="cw-caption">สัดส่วนเทียบงบรายวันล่าสุด แสดงเมื่อเลือกช่วง 1 วันเท่านั้น</small>}
+        {keys.includes("usage") && <small className="cw-caption">เทียบงบรายวันล่าสุดได้เมื่อเลือก 1 วัน</small>}
       </div>
     </section>
   );

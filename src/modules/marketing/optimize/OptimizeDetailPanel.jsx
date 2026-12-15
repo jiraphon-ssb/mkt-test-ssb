@@ -1,3 +1,7 @@
+import { compactLayout } from "../../../foundation/design/compact.js";
+import { useMediaQuery } from "../ui/useMediaQuery.js";
+import { UnitText } from "../../../foundation/design/UnitText.jsx";
+import { Button } from "../../../foundation/design/controls.jsx";
 import { changeText, LEVELS, lowVolumeSignal, metricText, SIGNALS, signedPct } from "../campaigns/campaignInsights.js";
 import { dayOf } from "./optimizeFormat.js";
 import { isIntervention } from "./changeTracking.js";
@@ -14,6 +18,7 @@ export function QueueBadge({ row }) {
 }
 
 function Decision({ r, go }) {
+  const compact = useMediaQuery(compactLayout);
   const item = r.intervention;
   const edits = item?.changes.filter(isIntervention);
   const field = edits?.[0];
@@ -46,10 +51,10 @@ function Decision({ r, go }) {
             </button>
           </small>
         )}
-        <strong>{r.title}</strong>
+        <strong className="ui-balance">{compact ? <UnitText>{r.title}</UnitText> : r.title}</strong>
         <small>{r.action}</small>
         {item && !r.blocked && r.group !== "waiting" && (
-          <small>เทียบแคมเปญ 7 วันก่อนและหลัง เว้นวันที่ตรวจพบ ผลต่างยังยืนยันสาเหตุไม่ได้</small>
+          <small>เทียบก่อน–หลัง 7 วัน เว้นวันที่ตรวจพบ · ผลต่างยังยืนยันสาเหตุไม่ได้</small>
         )}
       </div>
     </div>
@@ -131,18 +136,17 @@ function Diagnosis({ r, w, go, onOpen }) {
           </tbody>
         </table>
         <p>
-          {!r.comparable && "เทียบไม่ได้ แสดงยอดเฉพาะวันที่มีข้อมูล · "}“—” หมายถึงข้อมูลไม่พอหรือหารไม่ได้ ผลต่อ 100 คลิกเป็นสัดส่วนรวม
-          อาจรวมผลหลังการเห็นโฆษณา
+          {!r.comparable && "เทียบไม่ได้ แสดงยอดเฉพาะวันที่มีข้อมูล · "}— ข้อมูลไม่พอหรือหารไม่ได้ · ผลต่อ 100 คลิกอาจรวมผลหลังเห็นโฆษณา
         </p>
       </details>
       <details>
-        <summary>อ่านเกณฑ์และที่มาของตัวเลข</summary>
-        <p>เทียบแคมเปญเดียวกัน · {r.accountId ? "บัญชี " + r.accountId : "ไม่ระบุบัญชี"} · รหัส {r.id} · {r.currency}</p>
+        <summary>เกณฑ์และที่มาของตัวเลข</summary>
+        <p>{r.accountId ? "บัญชี " + r.accountId : "ไม่ระบุบัญชี"} · รหัส {r.id} · {r.currency}</p>
         <p>
           ตรวจเมื่อจ่ายแล้วได้ศูนย์ผล หรือเมื่อมีอย่างน้อย 10 ผลทั้งสองช่วงและต้นทุนต่อผลสูงขึ้นตั้งแต่ 20% ถ้าลดตั้งแต่ 20% และจำนวนผลไม่ลดจึงเสนอให้ทดลอง
           ดูการเปลี่ยนแปลงของอัตราคลิก ต้นทุนคลิก และผลต่อ 100 คลิกที่ 15% เพื่อเลือกจุดตรวจ
         </p>
-        <p>เกณฑ์นี้ใช้จัดคิว ยังสรุปสาเหตุหรือความมีนัยสำคัญไม่ได้ ผลย้อนหลังอาจปรับตามช่วงนับของแต่ละระบบ</p>
+        <p>เกณฑ์จัดคิวไม่ยืนยันสาเหตุหรือนัยสำคัญ ผลย้อนหลังอาจเปลี่ยนตามช่วงนับ</p>
       </details>
     </div>
   );
@@ -181,7 +185,7 @@ export function DetailPanel({ r, narrow, w, ads, report, loading, rows, go, onOp
           <h2>{r.name}</h2>
         </div>
         <Decision r={r} go={go} />
-        {r.noDelivery && <p>ยังไม่มีผลรายวันของแคมเปญนี้ในช่วงที่เลือก</p>}
+        {r.noDelivery && <p>ไม่มีผลรายวันในช่วงนี้</p>}
         {r.mixed && r.now.spend != null && <p>ค่าแอดช่วงล่าสุด {cash(r.now.spend, r.currency)} · แยกดูชนิดผลตามวัน</p>}
         {r.mixed && r.node && (
           <button className="cw-link" onClick={() => go("breakdown", { item: r.node.id, metric: "leads" })}>
@@ -208,7 +212,7 @@ export function DetailPanel({ r, narrow, w, ads, report, loading, rows, go, onOp
             ? "Conversion ตามที่ Google Ads นับ"
             : r.unit === "เริ่มแชท"
             ? "เริ่มสนทนาตามนิยาม Meta"
-            : r.unit || "ยังไม่ยืนยันชนิดผลลัพธ์"} · ยังไม่ยืนยันยอดขาย
+            : r.unit || "ยังไม่ยืนยันชนิดผลลัพธ์"}<span className="ui-separator"> · </span><span className="ui-line">ยังไม่ยืนยันยอดขาย</span>
         </p>
       </div>
       <div className="cw-tabs">
@@ -233,10 +237,10 @@ export function DetailPanel({ r, narrow, w, ads, report, loading, rows, go, onOp
           {copied || "คัดลอกสรุป"}
         </button>
         {step < 2 && (
-          <button className="cw-btn primary" onClick={() => setStep(step + 1)}>
+          <Button variant="primary" className="cw-btn" onClick={() => setStep(step + 1)}>
             {step ? "ดูจุดคุ้มทุน" : r.provider === "google" ? "ดูคำหลักและเว็บไซต์" : "ดูชิ้นงาน"}
             <ChevronRight size={15} />
-          </button>
+          </Button>
         )}
       </footer>
     </div>

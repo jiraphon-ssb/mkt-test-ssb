@@ -1,3 +1,4 @@
+import { StatusBadge } from "../../../foundation/design/controls.jsx";
 import { useMemo } from "react";
 import { useApp } from "../useMkt.jsx";
 import { change } from "../adsOverview.js";
@@ -8,6 +9,7 @@ import { AdsWorkspace } from "./AdsWorkspace.jsx";
 import { Dropdown } from "../ui/Dropdown.jsx";
 import { InfoTip } from "../ui/InfoTip.jsx";
 import { PaceGauge } from "./PaceGauge.jsx";
+import { StageFlow } from "./StageFlow.jsx";
 import { CompareControl } from "../ui/CompareControl.jsx";
 import { DateRangePicker } from "../ui/DateRangePicker.jsx";
 import { RevenueBasisToggle } from "../ui/RevenueBasisToggle.jsx";
@@ -36,90 +38,83 @@ const fmtMetric = (fmt, v) => {
     ใบที่มีข้อมูลกดได้ → เปิดกราฟรายวันเต็มตัวใต้กริด */
 /* vsLabel = โหมดช่วงที่เลือก (อาร์ต 9 ธ.ค. 69 "ทำไมไม่เอาแบบหน้าแรก"): การ์ดขั้นหน้าตาเดียวกับเดือนนี้
    แต่ช่วงวันไม่มีเป้า → ไม่พูดเรื่องเป้า และเทียบกับ "ช่วงก่อนหน้า" แทน "เดือนก่อน" */
-export function SalePipeline({ items, worstKey = null, row = false, title = true, goals = null, gauge = false, vsLabel = null }) {   // export ไว้ให้เทสระดับหน้าจอเรียกตรงได้
-  return (
-    <div className={`ads-pipe ${row ? "ads-pipe--row" : ""}`}>
-      {!row && title && <span className="ads-pipe-title">Sale pipeline</span>}
-      {items.map((it) => {
-        const d = change(it.value, it.before);
-        const { good, word: trendWord } = trendOf(d, it.sense === "lower" ? "lower" : "higher");   // < 5% = ทรงตัว (ตรวจรอบ 28 ก.ย.)
-        /* ฐานเล็ก (ต่ำกว่า 10) — % แกว่งแรงจากส่วนต่างไม่กี่หน่วย อย่าให้สีตะโกน */
-        const tiny = it.fmt === "int" && (it.value ?? 0) < 10 && (it.before ?? 0) < 10;
-        const deltaText = d == null ? "เทียบไม่ได้"
-          : `${d >= 0 ? "▲" : "▼"} ${fmtNum(Math.abs(d), 2)}% เทียบช่วงก่อน${trendWord ? ` (${trendWord})` : ""}${tiny ? " · ฐานเล็ก" : ""}`;
-        const convText = it.conv != null ? `${fmtPct(it.conv, 0)} จากขั้นก่อน` : it.convPlaceholder ?? null;
-        const goal = goals?.[it.key] ?? null;
-        /* โหมด gauge (หน้า Overview): บนจอเหลือแค่ค่าของขั้น + จังหวะ — บริบทที่เหลือย้ายมาอยู่ในไอคอน i
-           (อาร์ต 21 ก.ย. 69: "ข้อมูลไม่จำเป็นเยอะเกิน เอาไปอยู่ในไอคอน i เพื่ออธิบายแทน") */
-        if (gauge) {
-          const paceValue = goal ? (goal.kind === "higher" ? goal.pace : goal.pct) : null;
-          /* บริบทที่ไม่ใช้ตัดสินใจ อยู่ในไอคอน i (อาร์ต 21 ก.ย. 69: "ข้อมูลไม่จำเป็นเยอะเกิน") */
-          const tip = [it.sub, convText,
-            goal?.pct != null ? `ทำได้ ${fmtNum(goal.pct * 100, 2)}% ของเป้าเดือน` : null,
-          ].filter(Boolean);
-          return (
-            <div className="ads-pipe-item aw-metric ads-stage" key={it.key}>
-              {/* อัตราผ่านจากขั้นก่อน นั่งบนเส้นคั่นระหว่างขั้น (รื้อ UI 9 ธ.ค. 69) — ขั้นคอขวดเป็นสีเตือน */}
-              {/* ช่องป้ายมีทุกขั้น (ขั้นแรกว่าง) — ไม่งั้นขั้นแรกไม่มีป้าย หัว/ตัวเลข/หน้าปัดลอยสูงกว่าขั้นอื่น (อาร์ต 10 ธ.ค. 69 "สะเปะสะปะ") */}
-              <div className="ads-stage-flow">{it.conv != null && <span className={`ads-stage-conv${worstKey === it.key ? " is-leak" : ""}`}
-                title={`ผ่านจากขั้นก่อน ${fmtPct(it.conv, 2)}${worstKey === it.key ? " · ต่ำสุดใน funnel" : ""}`}>
-                <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 5h7M5 2l3 3-3 3" /></svg>{fmtPct(it.conv)}
-              </span>}</div>
-              <div className="aw-metric-head ads-stage-head">
-                <b><span className="ads-stage-name">{it.label}</span><InfoTip label={it.label} lines={tip} /></b>
-                {/* "หล่นแรงสุด" คนอ่านเป็นจังหวะเป้า (การ์ดนั้นขึ้น "ใกล้เป้า" แต่อีกขั้นช้ากว่า) → คอขวด = อัตราผ่านจากขั้นก่อนต่ำสุด (ทดสอบแบบผู้ใช้จริง) */}
-                {worstKey === it.key && <span className="ads-stage-worst" title={it.conv != null ? `ผ่านจากขั้นก่อนแค่ ${fmtPct(it.conv, 2)} — ต่ำสุดใน funnel` : "ผ่านจากขั้นก่อนน้อยสุดใน funnel"}>คอขวด</span>}
-              </div>
-              <div className="aw-metric-body">
-                <b className="aw-metric-num mono">{fmtMetric(it.fmt, it.value)}
-                  {goal?.target != null && <small> / {fmtMetric(it.fmt, goal.monthTarget ?? goal.target)}</small>}</b>
-                {goal?.paceState && paceValue != null && <PaceGauge mini width={108} caption="" showValue={false} showState={false}
-                  kind={goal.kind ?? "higher"} title={`จังหวะ ${it.label}`}
-                  pace={{ value: paceValue, state: goal.paceState, direction: goal.kind ?? "higher" }} />}
-              </div>
-              <div className="aw-metric-foot">
-                {/* ขั้นที่ไม่มีค่าเลย = ประโยคเดียว (รีวิว UX 25 ก.ย.: เดิมไล่ "ยังไม่ตั้งเป้า · เทียบเดือนก่อนไม่ได้" ซ้ำทุกกล่อง) */}
-                {it.value == null ? <span className="zinc">ยังไม่มีข้อมูล</span> : <>
-                {vsLabel ? null : goal?.target === 0 ? <span className="zinc">เป้าเป็นศูนย์ จึงไม่คิดเปอร์เซ็นต์</span>
-                  : goal?.state === "set" && paceValue != null
-                  ? <span className={goal.tone}>จังหวะ <b>{fmtNum(paceValue * 100, 2)}%</b> {goal.text}</span>
-                  : goal?.state === "set" ? <span className="zinc">ยังไม่ถึงช่วงคำนวณจังหวะ</span>
-                  : <span className="zinc">{goal?.state === "nodata" ? "ยังไม่มีข้อมูล" : "ยังไม่ตั้งเป้า"}</span>}
-                {/* ดีขึ้น/แย่ลงเทียบเดือนก่อน (อาร์ตขอ 21 ก.ย. ค่ำ) — ฐานเล็ก/เทียบไม่ได้ = สีจาง ไม่ตะโกน */}
-                {/* บอกทิศเป็นคำ แล้วค่อยตัดสิน — แบบเดียวกับกล่อง ROAS/%Ads (อาร์ต 9 ธ.ค. 69) · ฐานเล็ก = คำตัดสินสีจาง */}
-                {d == null ? <span className="ads-muted">เทียบ{vsLabel ?? "เดือนก่อน"}ไม่ได้</span>
-                  : <span className="zinc">{d >= 0 ? "สูงกว่า" : "ต่ำกว่า"}{vsLabel ?? "เดือนก่อน"} {fmtNum(Math.abs(d), 2)}%{trendWord && <> · <b className={tiny || good == null ? "ads-muted" : good ? "ads-good" : "ads-over"}>{trendWord}</b></>}{tiny ? " · ฐานเล็ก" : ""}</span>}</>}
-              </div>
-            </div>
-          );
-        }
-        return (
-          <div className="ads-pipe-item" key={it.key}>
-            <span className="ads-pipe-label">{it.label}</span>
-            <b className="mono">{fmtMetric(it.fmt, it.value)}</b>
-            <span className="ads-pipe-delta">
-              {d == null ? (
-                <span className="ads-muted">เทียบไม่ได้</span>
-              ) : (
-                <span className={tiny || good == null ? "ads-muted" : good ? "ads-good" : "ads-over"}>
-                  {d >= 0 ? "▲" : "▼"} {fmtNum(Math.abs(d), 2)}%{trendWord ? ` ${trendWord}` : ""}{tiny ? " · ฐานเล็ก" : ""}
-                </span>
-              )}
-            </span>
-            {it.conv != null ? (
-              <span className={`ads-pipe-conv ${worstKey === it.key ? "ads-pipe-conv--worst" : ""}`}>
-                {fmtPct(it.conv, 0)} จากขั้นก่อน{worstKey === it.key ? " · คอขวด" : ""}
-              </span>
-            ) : it.convPlaceholder ? (
-              <span className="ads-pipe-conv">{it.convPlaceholder}</span>
-            ) : null}
-            {it.sub && <span className="ads-pipe-sub">{it.sub}</span>}
-            {goal && <GoalLine metric={it.key} goal={goal} />}
+export function SalePipeline({ items, worstKey = null, row = false, title = true, goals = null, gauge = false, vsLabel = null, previousLabel }) {   // export ไว้ให้เทสระดับหน้าจอเรียกตรงได้
+  const stages = gauge ? items.filter(item => !item.unsupported) : items;
+  const cards = stages.map((it) => {
+    const d = change(it.value, it.before);
+    const { good, word: trendWord } = trendOf(d, it.sense === "lower" ? "lower" : "higher");   // < 5% = ทรงตัว (ตรวจรอบ 28 ก.ย.)
+    /* ฐานเล็ก (ต่ำกว่า 10) — % แกว่งแรงจากส่วนต่างไม่กี่หน่วย อย่าให้สีตะโกน */
+    const tiny = it.fmt === "int" && (it.value ?? 0) < 10 && (it.before ?? 0) < 10;
+    const goal = goals?.[it.key] ?? null;
+    /* โหมด gauge (หน้า Overview): บนจอเหลือแค่ค่าของขั้น + จังหวะ — บริบทที่เหลือย้ายมาอยู่ในไอคอน i
+       (อาร์ต 21 ก.ย. 69: "ข้อมูลไม่จำเป็นเยอะเกิน เอาไปอยู่ในไอคอน i เพื่ออธิบายแทน") */
+    if (gauge) {
+      const paceValue = goal ? (goal.kind === "higher" ? goal.pace : goal.pct) : null;
+      /* บริบทที่ไม่ใช้ตัดสินใจ อยู่ในไอคอน i (อาร์ต 21 ก.ย. 69: "ข้อมูลไม่จำเป็นเยอะเกิน") */
+      const tip = [it.sub,
+        goal?.pct != null ? `ทำได้ ${fmtNum(goal.pct * 100, 2)}% ของเป้าเดือน` : null,
+      ].filter(Boolean);
+      return (
+        <div className="aw-metric ads-stage" key={it.key}>
+          <div className="aw-metric-head ads-stage-head">
+            <b><span className="ads-stage-name">{it.label}</span><InfoTip label={it.label} lines={tip} /></b>
           </div>
-        );
-      })}
-    </div>
-  );
+          <div className="aw-metric-body">
+            <b className="aw-metric-num mono">{fmtMetric(it.fmt, it.value)}
+              {goal?.target != null && <small> / {fmtMetric(it.fmt, goal.monthTarget ?? goal.target)}</small>}</b>
+            {goal?.paceState && paceValue != null && <PaceGauge mini width={108} caption="" showValue={false} showState={false}
+              kind={goal.kind ?? "higher"} title={`จังหวะ ${it.label}`}
+              pace={{ value: paceValue, state: goal.paceState, direction: goal.kind ?? "higher" }} />}
+          </div>
+          <div className="aw-metric-foot">
+            {/* ขั้นที่ไม่มีค่าเลย = ประโยคเดียว (รีวิว UX 25 ก.ย.: เดิมไล่ "ยังไม่ตั้งเป้า · เทียบเดือนก่อนไม่ได้" ซ้ำทุกกล่อง) */}
+            {it.value == null ? <span className="zinc">ยังไม่มีข้อมูล</span> : <>
+            {vsLabel ? null : goal?.target === 0 ? <span className="zinc">เป้าเป็นศูนย์ จึงไม่คิดเปอร์เซ็นต์</span>
+              : goal?.state === "set" && paceValue != null
+              ? <span className={goal.tone}><span className="sf-phrase">จังหวะ <b>{fmtNum(paceValue * 100, 2)}%</b></span>{" "}<span className="sf-phrase">{goal.text}</span></span>
+              : goal?.state === "set" ? <span className="zinc">ยังไม่ถึงช่วงคำนวณจังหวะ</span>
+              : <span className="zinc">{goal?.state === "nodata" ? "ยังไม่มีข้อมูล" : "ยังไม่ตั้งเป้า"}</span>}
+            {/* ดีขึ้น/แย่ลงเทียบเดือนก่อน (อาร์ตขอ 21 ก.ย. ค่ำ) — ฐานเล็ก/เทียบไม่ได้ = สีจาง ไม่ตะโกน */}
+            {/* บอกทิศเป็นคำ แล้วค่อยตัดสิน — แบบเดียวกับกล่อง ROAS/%Ads (อาร์ต 9 ธ.ค. 69) · ฐานเล็ก = คำตัดสินสีจาง */}
+            {d == null ? <span className="ads-muted">เทียบ{vsLabel ?? "เดือนก่อน"}ไม่ได้</span>
+              : <span className="zinc"><span className="sf-phrase">{d === 0 ? "เท่ากับ" : d > 0 ? "สูงกว่า" : "ต่ำกว่า"}{vsLabel ?? "เดือนก่อน"}</span>{" "}
+                  <span className="sf-phrase">{fmtNum(Math.abs(d), 2)}%{trendWord && <> · <b className={tiny || good == null ? "ads-muted" : good ? "ads-good" : "ads-over"}>{trendWord}</b></>}</span>
+                  {tiny && <span className="sf-phrase"> · ฐานเล็ก</span>}</span>}</>}
+          </div>
+        </div>
+      );
+    }
+    return (
+      <div className="ads-pipe-item" key={it.key}>
+        <span className="ads-pipe-label">{it.label}</span>
+        <b className="mono">{fmtMetric(it.fmt, it.value)}</b>
+        <span className="ads-pipe-delta">
+          {d == null ? (
+            <span className="ads-muted">เทียบไม่ได้</span>
+          ) : (
+            <span className={tiny || good == null ? "ads-muted" : good ? "ads-good" : "ads-over"}>
+              {d >= 0 ? "▲" : "▼"} {fmtNum(Math.abs(d), 2)}%{trendWord ? ` ${trendWord}` : ""}{tiny ? " · ฐานเล็ก" : ""}
+            </span>
+          )}
+        </span>
+        {it.conv != null ? (
+          <span className={`ads-pipe-conv ${worstKey === it.key ? "ads-pipe-conv--worst" : ""}`}>
+            {fmtPct(it.conv, 0)} จากขั้นก่อน{worstKey === it.key ? " · คอขวด" : ""}
+          </span>
+        ) : it.convPlaceholder ? (
+          <span className="ads-pipe-conv">{it.convPlaceholder}</span>
+        ) : null}
+        {it.sub && <span className="ads-pipe-sub">{it.sub}</span>}
+        {goal && <GoalLine metric={it.key} goal={goal} />}
+      </div>
+    );
+  });
+  if (gauge) return <StageFlow items={stages} cards={cards} worstKey={worstKey}
+    previousLabel={previousLabel ?? vsLabel ?? "เดือนก่อน"}/>;
+  return <div className={`ads-pipe ${row ? "ads-pipe--row" : ""}`}>
+    {!row && title && <span className="ads-pipe-title">Sale pipeline</span>}
+    {cards}
+  </div>;
 }
 
 /* "พอดีงบ" ใช้เฉพาะเมื่อคาดสิ้นเดือนห่างงบไม่เกิน 5% — เดิมต่ำกว่างบเท่าไรก็ขึ้น "พอดีงบ"
@@ -153,7 +148,7 @@ const thDay = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString("th-TH", {
 /** ตัวชี้วัดชุดเดียวกันทั้งสองโหมด — ป้ายบนเลขล่าง แบ่งด้วยเส้นบาง
     ว่างทุกช่อง (ไฟล์ Google มีแค่ค่าแอด) → บรรทัดเดียวแทนขีด "—" 6 ช่อง (ตรวจ 10 ธ.ค. 69) */
 function ChannelMetrics({ items, channel }) {
-  if (items.every(([, value]) => value === "—")) return <p className="ch-note">{channel} มีแค่ค่าแอด — ยังไม่มีตัวชี้วัดอื่นจากแพลตฟอร์มนี้</p>;
+  if (items.every(([, value]) => value === "—")) return <p className="ch-note">{channel} มีเฉพาะค่าแอด</p>;
   return <dl className="ch-metrics">{items.map(([label, value]) => <div key={label}><dt>{label}</dt><dd className="mono">{value}</dd></div>)}</dl>;
 }
 
@@ -198,7 +193,7 @@ function ChannelCardRange({ c, real = false }) {
         <b className="aw-metric-num mono">{c.spend == null ? "—" : fmtMoney(c.spend)}</b>
       </div>
       <ChannelMetrics items={metrics} channel={c.key} />
-      <p className="ch-note">งบ/จังหวะรายเดือนดูได้เมื่อเลือกช่วง "เดือนนี้"</p>
+      <p className="ch-note">ดูงบและจังหวะได้ในช่วง “เดือนนี้”</p>
     </div>
   );
 }
@@ -219,7 +214,7 @@ export function ChannelCard({ c, monthView = true, real = false, asOfText: pageA
       {/* ป้ายข้อมูลค้างอยู่ในหัวการ์ด — เดิมเป็นบรรทัดใต้หัว ดันการ์ด Google ต่ำกว่าใบข้าง ๆ (ตรวจ 10 ธ.ค. 69) · เหตุผลเต็มอยู่ใน title + ปุ่ม i ของงบ */}
       <ChannelHead c={c} flag={<>
         {c.dataThrough && <span className="ads-chan-stale" title={`ยังไม่ได้อัปโหลดไฟล์วันหลัง ${thDay(c.dataThrough)}`}>ข้อมูลถึง {thDay(c.dataThrough)}</span>}
-        {flag && <span className={`aw-flag aw-flag--${flag.tone}`}>{flag.text}</span>}
+        {flag && <StatusBadge className="aw-flag" tone={flag.tone}>{flag.text}</StatusBadge>}
       </>} />
 
       <div className="ch-top">
@@ -233,13 +228,13 @@ export function ChannelCard({ c, monthView = true, real = false, asOfText: pageA
               ? (c.budget != null ? `งบที่ตั้งให้ ${c.key} ในเป้าเดือนของระบบขาย` : `ยังไม่ได้ตั้งงบ ${c.key} ในเป้าเดือนของระบบขาย`)
               : (c.budget != null ? "งบแพลตฟอร์ม = แบ่งจากงบของแบรนด์ตามสัดส่วนแผนก่อนหน้า ไม่ใช่งบที่ตั้งรายแพลตฟอร์ม" : "ยังไม่ตั้งงบแบรนด์ จึงยังแบ่งงบให้แพลตฟอร์มนี้ไม่ได้"),
             c.pace.used != null ? `ใช้ไป ${fmtPct(c.pace.used)} ของงบ` : null,
-            c.dataThrough ? `ข้อมูลจากไฟล์มีถึง ${thDay(c.dataThrough)} — จังหวะคิดถึงวันนั้น อัปโหลดไฟล์วันที่เหลือแล้วตัวเลขจะขยับ` : null,
+            c.dataThrough ? `ข้อมูลจากไฟล์มีถึง ${thDay(c.dataThrough)} · คิดจังหวะถึงวันนั้น` : null,
           ]}/>
         </span>
       </div>
 
       {/* แถบงบเอาออก 10 ธ.ค. 69 — พูดเรื่องเดียวกับหน้าปัด (อาร์ต "แก้ตามที่เสนอทั้งหมด") · หน้าปัดอยู่ต่อตามที่อาร์ตขอคืน 9 ธ.ค. */}
-      {!hasBudget && <p className="ch-note">ยังไม่ตั้งงบช่องทางนี้ — เทียบจังหวะไม่ได้</p>}
+      {!hasBudget && <p className="ch-note">ยังไม่ตั้งงบช่องทางนี้</p>}
 
       {/* ประโยคเงินประโยคเดียว: สถานะเดียวกับหน้าปัด · คาดสิ้นเดือน */}
       {hasBudget && c.pace.vsPace != null && (() => {
@@ -298,9 +293,9 @@ export function AdsView() {
 
   return <AdsWorkspace v={v} ads={ads} todayOnly={period === "today"} selected={filters.brand === "all" ? null : filters.brand} onSelect={(id) => setFilters({ brand: id ?? "all" })} ChannelCard={ChannelCard} SalePipeline={SalePipeline} settings={data.settings} updateAdsControl={updateAdsControl} toast={toast} controls={<>
     <RevenueBasisToggle value={revenueBasis} onChange={setRevenueBasis} />
-    <Dropdown label="ช่องทาง" options={[["all", "ทั้งหมด"], ...v.channelList.map((item) => [item, item])]} value={channel} onChange={setChannel} />
-    <CompareControl period={period} value={compare} onChange={setCompare} />
+    <Dropdown size="roomy" label="ช่องทาง" options={[["all", "ทั้งหมด"], ...v.channelList.map((item) => [item, item])]} value={channel} onChange={setChannel} />
+    <CompareControl size="roomy" period={period} value={compare} onChange={setCompare} />
     {/* ช่วงวันอยู่ท้ายแถว — ตัวกรองชิดขวา ตัวที่ใช้บ่อยสุดอยู่ริมสุด (อาร์ต 9 ธ.ค. 69) */}
-    <DateRangePicker period={period} from={shownFrom} to={shownTo} max={todayLocal} through={v.cutoff} onChange={changeRange} />
+    <DateRangePicker size="roomy" period={period} from={shownFrom} to={shownTo} max={todayLocal} through={v.cutoff} onChange={changeRange} />
   </>} />;
 }

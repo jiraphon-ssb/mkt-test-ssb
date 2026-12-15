@@ -7,6 +7,7 @@
      แล้วโชว์เฉพาะบัญชีที่ OpenAI ตอบ (ชื่อ · สกุลเงิน · timezone) · "ใช้บัญชีนี้" = onConnected (เลือกบัญชีให้แบรนด์)
    · ไม่สำเร็จ = ค่าในช่องยังอยู่ให้แก้ (วางใหม่ทั้งก้อนคือการลงโทษคนใช้)
    โครง popup / Esc / Tab วนในกล่อง มาจาก Sheet ตัวเดียวกับ FileAccountDialog */
+import { Button } from "../../../foundation/design/controls.jsx";
 import { useEffect, useId, useRef, useState } from "react";
 import { ConfirmDialog, Sheet } from "../detail/Sheet.jsx";
 import { adsErrorText } from "./adsSyncMessages.js";
@@ -63,11 +64,11 @@ export function ApiKeyDialog({ providerName = "ChatGPT Ads", onClose, onConnecte
       /* ท้ายกล่องเขียนเอง (โครง/คลาสเดียวกับ SheetActions) — ต้องปิดปุ่มยกเลิกระหว่างส่ง และอ้างปุ่ม "ใช้บัญชีนี้" เพื่อย้ายโฟกัส */
       footer={account
         ? <><div className="sheet-actions">
-            <button type="button" className="btn dark" ref={acceptButton} onClick={() => onConnected?.(account)}>ใช้บัญชีนี้</button>
+            <Button variant="primary" ref={acceptButton} onClick={() => onConnected?.(account)}>ใช้บัญชีนี้</Button>
           </div><div className="gate-msg">เลือกบัญชีนี้ให้แบรนด์ในตาราง แล้วกดบันทึก</div></>
         : <div className="sheet-actions">
-            <button type="button" className="btn ghost" onClick={cancel} disabled={sending}>ยกเลิก</button>
-            <button type="button" className="btn dark" onClick={connect} disabled={!ready}>{sending ? "กำลังตรวจ key…" : "ตรวจและเชื่อม"}</button>
+            <Button onClick={cancel} disabled={sending}>ยกเลิก</Button>
+            <Button variant="primary" onClick={connect} busy={sending} disabled={!ready}>{sending ? "กำลังตรวจ key…" : "ตรวจและเชื่อม"}</Button>
           </div>}>
       <div className="akd">
         <p className="akd-help" id={ids.help}>สร้าง key ได้ที่ Ads Manager → Settings → General → API Keys · key นี้สั่งหยุดแคมเปญได้ ระบบจึงเก็บแบบเข้ารหัสและใช้อ่านรายงานอย่างเดียว</p>

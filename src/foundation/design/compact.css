@@ -1,0 +1,50 @@
+/* Tablet and phone layout. Keep the desktop type scale and custom charts independent. */
+@media (max-width:1023px), (max-width:1180px) and (pointer:coarse) {
+  html:has(.ssb-shell) {
+    --app-bar-height: calc(46px + env(safe-area-inset-top, 0px));
+    scroll-padding-top: calc(var(--app-bar-height) + 8px);
+  }
+
+  .ui-unit { white-space: nowrap; }
+  .ui-line { display: block; }
+  .ui-separator { display: none; }
+  .ui-balance { text-wrap: balance; overflow-wrap: anywhere; }
+
+  /* Make the row identity readable even at the far end of a wide report. */
+  .mkt-root .ui-report {
+    --row-label: clamp(104px, 32vw, 180px);
+    min-width: 0;
+    overflow-x: auto;
+    scroll-padding-inline-start: var(--row-label);
+    overscroll-behavior-inline: contain;
+  }
+  .mkt-root .ui-report:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .mkt-root .ui-report table { border-collapse: separate; border-spacing: 0; }
+  .mkt-root .ui-report table tr > :first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    width: var(--row-label);
+    min-width: var(--row-label);
+    max-width: var(--row-label);
+    background: var(--row-bg, var(--surface));
+    box-shadow: inset -1px 0 var(--line);
+    padding-inline: 6px 10px;
+    white-space: normal;
+    text-wrap: pretty;
+    overflow-wrap: anywhere;
+  }
+  .mkt-root .ui-report table tr:is(.is-picked, .is-here) > :first-child {
+    background: var(--surface-2);
+  }
+}
+
+@media(max-width:760px) {
+  .mkt-root :is(.aw-header, .acc-header, .bl-head) .ui-btn { min-height:38px; white-space:nowrap; }
+  .mkt-root .aw-header :is(.dd-trigger,.drp-trigger) { min-height:38px; }
+  .mkt-root .aw-header .dd-menu { max-width:calc(100vw - 36px); }
+  .mkt-root .aw-header .dd-menu .dd-item { white-space:normal; overflow-wrap:anywhere; }
+  .mkt-root .aw-header .drp .drp-trigger > span { min-width:0; white-space:normal; text-wrap:balance; }
+  .mkt-root .aw-header .drp .drp-trigger { height:auto; line-height:var(--leading-label); padding-block:6px; }
+  .mkt-root .aw-header .drp .drp-trigger svg { flex:none; }
+}

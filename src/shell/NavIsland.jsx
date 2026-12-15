@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Bell, LayoutGrid, LogOut, Search, Settings2 } from "lucide-react";
+import { Bell, LayoutGrid, LogOut, Menu, Search, Settings2 } from "lucide-react";
+import { compactLayout } from "../foundation/design/compact.js";
 import { AppIdentity, APP_NAME } from "./appIdentity.jsx";
 import { NAV_SECTIONS, navByPath } from "./routes.jsx";
 import { can } from "../foundation/rbac/can.js";
@@ -89,7 +90,7 @@ export default function NavIsland({ user, onSignOut }) {
   const active = targets[kb] ?? null;
   const isKb = (kind, id) => active?.kind === kind && active.id === id;
 
-  const canAnimate = () => typeof panelRef.current?.animate === "function" && !reducedMotion();
+  const canAnimate = () => typeof panelRef.current?.animate === "function" && !reducedMotion() && !window.matchMedia?.(compactLayout).matches;
   const pillInset = () => {
     const P = panelRef.current.getBoundingClientRect(), r = pillRef.current.getBoundingClientRect();
     return `inset(${r.top - P.top}px ${P.right - r.right}px ${P.bottom - r.bottom}px ${r.left - P.left}px round ${r.height / 2}px)`;
@@ -191,6 +192,7 @@ export default function NavIsland({ user, onSignOut }) {
   return <>
     <button ref={pillRef} type="button" className={`isl-pill${shown && !leaving ? " is-gone" : ""}${snap ? " is-snap" : ""}`}
       aria-haspopup="dialog" aria-expanded={shown && !leaving} aria-controls="isl-panel" aria-keyshortcuts="Meta+K Control+K" onClick={() => open(true)}>
+      <span className="isl-open" aria-hidden="true"><Menu size={18} />เมนู</span>
       <span className="isl-ico" key={here.label} aria-hidden="true"><PageIcon /></span>
       <span className="isl-badge" key={brand.current} aria-hidden="true"><Mark brand={brand.picked} size={20} /></span>
       {/* ป้ายเป็นลูกของปุ่ม = ชื่อปุ่มสำหรับโปรแกรมอ่านจอด้วย · pointer-events none ไม่ขยายพื้นที่กด */}

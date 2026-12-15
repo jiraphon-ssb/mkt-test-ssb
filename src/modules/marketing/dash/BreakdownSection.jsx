@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { MODE_LABEL, PILLAR_LABEL } from "../mktEngine.js";
 import { ChartBox } from "./charts/ChartBox.jsx";
-import { CHART_H, baseOpts, chartColor, fmtCompact, fmtInt, fmtPct } from "./charts/theme.js";
+import { CHART_H, baseOpts, chartColor, chartFont, fmtCompact, fmtInt, fmtPct } from "./charts/theme.js";
 import { profileOf } from "../mktParts.jsx";
 
 /** สีวนสำหรับ pillar — ใช้ token เดิมของระบบ ไม่เพิ่มสีใหม่ */
@@ -36,7 +36,7 @@ const teamLinePlugin = (value, label) => ({
     ctx.lineTo(chartArea.right, y);
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.font = "10px 'Noto Sans Thai', sans-serif";
+    ctx.font = chartFont.size() + "px " + chartFont.text();
     ctx.fillStyle = chartColor.inkFaint();
     ctx.textAlign = "right";
     ctx.fillText(label, chartArea.right - 2, y - 4);
@@ -63,9 +63,9 @@ export function BreakdownSection({
       y: {
         beginAtZero: true,
         grid: { color: chartColor.line() },
-        ticks: { color: chartColor.inkFaint(), font: { size: 11 }, callback: (v) => `${v}%` },
+        ticks: { color: chartColor.inkFaint(), font: { size: chartFont.size(), family: chartFont.text() }, callback: (v) => `${v}%` },
       },
-      x: { grid: { display: false }, border: { display: false }, ticks: { color: chartColor.inkFaint(), font: { size: 11, family: "'Noto Sans Thai', sans-serif" } } },
+      x: { grid: { display: false }, border: { display: false }, ticks: { color: chartColor.inkFaint(), font: { size: chartFont.size(), family: chartFont.text() } } },
     },
     plugins: {
       tooltip: {
@@ -157,7 +157,7 @@ export function BreakdownSection({
                 }}
                 options={baseOpts({
                   scales: {
-                    y: { beginAtZero: true, grid: { color: chartColor.line() }, ticks: { color: chartColor.inkFaint(), font: { size: 11 }, callback: (v) => `${v}%` } },
+                    y: { beginAtZero: true, grid: { color: chartColor.line() }, ticks: { color: chartColor.inkFaint(), font: { size: chartFont.size(), family: chartFont.text() }, callback: (v) => `${v}%` } },
                   },
                   plugins: {
                     tooltip: {
@@ -247,7 +247,7 @@ export function BreakdownSection({
             layout: { padding: { right: 44 } },
             scales: {
               x: { display: false, grid: { display: false } },
-              y: { grid: { display: false }, border: { display: false }, ticks: { color: chartColor.inkSoft(), font: { size: 12, family: "'Noto Sans Thai', sans-serif" } } },
+              y: { grid: { display: false }, border: { display: false }, ticks: { color: chartColor.inkSoft(), font: { size: chartFont.size(), family: chartFont.text() } } },
             },
             plugins: {
               tooltip: {

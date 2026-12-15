@@ -38,7 +38,7 @@ export function AdsSourceNotice({ ads, todayOnly = false }) {
   return <section className={`ads-source-note ${verdict.state}`} aria-label="ที่มาของตัวเลข">
     <div className="ads-source-top">
       <p className="ads-source-verdict" role="status"><Database size={14} aria-hidden="true" /><b>{verdict.text}</b></p>
-      {todayFlag && <span className="ads-source-flag"><Clock3 size={13} aria-hidden="true" /> ค่าแอดและยอดขายดึงวันละครั้งตอนเช้า — ของวันนี้จะครบพรุ่งนี้</span>}
+      {todayFlag && <span className="ads-source-flag"><Clock3 size={13} aria-hidden="true" /> ค่าแอดและยอดขายของวันนี้จะครบพรุ่งนี้เช้า</span>}
       <button type="button" className="ads-source-reload" onClick={ads.reload}><RefreshCw size={13} aria-hidden="true" /> โหลดใหม่</button>
     </div>
     <details className="ads-source-legend">
@@ -50,7 +50,7 @@ export function AdsSourceNotice({ ads, todayOnly = false }) {
       </ul>
       <dl>
         {SOURCE_LEGEND.map((item) => <div key={item.from}><dt>{item.from}</dt><dd>{item.metrics}</dd></div>)}
-        <div><dt>เวลาซิงก์ล่าสุดของบัญชีที่อัปเดตช้าที่สุด</dt><dd>{when(summary.lastSuccessAt)}</dd></div>
+        <div><dt>ซิงก์ล่าสุดของบัญชีที่ช้าที่สุด</dt><dd>{when(summary.lastSuccessAt)}</dd></div>
       </dl>
     </details>
   </section>;

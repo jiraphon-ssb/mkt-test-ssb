@@ -18,7 +18,7 @@ const watchSize = (fn) => {
 const monthIndex = ({ y, m }) => y * 12 + m;
 
 // ปุ่มแสดงวันสุดท้ายที่ใช้คำนวณได้ โดยปฏิทินยังเก็บวันสิ้นสุดที่ผู้ใช้เลือกเอง
-export function DateRangePicker({ period, from, to, displayTo = to, onChange, max = isoDay(new Date()), presets = PERIOD_PRESETS, className = "", through = null, rollingThrough = through }) {
+export function DateRangePicker({ period, from, to, displayTo = to, onChange, max = isoDay(new Date()), presets = PERIOD_PRESETS, size = "compact", className = "", through = null, rollingThrough = through }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState({ period, from, to });
   const [pending, setPending] = useState(null);
@@ -40,7 +40,7 @@ export function DateRangePicker({ period, from, to, displayTo = to, onChange, ma
     if (!open) return;
     setDraft({ period, from, to }); setPending(null); setHover(null); setView(monthOf(to));
     const onDown = (e) => { if (!root.current?.contains(e.target)) setOpen(false); };
-    const onKey = (e) => { if (e.key === "Escape") close(); };
+    const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); close(); } };
     document.addEventListener("pointerdown", onDown); document.addEventListener("keydown", onKey);
     return () => { document.removeEventListener("pointerdown", onDown); document.removeEventListener("keydown", onKey); };
   }, [open, period, from, to]);
@@ -90,7 +90,7 @@ export function DateRangePicker({ period, from, to, displayTo = to, onChange, ma
   const apply = () => { onChange(draft); close(); };
   const navigate = (step) => { setHover(null); setView((v) => addMonths(v, step)); };
 
-  return <div ref={root} className={`drp ${open ? "drp--open" : ""} ${className}`}>
+  return <div ref={root} data-size={size} className={`drp ${open ? "drp--open" : ""} ${className}`}>
     <button type="button" className="drp-trigger" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
       <CalendarDays size={14} aria-hidden="true" /><span><b>{presetLabel}</b> · {rangeLabel(from, displayTo)}</span><ChevronDown size={14} aria-hidden="true" />
     </button>

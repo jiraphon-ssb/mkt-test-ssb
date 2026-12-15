@@ -1,3 +1,4 @@
+import { Button } from "../../../foundation/design/controls.jsx";
 import { useState } from "react";
 import { DEFAULT_RULES, SIGNALS, validRules } from "./campaignInsights.js";
 import { WorkDialog } from "./CampaignControls.jsx";
@@ -9,20 +10,20 @@ export function ReviewRules({ rules, preview, onSave, close }) {
   return (
     <WorkDialog
       title="ตั้งเกณฑ์การตรวจ"
-      subtitle="เกณฑ์ส่วนตัวในเบราว์เซอร์นี้ • รวมสัญญาณของรายการย่อยไว้ใต้แคมเปญ"
+      subtitle="เฉพาะคุณในเบราว์เซอร์นี้ · รวมสัญญาณต่อแคมเปญ"
       onClose={close}
       footer={
         <>
           <button className="cw-link" onClick={() => set(DEFAULT_RULES)}>คืนค่าเริ่มต้น</button>
           <span className="cw-fill" />
-          <button className="cw-btn" onClick={close}>ยกเลิก</button>
-          <button
-            className="cw-btn primary"
+          <Button className="cw-btn" onClick={close}>ยกเลิก</Button>
+          <Button
+            variant="primary" className="cw-btn"
             disabled={!valid}
             onClick={() => onSave(draft)}
           >
             ใช้เกณฑ์
-          </button>
+          </Button>
         </>
       }
     >
@@ -67,7 +68,7 @@ export function ReviewRules({ rules, preview, onSave, close }) {
           {preview ? "เข้าเกณฑ์ทีม " + preview(draft) + " ที่ยังไม่ได้ตรวจ" : "ยังไม่มีข้อมูลสำหรับนับสัญญาณ"}
         </p>
         : <p role="alert">เปิดอย่างน้อย 1 เกณฑ์ และระบุจำนวนเต็มบวกไม่เกิน 100 สำหรับผลลัพธ์ หรือ 500 สำหรับต้นทุน</p>}
-      <small>เกณฑ์นี้ใช้คัดสัญญาณให้ตรวจ ข้อมูลต้องครบก่อนจะแนะนำให้ปรับ ไม่มีการแก้ไขโฆษณา</small>
+      <small>แนะนำเมื่อข้อมูลครบเท่านั้น ไม่มีการแก้ไขโฆษณา</small>
     </WorkDialog>
   );
 }

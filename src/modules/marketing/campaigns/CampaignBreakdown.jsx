@@ -1,3 +1,5 @@
+import { UnitText } from "../../../foundation/design/UnitText.jsx";
+import { IconButton } from "../../../foundation/design/controls.jsx";
 import { useState } from "react";
 import { ArrowDownWideNarrow, ChevronDown, ChevronRight, Equal, ListTree, Minus, Plus, TrendingDown, TrendingUp } from "lucide-react";
 import { PlatformIcon } from "../ads/PlatformIcon.jsx";
@@ -153,7 +155,7 @@ export function CampaignBreakdown({ inventory, pairs, route, update, go, periods
           {residual != null && residual !== 0 && (
             <>
               <Plus size={15} />
-              <button className="cw-term" aria-pressed={mode === "missing"} onClick={() => selectMode("missing")}>
+              <button className="cw-term cw-residual" aria-pressed={mode === "missing"} onClick={() => selectMode("missing")}>
                 <span>เทียบรายตัวไม่ได้</span>
                 <strong>{signed(residual)}</strong>
               </button>
@@ -170,7 +172,7 @@ export function CampaignBreakdown({ inventory, pairs, route, update, go, periods
       {total.delta != null && missing.length > 0 && (
         <p className="cw-caption">
           <button className="cw-link" onClick={() => selectMode("missing")}>{missing.length} รายการไม่มีคู่เทียบ</button>{" "}
-          · ส่วนต่างที่แยกรายตัวไม่ได้แสดงแยกจากยอดเพิ่มและลด
+          · ส่วนต่างที่แยกไม่ได้ไม่รวมในยอดเพิ่มและลด
         </p>
       )}
       <div className={`cw-split cw-break ${route.detail && row ? "is-reading" : ""}`}>
@@ -205,9 +207,9 @@ export function CampaignBreakdown({ inventory, pairs, route, update, go, periods
                       <th>
                         <div className={tree && r.node.kind === "ad" ? "cw-indent" : "cw-name"}>
                           {tree && r.node.kind === "adset" && !r.leaf && (
-                            <button
+                            <IconButton
                               className="cw-icon"
-                              aria-label={(folded.includes(r.node.id) ? "ขยาย " : "ย่อ ") + r.node.name}
+                              label={(folded.includes(r.node.id) ? "ขยาย " : "ย่อ ") + r.node.name}
                               aria-expanded={!folded.includes(r.node.id)}
                               onClick={(e) => {
                                 e.stopPropagation();
@@ -215,10 +217,10 @@ export function CampaignBreakdown({ inventory, pairs, route, update, go, periods
                               }}
                             >
                               {folded.includes(r.node.id) ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
-                            </button>
+                            </IconButton>
                           )}
                           <button className="cw-node-button" aria-pressed={r === row}>
-                            {r.node === root ? "ทั้งแคมเปญ" : r.node.name}
+                            <UnitText>{r.node === root ? "ทั้งแคมเปญ" : r.node.name}</UnitText>
                             {!tree && <small>{r.node.parent?.name}</small>}
                             {r.node.status.on === false && <small>{r.node.status.label}</small>}
                           </button>
@@ -239,8 +241,8 @@ export function CampaignBreakdown({ inventory, pairs, route, update, go, periods
             {root.pmax
               ? "Performance Max แสดงผลถึงระดับกลุ่มชิ้นงาน"
               : tree
-              ? "ยอดที่ระดับบนรวมรายการย่อยแล้ว · รวมยอดก่อนหยุดโฆษณา"
-              : "แสดงเฉพาะโฆษณา เรียงจากขนาดผลต่างมากไปน้อย"}
+              ? "ยอดรวมรายการย่อยและยอดก่อนหยุดโฆษณาแล้ว"
+              : "เฉพาะโฆษณา · เรียงตามขนาดผลต่าง"}
           </p>
         </aside>
         {row && (

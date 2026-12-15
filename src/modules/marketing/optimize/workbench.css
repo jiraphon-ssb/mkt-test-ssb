@@ -1,31 +1,31 @@
 /* Optimize shares the campaign desk's controls, split view, statuses and breakpoints.
    Only layout specific to the analysis and daily plot lives here. */
-.ox { --fs-meta:12.5px; --fs-sub:13px; --fs-body:14px; font:400 14px/1.55 var(--font-sans); overflow-wrap:anywhere; }
+.ox { font:var(--font-weight-normal) var(--text-body)/var(--leading-body) var(--font-sans); overflow-wrap:anywhere; }
 .ox .ox-observed { margin-bottom:6px; }
 .ox .ox-observed .cw-link { margin-left:6px; min-height:0; padding:0; }
-.ox .ox-archive { margin-top:20px; font-size:13px; color:var(--ink-soft); }
+.ox .ox-archive { margin-top:20px; font-size:var(--text-body); color:var(--ink-soft); }
 .ox .ox-archive summary { cursor:pointer; }
 .ox .ox-waiting .ox-badge { color:var(--plan-ink); }
 .ox .ox-provider { display:flex; align-items:center; gap:6px; }
 .ox .ox-warning,.ox .ox-warn { color:var(--warn); }
 .ox .ox-ribbon .cw-tabs { padding-inline:0; flex-wrap:nowrap; overflow:auto; scrollbar-width:thin; }
 .ox .ox-ribbon button { white-space:nowrap; }
-.ox .ox-sync { font-size:12px; color:var(--ink-soft); }
+.ox .ox-sync { font-size:var(--text-caption); color:var(--ink-soft); }
 .ox .ox-sync.ox-warn { color:var(--warn); }
 .ox .ox-sync:only-child { margin-left:auto; }
-.ox .ox-pager,.ox .ox-identity,.ox .ox-body { color:var(--ink-soft); font-size:13px; }
+.ox .ox-pager,.ox .ox-identity,.ox .ox-body { color:var(--ink-soft); font-size:var(--text-body); }
 .ox .ox-pager { display:flex; gap:5px; align-items:center; margin-bottom:6px; }
 .ox .ox-pager span:last-of-type { margin-left:auto; white-space:nowrap; }
-.ox .ox-pager small { font-size:12px; }
+.ox .ox-pager small { font-size:var(--text-caption); }
 .ox .cw-entry .cw-entry-top { display:flex; align-items:center; flex-wrap:wrap; row-gap:4px; }
 .ox .cw-entry > span { gap:5px; }
 .ox .cw-entry-name .cw-entry-what { overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
 .ox .cw-entry .cw-entry-name { align-items:center; }
-.ox .ox-badge { font-size:12px; font-weight:500; color:var(--ink-soft); }
+.ox .ox-badge { font-size:var(--text-caption); font-weight:var(--font-weight-medium); color:var(--ink-soft); }
 .ox .ox-check .ox-badge { color:var(--warn); }
 .ox .ox-test .ox-badge { color:var(--ok); }
 .ox .ox-identity .ox-badge { margin-left:auto; white-space:nowrap; }
-.ox .ox-identity h2 { margin:0 0 2px; color:var(--ink); font:600 20px/1.35 var(--font-display); }
+.ox .ox-identity h2 { margin:0 0 2px; color:var(--ink); font:var(--font-weight-semibold) var(--text-section)/var(--leading-title) var(--font-sans); }
 .ox .ox-detail .cw-tabs { padding:0; }
 .ox .ox-detail .cw-tabs button { white-space:nowrap; }
 .ox .ox-body { overflow-wrap:anywhere; }
@@ -36,7 +36,7 @@
 .ox .ox-body summary { cursor:pointer; }
 .ox .ox-body summary:hover { color:var(--ink); }
 .ox .ox-body td { color:var(--ink); }
-.ox .ox-focus td { font-weight:600; background:var(--surface); }
+.ox .ox-focus td { font-weight:var(--font-weight-semibold); background:var(--surface); }
 .ox .ox-body .dd { width:100%; }
 .ox .ox-body .dd-trigger { width:100%; }
 .ox .ox-body .dd-menu { max-width:min(100%,80vw); }
@@ -64,13 +64,13 @@
 .mkt-root .ox .ox-measures button:hover { background:var(--surface); }
 .mkt-root .ox .ox-measures button[aria-pressed=true] { border-bottom-color:var(--plan-ink);background:var(--cw-tint); }
 .ox .ox-measures span { width:100%; }
-.ox .ox-measures strong { color:var(--ink);font:600 clamp(19px,1.65vw,25px)/1.35 var(--font-display);letter-spacing:-.02em; }
-.ox .ox-measures small { font-size:12px; }
-.ox .ox-legend { display:flex;align-items:center;gap:4px 17px;flex-wrap:wrap;color:var(--ink-soft);font-size:12px;margin:14px 0 7px;min-height:21px; }
+.ox .ox-measures strong { color:var(--ink);font:var(--font-weight-semibold) var(--text-value)/var(--leading-title) var(--font-display);letter-spacing:-.02em; }
+.ox .ox-measures small { font-size:var(--text-caption); }
+.ox .ox-legend { display:flex;align-items:center;gap:4px 17px;flex-wrap:wrap;color:var(--ink-soft);font-size:var(--text-caption);margin:14px 0 7px;min-height:21px; }
 .ox .ox-legend span { display:inline-flex;align-items:center;gap:7px; }
 .ox .ox-legend span:before { content:"";width:18px;border-top:2px solid var(--ink); }
 .ox .ox-legend span+span:before { border-top:2px dashed var(--ink-faint); }
-.ox .ox-plot { display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;color:var(--ink-soft);font-size:12px; }
+.ox .ox-plot { display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;color:var(--ink-soft);font-size:var(--text-caption); }
 .ox .ox-axis { display:flex;justify-content:space-between;flex-direction:column;text-align:right;height:112px; }
 .ox .ox-axis-days { position:relative;height:20px; }
 .ox .ox-axis-days span { position:absolute;transform:translateX(-50%);white-space:nowrap; }
@@ -84,7 +84,7 @@
 .mkt-root .ox .ox-graph input { position:absolute;inset:0;width:100%;padding:0;margin:0;height:110px;cursor:crosshair;opacity:0;touch-action:pan-y; }
 .ox .ox-graph:has(:focus-visible) { outline:1px solid var(--focus); }
 @media(max-width:1150px){
-  .ox .ox-measures strong { font-size:20px; }
+  .ox .ox-measures strong { font-size:var(--text-value); }
   .ox .ox-measures small { width:100%; }
 }
 @media(max-width:950px){
@@ -93,36 +93,36 @@
   .ox .ox-pager { position:sticky;top:0;z-index:2;background:var(--bg); }
 }
 @media(max-width:700px){
-  .ox .cw-split .ox-body table { font-size:12px; }
+  .ox .cw-split .ox-body table { font-size:var(--text-caption); }
   .ox .ox-body th,.ox .ox-body td { padding:8px 3px; }
   .ox .ox-body th:first-child,.ox .ox-body td:first-child { min-width:0; }
-  .ox .ox-body th { white-space:normal;font-size:11px; }
+  .ox .ox-body th { white-space:normal;font-size:var(--text-meta); }
   .ox .ox-detail footer { gap:7px;padding-right:58px; }
   .ox .ox-detail footer .ox-copy { margin:0;order:3; }
   .ox .ox-inputs { grid-template-columns:1fr; }
-  .ox .ox-identity h2 { font-size:18px; }
-  .ox .ox-legend { gap:5px 9px;font-size:11.5px; }
+  .ox .ox-identity h2 { font-size:var(--text-section); }
+  .ox .ox-legend { gap:5px 9px;font-size:var(--text-meta); }
   .ox .ox-legend span:before { width:12px; }
-  .ox .ox-plot { gap:4px;font-size:11px; }
+  .ox .ox-plot { gap:4px;font-size:var(--text-meta); }
   .ox .ox-trend:has(.ox-axis-days span:nth-child(7)) .ox-axis-days span:nth-child(even) { display:none; }
   .mkt-root .ox .ox-measures button { align-content:start;padding:9px 5px; }
-  .ox .ox-measures span,.ox .ox-measures small { font-size:11.5px; }
+  .ox .ox-measures span,.ox .ox-measures small { font-size:var(--text-meta); }
   .ox .ox-measures strong { font-size:clamp(14px,4vw,19px); }
   .ox .ox-ribbon .cw-tabs { scrollbar-width:none; }
 }
 @media(max-width:375px) {
   .ox .ox-pager small { display:none; }
-  .ox .ox-provider { gap:3px;font-size:11px; }
+  .ox .ox-provider { gap:3px;font-size:var(--text-meta); }
   .ox .ox-detail .cw-tabs { gap:10px; }
-  .ox .ox-detail .cw-tabs button { font-size:12px; }
+  .ox .ox-detail .cw-tabs button { font-size:var(--text-body); }
 }
 
 /* Keep the active workspace, the queue status, and the selected campaign distinct. */
 .cd .cd-controls .cd-mode button[aria-pressed=true],
 .cd .cd-controls .cw-platforms > button[aria-pressed=true] { background:var(--plan-tint); color:var(--plan-ink); border-color:transparent; }
 .cd.ox .ox-ribbon .cw-tabs { gap:8px 20px; flex-wrap:wrap; overflow:visible; }
-.cd.ox .ox-ribbon .cw-tabs button { gap:7px; font-size:13.5px; min-height:42px; }
-.ox .ox-count { display:inline-block; border-radius:6px; background:var(--surface-2); min-width:22px; padding:1px 6px; font-size:12px; font-variant-numeric:tabular-nums; }
+.cd.ox .ox-ribbon .cw-tabs button { gap:7px; font-size:var(--text-body); min-height:42px; }
+.ox .ox-count { display:inline-block; border-radius:6px; background:var(--surface-2); min-width:22px; padding:1px 6px; font-size:var(--text-caption); font-variant-numeric:tabular-nums; }
 .ox [aria-pressed=true] .ox-count { background:var(--plan-tint); color:var(--plan-ink); }
 .cd.ox .cw-split { border-radius:15px; }
 .cd.ox .cw-split > article { background:var(--surface); }
@@ -130,10 +130,10 @@
 .ox .cw-feed .cw-entry[aria-pressed=true] { background:var(--plan-tint); box-shadow:inset 3px 0 var(--plan-ink); }
 .ox .cw-feed .cw-entry:focus-visible { outline-offset:-3px; }
 .ox .cw-feed .cw-entry > span { gap:4px; }
-.ox .cw-feed .cw-entry b.cw-entry-what { font-size:14px; font-weight:600; }
-.ox .cw-feed .cw-entry small { font-size:12.5px; line-height:1.55; }
-.ox .cw-entry small.ox-account { font-size:12px; overflow-wrap:anywhere; }
-.ox .cw-entry-top strong { font-family:var(--font-display); color:var(--ink); font-size:14px; font-weight:600; }
+.ox .cw-feed .cw-entry b.cw-entry-what { font-size:var(--text-body); font-weight:var(--font-weight-semibold); }
+.ox .cw-feed .cw-entry small { font-size:var(--text-caption); line-height:var(--leading-body); }
+.ox .cw-entry small.ox-account { font-size:var(--text-caption); overflow-wrap:anywhere; }
+.ox .cw-entry-top strong { font-family:var(--font-display); color:var(--ink); font-size:var(--text-body); font-weight:var(--font-weight-semibold); }
 .ox .cw-entry small.cd-hit { display:flex; align-items:baseline; gap:7px; color:var(--warn-text); }
 .ox .cw-entry small.cd-hit::before { content:""; display:block; flex:none; width:5px; height:5px; border-radius:50%; align-self:flex-start; margin-top:7px; background:var(--warn); }
 .ox .ox-item .ox-badge, .ox .ox-identity .ox-badge { display:inline-flex; gap:4px; align-items:center; border-radius:6px; padding:2px 7px; white-space:nowrap; background:color-mix(in srgb,currentColor 9%,transparent); }
@@ -143,8 +143,8 @@
 .cd.ox .cd-reviewed { background:var(--surface); padding:10px 14px; border-left:3px solid var(--ok); border-radius:5px; }
 .ox .ox-pager .cw-icon { border-color:var(--line); border-radius:8px; }
 .ox .ox-identity .cw-row { justify-content:space-between; flex-wrap:wrap; gap:6px; }
-.ox .ox-identity h2 { font-size:clamp(18px,1.65vw,24px); overflow-wrap:anywhere; }
-.cd.ox .ox-detail .cw-tabs button span { display:grid; place-items:center; border-radius:50%; width:21px; height:21px; font-size:12px; background:var(--surface-2); }
+.ox .ox-identity h2 { font-size:var(--text-section); overflow-wrap:anywhere; }
+.cd.ox .ox-detail .cw-tabs button span { display:grid; place-items:center; border-radius:50%; width:21px; height:21px; font-size:var(--text-caption); background:var(--surface-2); }
 .cd.ox .ox-detail .cw-tabs button[aria-pressed=true] span { background:var(--plan-tint); }
 .ox .ox-measures { border:1px solid var(--line); border-radius:10px; overflow:hidden; }
 .ox .ox-measures button + button { border-left:1px solid var(--line); }
@@ -157,19 +157,19 @@
   .cd.ox .ox-pager { background:var(--surface); border-bottom:1px solid var(--line); padding-block:3px; }
   .cd.ox .ox-pager .cw-icon { width:44px; min-height:44px; background:var(--bg); }
   .cd.ox .ox-pager .cw-link, .cd.ox .cd-review .cw-btn, .cd.ox .cd-reviewed .cw-link { min-height:44px; }
-  .cd.ox .cd-review .cw-btn { font-size:14px; border-radius:10px; }
+  .cd.ox .cd-review .cw-btn { font-size:var(--text-body); border-radius:10px; }
   .cd.ox .ox-detail :focus-visible { scroll-margin-block-start:58px; }
   .cd.ox .ox-detail { padding-bottom:0; }
   .cd.ox .ox-ribbon .cw-tabs { gap:2px 13px; }
-  .cd.ox .ox-ribbon .cw-tabs button { gap:4px; font-size:12.5px; }
-  .ox .ox-count { font-size:11.5px; padding-inline:4px; min-width:18px; }
+  .cd.ox .ox-ribbon .cw-tabs button { gap:4px; font-size:var(--text-caption); }
+  .ox .ox-count { font-size:var(--text-meta); padding-inline:4px; min-width:18px; }
   .cd.ox .ox-detail .cw-tabs { gap:12px; flex-wrap:wrap; }
   .cd.ox .ox-detail .cw-tabs button { min-height:44px; gap:4px; }
-  .cd.ox .ox-detail .cw-tabs button span { width:17px; height:17px; font-size:11px; }
+  .cd.ox .ox-detail .cw-tabs button span { width:17px; height:17px; font-size:var(--text-meta); }
 }
 @media(max-width:420px) {
   .cd.ox .ox-ribbon .cw-tabs { gap:2px 10px; }
-  .cd.ox .ox-ribbon .cw-tabs button { font-size:12px; }
+  .cd.ox .ox-ribbon .cw-tabs button { font-size:var(--text-caption); }
   .cd.ox .ox-ribbon .cw-tabs button:has(.ox-count) { max-width:100%; white-space:normal; }
   .ox .cw-feed .cw-entry { padding:14px; }
 }
