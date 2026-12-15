@@ -41,6 +41,8 @@
 .sf-prior { grid-row:3; font-weight:var(--font-weight-normal); }
 .sf-change { grid-row:4; font-size:var(--text-caption); font-weight:var(--font-weight-semibold); }
 .sf-change svg { flex:none; }
+.sf-matched .sf-change { font-size:inherit; font-weight:var(--font-weight-medium); }
+.sf-matched .sf-prior { color:var(--ink); font-weight:var(--font-weight-medium); }
 .sf-up { color:var(--ok-text); }
 .sf-down { color:var(--bad-text); }
 .sf-tag { grid-row:5; color:var(--flow-color); font-weight:var(--font-weight-medium); }
@@ -79,6 +81,7 @@
   .sf-caption:empty ~ .sf-change { grid-column:1/-1; justify-self:start; }
 }
 @container (max-width:315px) {
+  .sf-path > .ads-stage:first-child .ui-info-box { left:-52px; white-space:normal; }
   .sf-rate { font-size:var(--text-body); padding-inline:8px; }
   .sf-change, .sf-route { font-size:var(--text-caption); }
   .sf-link { padding-inline:8px; }

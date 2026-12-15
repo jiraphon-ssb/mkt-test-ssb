@@ -69,7 +69,7 @@ export function SalePipeline({ items, worstKey = null, row = false, title = true
           <div className="aw-metric-foot">
             {/* ขั้นที่ไม่มีค่าเลย = ประโยคเดียว (รีวิว UX 25 ก.ย.: เดิมไล่ "ยังไม่ตั้งเป้า · เทียบเดือนก่อนไม่ได้" ซ้ำทุกกล่อง) */}
             {it.value == null ? <span className="zinc">ยังไม่มีข้อมูล</span>
-              : it.partial ? <span className="zinc">เฉพาะวันที่มีข้อมูล</span> : <>
+              : it.partial ? <span className="zinc">{it.coverage ?? "เฉพาะวันที่มีข้อมูล"}</span> : <>
             {vsLabel ? null : goal?.target === 0 ? <span className="zinc">เป้าเป็นศูนย์ จึงไม่คิดเปอร์เซ็นต์</span>
               : goal?.state === "set" && paceValue != null
               ? <span className={goal.tone}><span className="sf-phrase">จังหวะ <b>{fmtNum(paceValue * 100, 2)}%</b></span>{" "}<span className="sf-phrase">{goal.text}</span></span>

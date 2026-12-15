@@ -4,6 +4,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { salesPipeline } from "../src/modules/marketing/ads/salesOverview.js";
+import { buildOverviewModel } from "../src/modules/marketing/ads/overviewModel.js";
 import { stageRate } from "../src/modules/marketing/ads/stageRates.js";
 import { SalePipeline } from "../src/modules/marketing/ads/AdsView.jsx";
 
@@ -104,6 +105,54 @@ describe("เทียบอัตราระหว่างขั้น", () =
     return render(<SalePipeline row gauge items={pipe.items.slice(0, 4)} worstKey={pipe.worstKey}
       previousLabel="1 – 14 พ.ย."/>);
   };
+  it("จับคู่คนทักกับ Lead ในแบรนด์และวันเดียวกัน โดยไม่แก้ยอด Lead หรืออัตรามัดจำ", () => {
+    const brands = ["b_td","b_jk","b_ta","b_jt"].map(id => ({id, name:id}));
+    const fact = (id, day, inquiries, qualified_leads) => ({
+      brand_id:id, fact_date:"2026-12-0" + day, source:id === "b_jt" ? "tmk" : "crm",
+      inquiry_filled:inquiries !== null, inquiries:inquiries ?? 0, qualified_leads,
+      gross_revenue:1000, revenue_new:800, deposits:10, orders:8,
+    });
+    const rows = [
+      fact("b_td",1,500,100), fact("b_td",2,200,98),
+      fact("b_jk",1,0,0), fact("b_jk",2,621,89),
+      fact("b_ta",1,337,60), fact("b_ta",2,null,5),
+      fact("b_jt",1,900,0), fact("b_jt",2,800,0),
+    ];
+    const view = buildOverviewModel({
+      data:{brands}, ads:{source:"meta_pilot", sales:rows, cards:[], salesGoals:[]},
+      filters:{period:"custom", from:"2026-12-01", to:"2026-12-02", basis:"total", channel:"all"},
+      inBrandScope:()=>true, brandFilter:"all",
+    });
+    const {items:steps, worstKey} = view.overallPipeline;
+    expect(steps[0]).toMatchObject({value:1658, coverage:"กรอกแล้ว 5/6 รายการ"});
+    expect(steps[1]).toMatchObject({value:352, conv:null});
+    expect(steps[2].conv).toBe(60/352);
+    expect(worstKey).not.toBe("qualified");
+    const ta = view.pipelines.b_ta.items;
+    expect(stageRate(ta[0],ta[1]).current).toBe(60/337);
+    const td = view.pipelines.b_td.items;
+    expect(stageRate(td[0],td[1]).current).toBe(198/700);
+    render(<SalePipeline row gauge items={steps.slice(0,4)} worstKey={worstKey}/>);
+    const link = screen.getByRole("group", {name:/คนทัก → Lead.*20.92%.*347 \/ 1,658.*เฉพาะวันที่มีข้อมูล/});
+    expect(within(link).getByText("347 / 1,658")).toBeTruthy();
+    expect(link.textContent).not.toMatch(/คอขวด|เดิม|จุด|เทียบไม่ได้/);
+    expect(screen.getByText("352")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button",{name:"รายละเอียด คนทัก (ทีมกรอก)"}));
+    expect(screen.getByRole("tooltip").textContent).toContain("ไม่นับ 5 Lead");
+  });
+  it("ข้อมูลบางวันไม่เทียบกับเดือนเต็ม ไม่ใช้คนทักทุกกลุ่มหาร Lead แยกกลุ่ม และไม่เติมค่าที่ขาด", () => {
+    const part = {...sales, inquiriesIncomplete:true, inquiryFilledDays:13, inquiryRows:14, leadsOnInquiryDays:0};
+    const rateOf = (patch, basis="total") => {
+      const {items:steps}=make({sales:{...part,...patch}, basis});
+      return stageRate(steps[0],steps[1]);
+    };
+    expect(rateOf({})).toMatchObject({current:0, previous:null, points:null});
+    expect(rateOf({inquiries:0}).current).toBeNull();
+    expect(rateOf({leadsOnInquiryDays:null}).current).toBeNull();
+    expect(rateOf({qualifiedIncomplete:true, leads:null}).current).toBeNull();
+    expect(rateOf({leadsNew:110}, "new").current).toBeNull();
+    expect(rateOf({leadsNew:110}, "old").current).toBeNull();
+  });
   it("เทียบอัตราจากจำนวนสองคู่ด้วยจุดเปอร์เซ็นต์ ไม่ตัดอัตราเกินร้อยและไม่มีแผงขยาย", () => {
     draw();
     const link = screen.getByRole("group", { name: /คนทัก → Lead.*28.20%.*43.78%.*ลดลง 15.57 จุดเปอร์เซ็นต์/ });

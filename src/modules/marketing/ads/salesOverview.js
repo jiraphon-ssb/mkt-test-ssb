@@ -224,16 +224,22 @@ export function salesFactsByBrand(facts = [], { from, to, today = null, requireC
     s.adsBase = revenueOf(s, businessBasis(fact.brand_id));
     s.orders += num(fact.orders) ?? 0;
     s.ordersNew = fact.orders_split_known === false || legacyUnknown ? null : addNewCount(s.ordersNew, fact.orders_new, num(fact.orders));
-    s.leads += num(fact.qualified_leads) ?? 0;
-    s.leadsNew = fact.leads_split_known === false ? null : addNewCount(s.leadsNew, fact.leads_new, num(fact.qualified_leads));
-    if (fact.inquiry_filled === true && num(fact.inquiries) != null) {
-      s.inquiries += num(fact.inquiries);
+    const leads = nonNegative(fact.qualified_leads);
+    const inquiries = fact.inquiry_filled === true ? nonNegative(fact.inquiries) : null;
+    s.leads += leads ?? 0;
+    s.leadsNew = fact.leads_split_known === false ? null : addNewCount(s.leadsNew, fact.leads_new, leads);
+    // จับคู่ก่อนรวมแบรนด์ วันเดียวกันแบรนด์หนึ่งอาจกรอกแล้วแต่อีกแบรนด์ยังไม่กรอก
+    s.inquiryRows = (s.inquiryRows ?? 0) + 1;
+    s.leadsOnInquiryDays ??= 0;
+    if (inquiries != null) {
+      s.inquiries += inquiries;
       s.inquiryFilledDays += 1;
+      s.leadsOnInquiryDays += leads ?? 0;
     }
     // Coverage for comparing two rates. A blank day must not become a zero result.
     if (requireComplete) {
-      s.inquiriesIncomplete ||= fact.inquiry_filled !== true || num(fact.inquiries) == null;
-      s.qualifiedIncomplete ||= num(fact.qualified_leads) == null;
+      s.inquiriesIncomplete ||= inquiries == null;
+      s.qualifiedIncomplete ||= leads == null;
       s.depositsIncomplete ||= num(fact.deposits) == null;
       s.closedIncomplete ||= num(fact.orders) == null;
     }
@@ -266,7 +272,7 @@ export function salesFactsByBrand(facts = [], { from, to, today = null, requireC
     for (const [id, seen] of dates) if (invalid.has(id) || seen.size !== expected) out.delete(id);
   }
   for (const s of out.values()) {
-    if (s.leadsBeforeTracked || s.qualifiedIncomplete) { s.leads = null; s.leadsNew = null; }
+    if (s.leadsBeforeTracked || s.qualifiedIncomplete) { s.leads = null; s.leadsNew = null; s.leadsOnInquiryDays = null; }
     if (s.depositsIncomplete) { s.deposits = null; s.depositsNew = null; }
     if (s.closedIncomplete) { s.orders = null; s.ordersNew = null; }
   }
@@ -388,9 +394,17 @@ export function salesPipeline({ sales = null, prevSales = null, metaInquiries = 
     return !previous || (split && previous === "inquiries") ? null : valueOf[previous];
   };
 
+  const coverage = sales?.inquiryRows > sales?.inquiryFilledDays
+    ? `กรอกแล้ว ${sales.inquiryFilledDays}/${sales.inquiryRows} รายการ` : null;
+  const leadsOnInquiryDays = !split && leads != null && inquiries > 0 && sales?.inquiriesIncomplete
+    ? sales.leadsOnInquiryDays : null;
+  const omittedLeads = leadsOnInquiryDays == null ? 0 : leads - leadsOnInquiryDays;
   const inquirySub = [
     metaInquiries != null ? `จากแอด Meta ${fmtInt(metaInquiries)}` : null,
-    !sales ? none : sales.inquiryFilledDays === 0 ? "ทีมยังไม่กรอก" : sales.inquiryFilledDays < sales.days ? `ทีมกรอก ${sales.inquiryFilledDays}/${sales.days} วัน` : null,
+    !sales ? none : sales.inquiryFilledDays === 0 ? "ทีมยังไม่กรอก"
+      : omittedLeads > 0 ? `อัตรานี้ไม่นับ ${fmtInt(omittedLeads)} Lead ในวันที่แบรนด์ยังไม่มีข้อมูลคนทัก`
+      : coverage ? "นับแยกตามแบรนด์และวัน"
+      : sales.inquiryFilledDays < sales.days ? `ทีมกรอก ${sales.inquiryFilledDays}/${sales.days} วัน` : null,
   ].filter(Boolean).join(" · ");
   const depositSub = !sales ? none
     : sales.depositsIncomplete ? "ข้อมูลมัดจำไม่ครบช่วง"
@@ -405,7 +419,8 @@ export function salesPipeline({ sales = null, prevSales = null, metaInquiries = 
     (key === "deposits" && !!start && !!depositsSince && start < depositsSince)
   );
   const stageItems = [
-    { key: "inquiries", label: split ? "คนทัก (ทุกกลุ่ม)" : "คนทัก (ทีมกรอก)", value: inquiries, before: inquiriesOf(prevSales), sub: inquirySub || null },
+    { key: "inquiries", label: split ? "คนทัก (ทุกกลุ่ม)" : "คนทัก (ทีมกรอก)", value: inquiries, before: inquiriesOf(prevSales), sub: inquirySub || null,
+      coverage, leadsOnInquiryDays },
     { key: "qualified", label: "Lead", value: leads, before: only("qualified", stageCount(prevSales, "leads", basis)), conv: share(leads, previousStage("qualified")),
       sub: !has("qualified") ? MISSING_STAGE : !sales ? none : sales.qualifiedIncomplete ? "ข้อมูล Lead ไม่ครบช่วง" : leads == null && sales.leads != null ? "ยังไม่มีข้อมูล Lead แยกกลุ่มครบช่วง" : leads == null ? `มีข้อมูลตั้งแต่ ${dateLabel(LEADS_TRACKED_SINCE)} (ก่อนหน้านั้นกรอกใน sheet)` : null },
     { key: "deposits", label: "มัดจำ", value: deposits, before: only("deposits", depositsOf(prevSales, previousRange?.to)), conv: share(deposits, previousStage("deposits")),

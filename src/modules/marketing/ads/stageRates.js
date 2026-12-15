@@ -5,6 +5,16 @@ import { share } from "../adsOverview.js";
 export function stageRate(from, to) {
   const mixed = from.allSegments;
   const valid = (n) => Number.isFinite(n) && n >= 0;
+  // อัตราของวันที่จับคู่ได้ไม่ใช้ตัดสินคอขวดหรือเทียบกับช่วงเต็ม
+  if (!mixed && from.key === "inquiries" && to.key === "qualified" && from.partial && !to.partial &&
+      valid(from.value) && from.value > 0 && valid(to.value) &&
+      valid(from.leadsOnInquiryDays) && from.leadsOnInquiryDays <= to.value) {
+    const matched = { leads: from.leadsOnInquiryDays, inquiries: from.value };
+    return {
+      current: share(matched.leads, matched.inquiries), matched, previous: null, points: null,
+      lowBase: matched.inquiries < 10, reason: null, comparisonIssue: "เฉพาะวันที่มีข้อมูล",
+    };
+  }
   const reason = mixed ? "คนทักรวมทุกกลุ่ม"
     : from.partial || to.partial ? "ข้อมูลไม่ครบช่วง"
     : from.value === 0 ? "ฐานเป็นศูนย์"
