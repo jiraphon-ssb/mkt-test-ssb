@@ -222,6 +222,8 @@ function adsChannelBreakdown(cards, range) {
       if (day && (row.fileThrough == null || day > row.fileThrough)) row.fileThrough = day;
     } else row.hasLiveRows = true;
     const m = card.metrics ?? {};
+    if (card.account_level) row.hasAccountRows = true;
+    else row.hasAdRows = true;
     const label = card.result_label ?? m.result_label;
     if (label) row.labels.add(label);
     (row.events ??= new Set()).add(card.result_event ?? m.result_event ?? label ?? "");
@@ -241,8 +243,9 @@ function adsChannelBreakdown(cards, range) {
     cur.revenue = cur.revenue == null || m.revenue == null ? null : cur.revenue + m.revenue;
     row.camp.set(name, cur);
   }
-  return [...acc.values()].map(({ camp, labels, events: _events, fileThrough, hasLiveRows, ...row }) => ({
+  return [...acc.values()].map(({ camp, labels, events: _events, fileThrough, hasLiveRows, hasAccountRows, hasAdRows, ...row }) => ({
     ...row,
+    partialDelivery: Boolean(hasAccountRows && hasAdRows),
     leads: row.unknownResults ? null : row.leads,
     spend: row.foreignCurrency ? null : row.spend,
     fileThrough: hasLiveRows ? null : fileThrough,

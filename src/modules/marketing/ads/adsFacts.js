@@ -68,8 +68,10 @@ export function withCreativeMedia(creatives = [], media = null, status = "idle")
 export function factsToAdCards(facts = [], connections = [], { today, creatives = [] } = {}) {
   const live = new Map(connections.filter((c) => c.status !== "disabled").map((c) => [c.id, c]));
   const creativeByAd = new Map(creatives.map((row) => [`${row.connection_id}|${row.external_ad_id}`, row]));
-  const tracksValue = new Set(facts.filter((f) => f.attributed_value != null).map((f) => f.connection_id));
-  const tracksPurchases = new Set(facts.filter((f) => f.attributed_conversions != null).map((f) => f.connection_id));
+  // เฉพาะ API ของ Meta ที่ละฟิลด์ purchase เมื่อเป็นศูนย์ ไฟล์ระดับบัญชีมีแค่ค่าแอด
+  const metaRows = facts.filter(f => f.level !== "account" && (live.get(f.connection_id)?.provider ?? "meta") === "meta");
+  const tracksValue = new Set(metaRows.filter(f => num(f.attributed_value) != null).map(f => f.connection_id));
+  const tracksPurchases = new Set(metaRows.filter(f => num(f.attributed_conversions) != null).map(f => f.connection_id));
   /* บัญชี×วันเดียวกันมีได้ทั้งระดับบัญชี (ยอดจากไฟล์) และระดับโฆษณา (ยอดจาก API) เมื่อบัญชีที่เคยลงไฟล์ถูกเชื่อม API ทีหลัง
      เป็นเงินก้อนเดียวกัน — มีระดับโฆษณาแล้วให้ใช้ระดับโฆษณา (ได้รายละเอียดแคมเปญ) และไม่นับแถวระดับบัญชีของวันนั้นซ้ำ */
   const hasAdLevel = new Set(facts.filter((f) => f.level !== "account").map((f) => `${f.connection_id}|${f.fact_date}`));
@@ -132,9 +134,9 @@ export function factsToAdCards(facts = [], connections = [], { today, creatives 
         result_event: resultEvent, result_label: resultLabel,
         cpl: spend != null && leads > 0 ? spend / leads : null,
         // Meta ไม่ส่ง action_values ที่เป็นศูนย์ → บัญชีที่วัด purchase ได้ แถวที่ไม่มี = 0 · บัญชีที่ไม่เคยมี = ไม่รู้ (null)
-        revenue: value ?? (tracksValue.has(f.connection_id) ? 0 : null),
+        revenue: value ?? (!accountLevel && tracksValue.has(f.connection_id) ? 0 : null),
         // จำนวนการซื้อที่ Meta นับ (attribution ของ Meta) — กติกาเดียวกับยอด: บัญชีที่ไม่เคยมี = ไม่รู้ ไม่ใช่ 0
-        purchases: num(f.attributed_conversions) ?? (tracksPurchases.has(f.connection_id) ? 0 : null),
+        purchases: num(f.attributed_conversions) ?? (!accountLevel && tracksPurchases.has(f.connection_id) ? 0 : null),
         new_revenue: null,
         measured_at: reportNoonISO(f.fact_date),
       },

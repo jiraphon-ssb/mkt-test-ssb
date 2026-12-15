@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { adsSourceAccess, factsToAdCards, adsCardsForSource, pilotSummary, factsLoadRange, normalizeAdsSource, ADS_SOURCE_OPTIONS } from "../src/modules/marketing/ads/adsFacts.js";
-import { adFactRows } from "../src/modules/marketing/adsOverview.js";
+import { adFactRows, adsByBrandChannel } from "../src/modules/marketing/adsOverview.js";
 import { adsRollup } from "../src/modules/marketing/mktAnalytics.js";
 
 const conn = (patch = {}) => ({ id: "conn-1", provider: "meta", brand_id: "teamdee", external_account_id: "act_111", account_name: "TEAMDEE", status: "connected", last_success_at: "2026-09-14T03:00:00Z", ...patch });
@@ -163,6 +163,21 @@ describe("factsToAdCards — บัญชี×วันที่มีทั้�
   const acc = (date, spend) => fact({ connection_id: "g1", fact_date: date, level: "account", spend, campaign_id: "", campaign_name: "", ad_group_id: "", ad_group_name: "", ad_id: "", ad_name: "" });
   const ad = (date, adId, spend) => fact({ connection_id: "g1", fact_date: date, level: "ad", ad_id: adId, spend });
   const total = (cards) => cards.reduce((n, card) => n + card.metrics.spend, 0);
+
+  it("Google ปนไฟล์ที่มีแค่ค่าแอดกับ API ที่ยืนยันยอดศูนย์ ไม่สร้าง ROAS ศูนย์ทั้งช่วง", () => {
+    const cards = factsToAdCards([
+      { ...acc("2026-10-05", 300), impressions:null, clicks:null, reach:null, leads:null },
+      { ...ad("2026-10-06", "a1", 100), attributed_value:0 },
+    ], [g], { today:"2026-10-09" });
+    expect(cards.map(c=>c.metrics.revenue)).toEqual([null,0]);
+    const channel = start => adsByBrandChannel(cards, {start, end:"2026-10-07"}, [{id:g.brand_id}], [], "2026-10-06")[0].channels[0];
+    expect(channel("2026-10-05")).toMatchObject({partialDelivery:true, spend:400, revenue:null, roas:null, delivery:{ctr:null, cpm:null, cpc:null}});
+    expect(channel("2026-10-06")).toMatchObject({partialDelivery:false, spend:100, revenue:0, roas:0});
+  });
+  it("Google ขาดมูลค่าบางวัน แม้มีมูลค่าบวกวันอื่นก็ไม่เติมศูนย์แบบ Meta", () => {
+    const cards = factsToAdCards([ad("2026-10-05","a1",300), {...ad("2026-10-06","a1",100),attributed_value:800}], [g], {today:"2026-10-09"});
+    expect(cards.map(c=>c.metrics.revenue)).toEqual([null,800]);
+  });
 
   it("วันที่มีแถวระดับโฆษณาแล้ว ไม่นับแถวระดับบัญชีของวันนั้นซ้ำ", () => {
     const cards = factsToAdCards([acc("2026-10-06", 333.63), ad("2026-10-06", "a1", 200), ad("2026-10-06", "a2", 133.63)], [g], { today: "2026-10-09" });

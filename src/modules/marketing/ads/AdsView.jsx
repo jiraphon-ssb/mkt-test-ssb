@@ -148,7 +148,8 @@ const thDay = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString("th-TH", {
 
 /** ตัวชี้วัดชุดเดียวกันทั้งสองโหมด — ป้ายบนเลขล่าง แบ่งด้วยเส้นบาง
     ว่างทุกช่อง (ไฟล์ Google มีแค่ค่าแอด) → บรรทัดเดียวแทนขีด "—" 6 ช่อง (ตรวจ 10 ธ.ค. 69) */
-function ChannelMetrics({ items, channel }) {
+function ChannelMetrics({ items, channel, partial }) {
+  if (partial) return <p className="ch-note">{channel} มีบางวันที่บันทึกเฉพาะค่าแอด จึงสรุปผลทั้งช่วงไม่ได้</p>;
   if (items.every(([, value]) => value === "—")) return <p className="ch-note">{channel} มีเฉพาะค่าแอด</p>;
   return <dl className="ch-metrics">{items.map(([label, value]) => <div key={label}><dt>{label}</dt><dd className="mono">{value}</dd></div>)}</dl>;
 }
@@ -193,7 +194,7 @@ function ChannelCardRange({ c, real = false }) {
         <span className="ch-hero-label">ค่าแอดในช่วงนี้</span>
         <b className="aw-metric-num mono">{c.spend == null ? "—" : fmtMoney(c.spend)}</b>
       </div>
-      <ChannelMetrics items={metrics} channel={c.key} />
+      <ChannelMetrics items={metrics} channel={c.key} partial={c.partialDelivery} />
       <p className="ch-note">ดูงบและจังหวะได้ในช่วง “เดือนนี้”</p>
     </div>
   );
@@ -268,7 +269,7 @@ export function ChannelCard({ c, monthView = true, real = false, asOfText: pageA
         </dl>
       )}
 
-      <ChannelMetrics items={deliveryMetrics(c)} channel={c.key} />
+      <ChannelMetrics items={deliveryMetrics(c)} channel={c.key} partial={c.partialDelivery} />
     </div>
   );
 }

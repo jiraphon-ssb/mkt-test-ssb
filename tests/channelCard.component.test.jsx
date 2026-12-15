@@ -29,6 +29,13 @@ const camps = [
    ใหม่: แถบงบเต็มความกว้างภาษาเดียวกับการ์ดยอดหัวหน้า (ขีดน้ำเงิน = ควรใช้ถึง) · facts หลายคอลัมน์
    · ตัวชี้วัด 6 ตัวกับแคมเปญเห็นเลยไม่ต้องกด */
 describe("การ์ดแพลตฟอร์มโหมดเดือน", () => {
+  it.each([true,false])("ไฟล์ปน API แสดงค่าแอดพร้อมบอกข้อจำกัดทั้งเดือนและช่วงที่เลือก (%s)", monthView => {
+    const google = { ...c, key:"Google Ads", partialDelivery:true, roas:null, cpl:null, revenue:null, leads:null, delivery:{} };
+    const { container } = render(<ChannelCard c={google} real monthView={monthView} />);
+    expect(container.textContent).toContain("฿150,807.37");
+    expect(container.textContent).toContain("Google Ads มีบางวันที่บันทึกเฉพาะค่าแอด");
+    expect(container.textContent).not.toContain("0.00×");
+  });
   /* อาร์ต 9 ธ.ค. 69 "อยากได้ pace ครึ่งวงกลมแบบเดิม" — หน้าปัดกลับมา อยู่ขวาของตัวเลข+แถบ (ไม่ลอยกลางที่ว่างแบบเดิม) */
   /* 10 ธ.ค. 69 (อาร์ต "แก้ตามที่เสนอทั้งหมด"): แถบงบ + ป้ายขีดน้ำเงินพูดเรื่องเดียวกับหน้าปัด → เอาแถบออก เหลือหน้าปัด (อาร์ตขอคืนเมื่อ 9 ธ.ค.) */
   it("ตัวเลขใหญ่ = ใช้ไป / งบ · หน้าปัดครึ่งวงกลมที่เดียว ไม่มีแถบงบซ้ำ · ตามแผน = ไม่มีป้าย", () => {
