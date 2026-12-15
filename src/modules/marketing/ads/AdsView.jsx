@@ -45,14 +45,23 @@ export function SalePipeline({ items, worstKey = null, row = false, title = true
     const { good, word: trendWord } = trendOf(d, it.sense === "lower" ? "lower" : "higher");   // < 5% = ทรงตัว (ตรวจรอบ 28 ก.ย.)
     /* ฐานเล็ก (ต่ำกว่า 10) — % แกว่งแรงจากส่วนต่างไม่กี่หน่วย อย่าให้สีตะโกน */
     const tiny = it.fmt === "int" && (it.value ?? 0) < 10 && (it.before ?? 0) < 10;
-    const goal = goals?.[it.key] ?? null;
+    const goal = vsLabel ? null : goals?.[it.key] ?? null;
     /* โหมด gauge (หน้า Overview): บนจอเหลือแค่ค่าของขั้น + จังหวะ — บริบทที่เหลือย้ายมาอยู่ในไอคอน i
        (อาร์ต 21 ก.ย. 69: "ข้อมูลไม่จำเป็นเยอะเกิน เอาไปอยู่ในไอคอน i เพื่ออธิบายแทน") */
     if (gauge) {
-      const paceValue = goal && !it.partial ? (goal.kind === "higher" ? goal.pace : goal.pct) : null;
+      // คนทักที่กรอกบางวันยังวัดยอดสะสมเทียบแผนถึงวันตัดยอดได้
+      // ใช้แผนเดิมทั้งช่วง แต่ยังไม่ให้สีตัดสินหรือเทียบกับเดือนก่อน
+      const hasGoal = it.value != null && goal?.state === "set";
+      const preliminary = hasGoal && it.partial && it.key === "inquiries" && goal.expected > 0 && goal.pace != null;
+      const showProgress = hasGoal && (!it.partial || preliminary);
+      const paceValue = !showProgress ? null : goal.kind === "higher" ? goal.pace : goal.pct;
+      const paceState = preliminary ? "unknown" : goal?.paceState;
       /* บริบทที่ไม่ใช้ตัดสินใจ อยู่ในไอคอน i (อาร์ต 21 ก.ย. 69: "ข้อมูลไม่จำเป็นเยอะเกิน") */
-      const tip = [it.sub,
-        !it.partial && goal?.pct != null ? `ทำได้ ${fmtNum(goal.pct * 100, 2)}% ของเป้าเดือน` : null,
+      const tip = [
+        preliminary ? `ยอดที่กรอก ${fmtInt(it.value)} คน` : null,
+        preliminary ? `แผนสะสม ${fmtNum(goal.expected)} คน` : null,
+        showProgress && goal.pct != null ? `ทำได้ ${fmtPct(goal.pct)} ของเป้าเดือน` : null,
+        it.sub,
       ].filter(Boolean);
       return (
         <div className="aw-metric ads-stage" key={it.key}>
@@ -62,22 +71,26 @@ export function SalePipeline({ items, worstKey = null, row = false, title = true
           <div className="aw-metric-body">
             <b className="aw-metric-num mono">{fmtMetric(it.fmt, it.value)}
               {goal?.target != null && <small> / {fmtMetric(it.fmt, goal.monthTarget ?? goal.target)}</small>}</b>
-            {goal?.paceState && paceValue != null && <PaceGauge mini width={108} caption="" showValue={false} showState={false}
+            {paceState && paceValue != null && <PaceGauge mini width={108} caption={preliminary ? "จากยอดที่กรอก" : ""} showValue={false} showState={false}
               kind={goal.kind ?? "higher"} title={`จังหวะ ${it.label}`}
-              pace={{ value: paceValue, state: goal.paceState, direction: goal.kind ?? "higher" }} />}
+              pace={{ value: paceValue, state: paceState, direction: goal.kind ?? "higher" }} />}
           </div>
           <div className="aw-metric-foot">
             {/* ขั้นที่ไม่มีค่าเลย = ประโยคเดียว (รีวิว UX 25 ก.ย.: เดิมไล่ "ยังไม่ตั้งเป้า · เทียบเดือนก่อนไม่ได้" ซ้ำทุกกล่อง) */}
-            {it.value == null ? <span className="zinc">ยังไม่มีข้อมูล</span>
-              : it.partial ? <span className="zinc">{it.coverage ?? "เฉพาะวันที่มีข้อมูล"}</span> : <>
-            {vsLabel ? null : goal?.target === 0 ? <span className="zinc">เป้าเป็นศูนย์ จึงไม่คิดเปอร์เซ็นต์</span>
-              : goal?.state === "set" && paceValue != null
-              ? <span className={goal.tone}><span className="sf-phrase">จังหวะ <b>{fmtNum(paceValue * 100, 2)}%</b></span>{" "}<span className="sf-phrase">{goal.text}</span></span>
+            {it.value == null ? <span className="zinc">ยังไม่มีข้อมูล</span> : <>
+            {paceValue != null
+              ? <span className={preliminary ? "zinc" : goal.tone}>
+                  <span className="sf-phrase">{preliminary ? "จังหวะเบื้องต้น" : "จังหวะ"} <b>{fmtPct(paceValue)}</b></span>
+                  {!preliminary && <> <span className="sf-phrase">{goal.text}</span></>}
+                </span>
+              : vsLabel || it.partial ? null
+              : goal?.target === 0 ? <span className="zinc">เป้าเป็นศูนย์ จึงไม่คิดเปอร์เซ็นต์</span>
               : goal?.state === "set" ? <span className="zinc">ยังไม่ถึงช่วงคำนวณจังหวะ</span>
               : <span className="zinc">{goal?.state === "nodata" ? "ยังไม่มีข้อมูล" : "ยังไม่ตั้งเป้า"}</span>}
             {/* ดีขึ้น/แย่ลงเทียบเดือนก่อน (อาร์ตขอ 21 ก.ย. ค่ำ) — ฐานเล็ก/เทียบไม่ได้ = สีจาง ไม่ตะโกน */}
             {/* บอกทิศเป็นคำ แล้วค่อยตัดสิน — แบบเดียวกับกล่อง ROAS/%Ads (อาร์ต 9 ธ.ค. 69) · ฐานเล็ก = คำตัดสินสีจาง */}
-            {d == null ? <span className="ads-muted">เทียบ{vsLabel ?? "เดือนก่อน"}ไม่ได้</span>
+            {it.partial ? <span className="zinc">{it.coverage ?? "เฉพาะวันที่มีข้อมูล"}</span>
+              : d == null ? <span className="ads-muted">เทียบ{vsLabel ?? "เดือนก่อน"}ไม่ได้</span>
               : <span className="zinc"><span className="sf-phrase">{d === 0 ? "เท่ากับ" : d > 0 ? "สูงกว่า" : "ต่ำกว่า"}{vsLabel ?? "เดือนก่อน"}</span>{" "}
                   <span className="sf-phrase">{fmtNum(Math.abs(d), 2)}%{trendWord && <> · <b className={tiny || good == null ? "ads-muted" : good ? "ads-good" : "ads-over"}>{trendWord}</b></>}</span>
                   {tiny && <span className="sf-phrase"> · ฐานเล็ก</span>}</span>}</>}

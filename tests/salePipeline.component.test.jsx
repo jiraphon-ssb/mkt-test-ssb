@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 /* funnel โหมดหน้า Overview (gauge) — เขียนหลังรีวิว 21 ก.ย. เย็นพบว่าสองรอบหลังไม่มีเทสหน้าจอคุมเลย
    กติกา: บนจอเหลือ ค่า + จังหวะ + ส่วนโค้งเปล่า · บริบทย้ายเข้าไอคอน i · "หล่นแรงสุด" ยังอยู่บนจอ */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { salesPipeline } from "../src/modules/marketing/ads/salesOverview.js";
 import { buildOverviewModel } from "../src/modules/marketing/ads/overviewModel.js";
+import { targetProgress } from "../src/modules/marketing/adsTargets.js";
 import { stageRate } from "../src/modules/marketing/ads/stageRates.js";
 import { SalePipeline } from "../src/modules/marketing/ads/AdsView.jsx";
 
@@ -20,13 +21,81 @@ const goals = {
 const show = () => render(<SalePipeline row gauge items={items} goals={goals} worstKey="qualified" />);
 
 describe("SalePipeline โหมด gauge", () => {
-  it("วันที่กรอกไม่ครบยังแสดงจำนวนที่ทราบ แต่งดตัดสินจังหวะและการเปลี่ยนแปลง", () => {
+  it("คนทักที่กรอกบางวันแสดงจังหวะเบื้องต้น แต่ไม่ตัดสินสถานะหรือเทียบเดือนก่อน", () => {
     render(<SalePipeline row gauge items={[{ ...items[0], partial:true, before:1000 }, { ...items[1], previousPartial:true }]} goals={goals} />);
     const first=screen.getByText("1,293").closest(".aw-metric");
     expect(first.textContent).toContain("เฉพาะวันที่มีข้อมูล");
-    expect(first.textContent).not.toMatch(/เหนือแผน|เดือนก่อน|124\.13%/);
+    expect(first.textContent).toContain("จังหวะเบื้องต้น 124.13%");
+    expect(first.textContent).not.toMatch(/เหนือแผน|เดือนก่อน/);
+    expect(within(first).getByRole("img").getAttribute("aria-label")).not.toMatch(/เหนือแผน/);
     expect(screen.getByText("เทียบเดือนก่อนไม่ได้")).toBeTruthy();
     expect(screen.getByText("ข้อมูลไม่ครบช่วง")).toBeTruthy();
+  });
+  it("ใช้ยอดที่กรอกเทียบแผนถึงวันตัดยอด ทั้งภาพรวมและรายแบรนด์ โดยไม่เปลี่ยนฐานคนทัก → Lead", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-15T10:00:00+07:00"));
+    const rows = [
+      ["b_td", 1635, 702, 198, [5]],
+      ["b_jk", 1900, 619, 89, [5]],
+      ["b_ta", 747, 337, 65, [5, 6, 7, 12, 13]],
+      ["b_jt", 2000, 1175, 0, []],
+    ];
+    const sales = rows.flatMap(([id, , count, leads, missing]) =>
+      Array.from({ length: 14 }, (_, index) => {
+        const day = index + 1;
+        const extra = id === "b_ta" ? 5 : 0;
+        return {
+          brand_id:id, fact_date:`2026-12-${String(day).padStart(2, "0")}`, source:id === "b_jt" ? "tmk" : "crm",
+          inquiry_filled:!missing.includes(day), inquiries:day === 1 ? count : 0,
+          qualified_leads:day === 1 ? leads - extra : day === 12 ? extra : 0,
+          gross_revenue:1000, revenue_new:800, deposits:10, orders:8,
+        };
+      }));
+    const salesGoals = rows.map(([brand_id, inquiry_target]) => ({brand_id, inquiry_target, month:"2026-12-01"}));
+    let view;
+    try {
+      view = buildOverviewModel({
+        data:{brands:rows.map(([id]) => ({id, name:id}))},
+        ads:{source:"meta_pilot", sales, cards:[], salesGoals, pilot:{summary:{lastSuccessAt:"2026-12-15T01:00:00Z"}}},
+        filters:{period:"mtd", channel:"all"}, inBrandScope:()=>true, brandFilter:"all",
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+    const display = (pipe, targets) => <SalePipeline row gauge items={pipe.items.slice(0,4)} goals={targets}/>;
+    const {rerender} = render(display(view.overallPipeline, view.goals.overall));
+    const card = screen.getByText("1,658").closest(".ads-stage");
+    expect(card.textContent).toContain("/ 4,282");
+    expect(card.textContent).toContain("จังหวะเบื้องต้น 85.73%");
+    expect(card.textContent).toContain("กรอกแล้ว 35/42 รายการ");
+    expect(within(card).getByRole("img", {name:/จังหวะ คนทัก.*85.73%.*จากยอดที่กรอก/}).closest(".pg.zinc")).toBeTruthy();
+    expect(card.textContent).not.toMatch(/ใกล้เป้า|ช้ากว่าแผน|เดือนก่อน/);
+    expect(screen.getByRole("group", {name:/20.92%.*347 \/ 1,658/})).toBeTruthy();
+    expect(screen.getByText("352")).toBeTruthy();
+    fireEvent.click(within(card).getByRole("button"));
+    const tip = screen.getByRole("tooltip");
+    expect(tip.textContent).toContain("แผนสะสม 1,933.80");
+    expect(tip.textContent).toContain("38.72% ของเป้าเดือน");
+    expect(tip.textContent).toContain("ไม่นับ 5 Lead");
+    rerender(display(view.pipelines.b_td, view.goals.byBrand.b_td));
+    expect(screen.getByText("702").closest(".ads-stage").textContent).toContain("จังหวะเบื้องต้น 95.07%");
+    expect(screen.getByText("กรอกแล้ว 13/14 รายการ")).toBeTruthy();
+    rerender(display(view.pipelines.b_jt, view.goals.byBrand.b_jt));
+    expect(screen.getByText("1,175").closest(".ads-stage").textContent).toContain("จังหวะ 130.08% เหนือแผน");
+  });
+  it("กรอกศูนย์แสดง 0% แต่ไม่สร้างจังหวะเมื่อไม่มีข้อมูล ไม่มีเป้าที่ใช้ได้ หรือดูช่วงสั้น", () => {
+    const draw = (value, target, elapsed, vsLabel) => <SalePipeline gauge vsLabel={vsLabel}
+      items={[{...items[0], value, partial:true}]} goals={{inquiries:targetProgress("inquiries", value, target, {mode:"month",elapsed})}}/>;
+    const {rerender} = render(draw(0,100,0.5));
+    expect(screen.getByText("0.00%")).toBeTruthy();
+    expect(screen.getByRole("img")).toBeTruthy();
+    for (const args of [[null,100,0.5],[20,0,0.5],[20,null,0.5],[20,100,0],[20,100,0.5,"ช่วงก่อนหน้า"]]) {
+      rerender(draw(...args));
+      expect(screen.queryByRole("img")).toBeNull();
+      expect(screen.queryByText(/จังหวะเบื้องต้น/)).toBeNull();
+    }
+    rerender(<SalePipeline gauge items={[{ ...items[1], partial:true }]} goals={goals}/>);
+    expect(screen.queryByRole("img")).toBeNull();
   });
   it("บนจอเหลือ ค่า + จังหวะ + สถานะ — เป้าเดือน/ทำได้/ที่มา ต้องไม่อยู่บนจอ", () => {
     show();

@@ -402,7 +402,7 @@ export function salesPipeline({ sales = null, prevSales = null, metaInquiries = 
   const inquirySub = [
     metaInquiries != null ? `จากแอด Meta ${fmtInt(metaInquiries)}` : null,
     !sales ? none : sales.inquiryFilledDays === 0 ? "ทีมยังไม่กรอก"
-      : omittedLeads > 0 ? `อัตรานี้ไม่นับ ${fmtInt(omittedLeads)} Lead ในวันที่แบรนด์ยังไม่มีข้อมูลคนทัก`
+      : omittedLeads > 0 ? `คนทัก → Lead ไม่นับ ${fmtInt(omittedLeads)} Lead จากวันที่ขาดข้อมูลคนทัก`
       : coverage ? "นับแยกตามแบรนด์และวัน"
       : sales.inquiryFilledDays < sales.days ? `ทีมกรอก ${sales.inquiryFilledDays}/${sales.days} วัน` : null,
   ].filter(Boolean).join(" · ");
