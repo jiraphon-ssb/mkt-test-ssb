@@ -13,7 +13,7 @@ import { SALES_TASKS, salesTasks } from "../_shared/salesJobs.js";
 import { exactCount, requireRowCount, salesControl } from "../_shared/salesWindow.js";
 import { jkExtraColumns, jkRowsToDailyFacts, jkWindowComplete } from "../_shared/jkFacts.js";
 import { jkFactsUrl, jkGoalUrl, jkWindows } from "../_shared/jkBridge.js";
-import { jkGoalExtraColumns, jkGoalRows } from "../_shared/jkGoals.js";
+import { jkGoalExtraColumns, jkGoalRows, jkNeedsLegacyGoals } from "../_shared/jkGoals.js";
 import {
   PAGE_LIMIT, describeSalesKey, describeSalesUrl, doorState, factsProbeUrl, goalProbeUrl,
   goalsUrl, goalMonthsFor, probeVerdict, salesLookbackFrom, summarizeFacts, summarizeGoals, targetsUrl,
@@ -64,6 +64,9 @@ Deno.serve(async (request) => {
     return json(request, { error: "SALES_CHECK_INVALID" }, 400);
   }
   const validateCrm = body?.check === true && body?.validateCrm === true;
+  if (Object.hasOwn(body, "validateCustomerGoals") && (!validateCrm || body.validateCustomerGoals !== true)) {
+    return json(request, { error: "SALES_CHECK_INVALID" }, 400);
+  }
   if (body?.check === true && !validateCrm) {
     const keyInfo = describeSalesKey(key, url);
     const urlInfo = describeSalesUrl(url, Deno.env.get("SUPABASE_URL"));
@@ -258,6 +261,29 @@ Deno.serve(async (request) => {
     const [goalRows, targetRows] = await Promise.all([call(goalsUrl(url, months)), call(targetsUrl(url, months))]);
     return goalRowsToSalesGoals({ goals: goalRows, targets: targetRows });
   };
+  const readJkGoals = async (jkUrl: string, jkKey: string, months: string[]) => {
+    const requestGoals = (legacy: boolean) => fetch(jkGoalUrl(jkUrl, legacy), {
+      method: "POST",
+      headers: { apikey: jkKey, Authorization: `Bearer ${jkKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ p_months: months }),
+      signal: AbortSignal.timeout(30_000),
+    });
+    let response = await requestGoals(false);
+    let payload = await response.json().catch(() => null);
+    if (jkNeedsLegacyGoals(response.status, payload)) {
+      response = await requestGoals(true);
+      payload = await response.json().catch(() => null);
+    }
+    if (!response.ok) throw fail(`JK_GOAL_${doorState(response.status, (payload as { code?: string } | null)?.code).toUpperCase()}`);
+    if (!Array.isArray(payload)) throw fail("JK_GOAL_RESPONSE_INVALID");
+    const rows = payload as Record<string, unknown>[];
+    if (jkGoalExtraColumns(rows).length) throw fail("JK_GOAL_COLUMN_LEAK");
+    const returned = new Set(rows.map(row => row?.month));
+    if (returned.size !== rows.length || rows.some(row => !months.includes(String(row?.month)))) {
+      throw fail("JK_GOAL_RESPONSE_INVALID");
+    }
+    return { rows, parsed: jkGoalRows(rows) };
+  };
   const crmProblem = (error: unknown) => {
     const detail = error as { code?: string; reason?: string };
     return { code: runCode(detail?.code, "SALES_READ_FAILED"), reason: runCode(detail?.reason, "UNSPECIFIED") };
@@ -269,8 +295,32 @@ Deno.serve(async (request) => {
     try {
       const { read, rows, negativeBooks } = await readCrm();
       phase = "GOALS";
-      const goals = await readGoals(goalMonthsFor(today, from, to));
-      return json(request, { check: true, validated: true, from, to, read, days: rows.length, goals: goals.length, negativeBooks });
+      const months = goalMonthsFor(today, from, to);
+      const goals = await readGoals(months);
+      const result = { check: true, validated: true, from, to, read, days: rows.length, goals: goals.length, negativeBooks };
+      if (!body.validateCustomerGoals) return json(request, result);
+      phase = "JK_GOALS";
+      const jkUrl = Deno.env.get("JK_API_URL")?.trim(), jkKey = Deno.env.get("JK_API_KEY")?.trim();
+      if (!jkUrl || !jkKey) throw fail("JK_NOT_CONFIGURED");
+      const { parsed } = await readJkGoals(jkUrl, jkKey, months);
+      // Aggregate coverage only. Neither amounts nor provider rows leave this function.
+      const coverage = (items: Record<string, unknown>[], metric: string) => {
+        const known = (row: Record<string, unknown>, suffix: string) => row[metric + suffix + "_target"] != null;
+        return {
+          total: items.filter(row => known(row, "")).length,
+          fresh: items.filter(row => known(row, "_new")).length,
+          returning: items.filter(row => known(row, "_old")).length,
+        };
+      };
+      return json(request, { ...result,
+        segments: Object.fromEntries(["sales", "leads", "deposits", "orders"].map(metric => [metric, coverage(goals, metric)])),
+        tmk: coverage(parsed, "sales"),
+        unknownDays: {
+          leads: rows.filter(row => row.leads_split_known === false).length,
+          deposits: rows.filter(row => row.deposits_new == null).length,
+          orders: rows.filter(row => row.orders_split_known === false).length,
+        },
+      });
     } catch (error) {
       const problem = crmProblem(error);
       return json(request, { check: true, validated: false, phase, error: problem.code, reason: problem.reason }, 422);
@@ -335,17 +385,8 @@ Deno.serve(async (request) => {
     if (!jkUrl || !jkKey) return { read: 0, written: 0, error: retry ? "JK_NOT_CONFIGURED" : null, skipped: "JK_NOT_CONFIGURED" };
     if (!months.length) return { read: 0, written: 0, error: null, skipped: "NO_MONTHS" };
     try {
-      const response = await fetch(jkGoalUrl(jkUrl), {
-        method: "POST",
-        headers: { apikey: jkKey, Authorization: `Bearer ${jkKey}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ p_months: months }),
-        signal: AbortSignal.timeout(30_000),
-      });
-      const payload = await response.json().catch(() => null);
-      if (!response.ok) throw fail(`JK_GOAL_${doorState(response.status, (payload as { code?: string } | null)?.code).toUpperCase()}`);
-      const rows = Array.isArray(payload) ? payload as Record<string, unknown>[] : [];
-      if (jkGoalExtraColumns(rows).length) throw fail("JK_GOAL_COLUMN_LEAK");
-      const out = jkGoalRows(rows).map((row) => ({ ...row, synced_at: new Date().toISOString() }));
+      const { rows, parsed } = await readJkGoals(jkUrl, jkKey, months);
+      const out = parsed.map((row) => ({ ...row, synced_at: new Date().toISOString() }));
       if (!out.length) return { read: rows.length, written: 0, error: null };
       const { error } = await db.from("ad_sales_goals").upsert(out, { onConflict: "brand_id,month" });
       if (error) throw fail("JK_GOAL_WRITE_FAILED", { detail: error.message });

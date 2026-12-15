@@ -159,7 +159,7 @@ export function buildOverviewModel({ data, ads, inBrandScope, brandFilter, filte
       });
       const allRatios = new Map(["roas", "pctAds", "cac"].map((key) => [key, allPipeline.items.find((item) => item.key === key)]));
       overallPipeline = { ...overallPipeline, items: overallPipeline.items.map((item) => allRatios.get(item.key) ?? item) };
-      const targets = goalTargetsByBrand(ads.salesGoals, goalMonth);
+      const targets = goalTargetsByBrand(ads.salesGoals, goalMonth, revenueBasis);
       const goalRows = new Map((ads.salesGoals ?? []).filter((goal) => String(goal.month).slice(0, 10) === goalMonth).map((goal) => [goal.brand_id, goal]));
       /* เป้าภาพรวมต้องนับ "ชุดแบรนด์เดียวกับตัวเลขจริงที่มันเทียบ" — ซึ่งบนการ์ดภาพรวมมีสองชุด
            · ขั้น funnel + CPL = แบรนด์ที่เก็บครบทุกขั้น (JUNTAKARN ไม่มี Lead/มัดจำ)
@@ -206,6 +206,8 @@ export function buildOverviewModel({ data, ads, inBrandScope, brandFilter, filte
       channels: filteredById.get(brand.id)?.channels ?? [], pace2: monthView ? paceSet(brand) : null,
     }));
     const overallPace = monthView ? paceSet({ revenue: summary.revenue, revTarget: summary.revTarget, spend: summary.spend, budget: summary.budget }) : null;
+    const partialPace = monthView && summary.partialTarget
+      ? paceOf({ actual: summary.partialTarget.revenue, target: summary.partialTarget.target, clock }) : null;
 
     return {
       scoped,
@@ -224,7 +226,7 @@ export function buildOverviewModel({ data, ads, inBrandScope, brandFilter, filte
       goals,
       clock, asOf: paceClock.asOf,
       spendThrough, dataThrough, cutoff,
-      overallPace,
+      overallPace, partialPace,
       /* เงินจริงจากระบบขาย (สเปก 2026-09-26) — ข้อมูลตัวอย่างไม่มีระบบขาย = null (ไม่แสดงกล่อง) */
       cash: real ? cashSummary({ sales, brands: brandTotals }) : null,
     };

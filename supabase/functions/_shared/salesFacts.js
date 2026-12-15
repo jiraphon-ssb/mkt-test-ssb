@@ -2,6 +2,7 @@
    แหล่งข้อมูล: RPC sale_dashboard_facts (ตัวเดียวกับแดชบอร์ดขาย) + ตาราง sale_goal / sale_target — อ่านด้วย secret key
    นิยามยอดขาย = ยืนยันออเดอร์ ณ วันจ่ายงวดแรก (revenue_recognized_date) ตรงกับ P&L และตรงกับที่เป้าของพี่ทัชใช้วัด
    กติกา: ยอดจริงมาถึงระดับ "แบรนด์ × วัน" เท่านั้น แยกรายโฆษณาไม่ได้ · ไม่มีข้อมูล = null ไม่ใช่ 0 */
+import { goalNumber } from "./goalNumbers.js";
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH_START = /^\d{4}-\d{2}-01$/;
 const PLATFORM_KEY = /^[a-z0-9_]{1,24}$/;
@@ -55,7 +56,8 @@ export function factsToDailyRows(facts = [], { from, to, brands = SALES_SOURCE_B
         grid.set(`${code}|${day}`, {
           brand_id: brandId, fact_date: day, source: "crm", external_record_id: `${code}|${day}`,
           inquiries: 0, inquiries_by_channel: {}, inquiry_filled: false, channel_funnel: {},
-          qualified_leads: 0, leads_new: 0, deposits: 0, deposit_value: 0,
+          qualified_leads: 0, leads_new: 0, deposits: 0, deposits_new: 0, deposit_value: 0,
+          leads_split_known: true, orders_split_known: true,
           orders: 0, orders_new: 0, gross_revenue: 0, revenue_new: 0, refunds: 0,
           cash_received: 0, cancelled: 0, cancelled_value: 0,
         });
@@ -83,16 +85,20 @@ export function factsToDailyRows(facts = [], { from, to, brands = SALES_SOURCE_B
       }
       case "lead":
         row.qualified_leads += n;
+        if (n > 0 && typeof fact.is_new !== "boolean") row.leads_split_known = false;
         if (fact.is_new === true) row.leads_new += n;
         break;
       case "won":
         row.deposits += n;
+        if (n > 0 && typeof fact.is_new !== "boolean") row.deposits_new = null;
+        else if (row.deposits_new != null && fact.is_new === true) row.deposits_new += n;
         row.deposit_value += amount;
         break;
       case "book":
         // Keep the signed value the CRM confirmed. A negative book entry is
         // already included here, never charge it again as a cancellation.
         row.orders += n;
+        if (n > 0 && typeof fact.is_new !== "boolean") row.orders_split_known = false;
         row.gross_revenue += amount;
         if (fact.is_new === true) { row.orders_new += n; row.revenue_new += amount; }
         break;
@@ -125,9 +131,14 @@ const pickNumbers = (source, mapping) => {
   return out;
 };
 
-const sumOrNull = (...values) => {
-  const present = values.map(num).filter((value) => value !== null);
-  return present.length ? present.reduce((total, value) => total + value, 0) : null;
+// Partial splits are useful, but one segment alone is not a monthly total.
+const splitTargets = (key, total, fresh, returning) => {
+  const a = goalNumber(fresh), b = goalNumber(returning);
+  return {
+    [key + "_target"]: goalNumber(total) ?? (a != null && b != null ? a + b : null),
+    [key + "_new_target"]: a,
+    [key + "_old_target"]: b,
+  };
 };
 
 /** เป้าจากระบบพี่ทัช → แถว ad_sales_goals · ลำดับเดียวกับหน้าประวัติเป้าของพี่ทัช: sale_goal (ใหม่ มีเวอร์ชัน) ก่อน
@@ -157,10 +168,11 @@ export function goalRowsToSalesGoals({ goals = [], targets = [], brands = SALES_
     }
     out.set(key, {
       brand_id: brandId, month, version, goal_source: "sale_goal",
-      sales_target: num(t.sales_total) ?? sumOrNull(t.sales_new, t.sales_old),
-      sales_new_target: num(t.sales_new), sales_old_target: num(t.sales_old),
-      orders_target: sumOrNull(t.orders_new, t.orders_old), deposits_target: sumOrNull(t.design_new, t.design_old),
-      leads_target: sumOrNull(t.leads_new, t.leads_old), inquiry_target: num(t.inquiry),
+      ...splitTargets("sales", t.sales_total, t.sales_new, t.sales_old),
+      ...splitTargets("orders", t.orders_total, t.orders_new, t.orders_old),
+      ...splitTargets("deposits", t.design_total, t.design_new, t.design_old),
+      ...splitTargets("leads", t.leads_total, t.leads_new, t.leads_old),
+      inquiry_target: num(t.inquiry),
       ad_budget: num(t.ad_budget), cpl: num(t.cpl), cac: num(t.cac), roas: num(t.roas),
       platform_budgets: platformBudgets,
       // หน้าเป้าหมายของพี่ทัช: %Ads ต่อยอดใหม่ · ต้นทุนต่อทัก · ทัก→Lead · เพดานที่ต้องคุม (หยิบเฉพาะคีย์ตัวเลขที่รู้จัก)
@@ -177,15 +189,19 @@ export function goalRowsToSalesGoals({ goals = [], targets = [], brands = SALES_
     if (!brandId || !MONTH_START.test(month)) continue;
     const key = `${brandId}|${month}`;
     const metrics = legacy.get(key) ?? { brandId, month };
-    metrics[row.metric] = num(row.amount);
+    if (!/^(sales|orders|design|leads)(_(new|old))?$|^inquiry$/.test(row.metric)) continue;
+    metrics[row.metric] = goalNumber(row.amount);
     legacy.set(key, metrics);
   }
   for (const [key, m] of legacy) {
     if (out.has(key)) continue;   // เดือนที่มี sale_goal แล้ว แบบเก่าไม่มีสิทธิ์ทับ
     out.set(key, {
       brand_id: m.brandId, month: m.month, version: 0, goal_source: "sale_target",
-      sales_target: sumOrNull(m.sales_new, m.sales_old), sales_new_target: m.sales_new ?? null, sales_old_target: m.sales_old ?? null,
-      orders_target: m.orders ?? null, deposits_target: m.design ?? null, leads_target: m.leads ?? null, inquiry_target: m.inquiry ?? null,
+      ...splitTargets("sales", m.sales, m.sales_new, m.sales_old),
+      ...splitTargets("orders", m.orders, m.orders_new, m.orders_old),
+      ...splitTargets("deposits", m.design, m.design_new, m.design_old),
+      ...splitTargets("leads", m.leads, m.leads_new, m.leads_old),
+      inquiry_target: m.inquiry ?? null,
       ad_budget: null, cpl: null, cac: null, roas: null, platform_budgets: {},
       pct_ads_new: null, cpi: null, i2l: null, caps: {}, assumptions: {}, share_new: null, other_cost: null, platform_pct: {},
     });

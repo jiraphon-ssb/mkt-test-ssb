@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { readdirSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { DAILY_CRON_EXPRS } from "../supabase/functions/_shared/dailySchedule.js";
 import { apply, legacy, migrations, root, withDatabase } from "../scripts/ads-schema-replay.mjs";
 import { inspectSchema, referenceSchemas, reviewMigrations } from "../scripts/check-ads-migrations.mjs";
@@ -35,7 +35,7 @@ it("ฐานที่มีบิล งบ และประวัติจ�
     const plan = reviewMigrations(report, reference);
     expect(plan).toEqual({
       status: "pending", recordExisting: ["20261210090000", "20261210120000", "20261211090000", "20261211120000"],
-      install: ["20260928120000", "20261214090000", "20261214100000"],
+      install: ["20260928120000", "20261214090000", "20261214100000", "20261215090000"],
     });
     // No actions should be suggested when any prerequisite is inconsistent.
     for (const drift of [
@@ -45,6 +45,8 @@ it("ฐานที่มีบิล งบ และประวัติจ�
       { objects: { ...report.objects, record_ad_settings: "different" } },
       { objects: { ...report.objects, ad_campaign_budgets: undefined } },
       { objects: { ...report.objects, mkt_save_ads_control: "different" } },
+      { objects: { ...report.objects, ad_sales_goals: reference.after.objects.ad_sales_goals } },
+      { versions: [...previous, "20261215090000"] },
     ]) expect(reviewMigrations({ ...report, ...drift }, reference))
       .toMatchObject({ status: "blocked", recordExisting: [], install: [] });
     await db.exec("begin; alter table ad_setting_snapshots disable row level security");
@@ -70,7 +72,7 @@ it("ฐานที่มีบิล งบ และประวัติจ�
     const tables = ["ad_campaign_budgets", "ad_setting_snapshots", "ad_sales_goals", "ad_account_snapshots",
       "ad_billing_charges", "ad_billing_reviews", "ad_daily_facts", "ad_sync_runs", "mkt_settings", "ad_connections", "cron.job"];
     const snapshot = async () => (await db.query(tables.map((table) =>
-      `select '${table}' as name, jsonb_agg(t order by to_jsonb(t)) as records from ${table} t`
+      `select '${table}' as name, jsonb_agg(to_jsonb(t) - array['leads_new_target','leads_old_target','deposits_new_target','deposits_old_target','orders_new_target','orders_old_target'] order by to_jsonb(t)) as records from ${table} t`
     ).join(" union all "))).rows;
     const before = await snapshot();
     const state = async () => (await db.query(`select
@@ -83,16 +85,30 @@ it("ฐานที่มีบิล งบ และประวัติจ�
     const upgrade = async () => {
       await apply(db, root + "20261214090000_ads_sync_completeness.sql");
       await apply(db, root + "20261214100000_mkt_save_ads_control.sql");
+      const migration = "20261215090000_customer_segment_goals.sql";
+      expect(readFileSync(root + migration, "utf8")).toBe(readFileSync(legacy + "0024_customer_segment_goals.sql", "utf8"));
+      const prior = { ...await inspectSchema(db), read_only: "on", versions: [...previous, ...plan.recordExisting, ...plan.install.slice(0, -1)] };
+      expect(reviewMigrations(prior, reference)).toEqual({ status: "pending", recordExisting: [], install: ["20261215090000"] });
+      await apply(db, root + migration);
+      expect((await db.query("select leads_new_target, orders_old_target, deposits_old_target from ad_sales_goals")).rows[0])
+        .toEqual({ leads_new_target: null, orders_old_target: null, deposits_old_target: null });
       expect(await state()).toEqual({ anonymous: false, control: true, guarded: true });
       const installed = { ...await inspectSchema(db), read_only: "on", versions: [...previous, ...plan.recordExisting, ...plan.install] };
       expect(reviewMigrations(installed, reference)).toEqual({ status: "aligned", recordExisting: [], install: [] });
       expect(await snapshot()).toEqual(before);
     };
     await upgrade();
+    await apply(db, legacy + "rollback/0024_down.sql");
     await apply(db, legacy + "rollback/0023_down.sql");
     await apply(db, legacy + "rollback/0022_down.sql");
     expect(await state()).toEqual({ anonymous: false, control: false, guarded: false });
     expect(await snapshot()).toEqual(before);
     await upgrade();
+    await db.exec("update ad_sales_goals set leads_new_target = 0, orders_old_target = 1");
+    await expect(apply(db, legacy + "rollback/0024_down.sql")).rejects.toThrow("Customer split data present");
+    await expect(db.exec("update ad_sales_goals set deposits_old_target = -1")).rejects.toThrow();
+    await db.exec("set role authenticated");
+    await expect(db.exec("update ad_sales_goals set leads_new_target = 42")).rejects.toThrow();
+    expect((await db.query("select leads_new_target::int as value from ad_sales_goals")).rows[0].value).toBe(0);
   });
 }, 30000);

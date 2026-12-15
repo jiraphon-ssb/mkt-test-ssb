@@ -12,7 +12,7 @@ const ta = { id: "b_ta", name: "TA" };
 const pending = { id: "b_other", name: "Other" };
 const fact = (brand_id, revenue = 5000, fact_date = day) => ({
   brand_id, fact_date, source: "crm", gross_revenue: revenue, revenue_new: revenue,
-  qualified_leads: 10, inquiries: 50, inquiry_filled: true, orders: 2, orders_new: 2,
+  qualified_leads: 10, leads_new: 7, inquiries: 50, inquiry_filled: true, orders: 2, orders_new: 2,
 });
 const card = (brand_id, ad_platform, spend, patch = {}) => ({
   id: brand_id + ad_platform, track: "project", brand_id, ad_platform, status: "measured", archived: true, campaign: "one",
@@ -61,8 +61,13 @@ describe("Overview เทียบเป้ากับข้อมูลใน�
     expect(v.funnelBrandIds).toEqual([td.id]);
     expect(v.summary.revenue).toBe(5000);
     expect(item(v, "roas").value).toBeCloseTo(5000 / 800);
-    expect(item(v, "qualified").value).toBe(10);
+    expect(item(v, "qualified").value).toBe(7);
     expect(Object.keys(v.pipelines)).toEqual([td.id]);
+  });
+  it("เลือกใหม่แต่ไม่มีข้อมูลแยก Lead ไม่ใช้ Lead รวมแทน", () => {
+    const v = build({ sales: [{ ...fact(td.id), leads_new: null }] });
+    expect(item(v, "qualified").value).toBeNull();
+    expect(item(v, "cpl").value).toBe(150);
   });
   it("แบรนด์ที่เชื่อมแล้วขาดข้อมูล ห้ามตัดออกเพื่อเทียบเป้าบางส่วน", () => {
     const v = build({ brands: [td, ta], cards: [meta, card(ta.id, "Meta Ads", 1000)] });

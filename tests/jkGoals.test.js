@@ -11,6 +11,11 @@ const row = (patch = {}) => ({
 const first = (rows) => jkGoalRows(rows)[0];
 
 describe("jkGoalRows", () => {
+  it("ใช้เฉพาะยอดแยกที่ส่งมาจริง ไม่แบ่งจากยอดทุกช่องและไม่ให้ยอดข้ามฐาน", () => {
+    expect(first([row({ sales_new_target: 120000 })])).toMatchObject({ sales_new_target: 120000, sales_old_target: null });
+    expect(first([row({ sales_old_target: "0" })])).toMatchObject({ sales_new_target: null, sales_old_target: 0 });
+    expect(() => first([row({ sales_new_target: 900000, sales_old_target: 600000 })])).toThrow("JK_GOAL_SPLIT_MISMATCH");
+  });
   it("เป้า · งบ · ROAS ของแบรนด์ b_jt พร้อมที่มา tmk_month", () => {
     const out = first([row()]);
     expect(out).toMatchObject({

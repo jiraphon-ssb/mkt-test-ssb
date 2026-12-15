@@ -117,11 +117,16 @@ it("อ่านยอด 20 แบรนด์ เป้าหลายปี�
     expect(reports[i].every((r, j) => r.n === j)).toBe(true);
   }
   const sales = urls.filter((u) => u.pathname.endsWith("business_daily_facts"));
+  const goalColumns = urls.find((u) => u.pathname.endsWith("ad_sales_goals")).searchParams.get("select").split(",");
+  for (const key of ["sales", "leads", "deposits", "orders"]) {
+    for (const group of ["new", "old"]) expect(goalColumns).toContain(key + "_" + group + "_target");
+  }
   const creatives = urls.filter((u) => u.pathname.endsWith("ad_creatives"));
   expect(creatives).toHaveLength(21);
   expect(creatives.every((u) => u.searchParams.get("order") === "external_ad_id.asc,connection_id.asc,external_creative_id.asc")).toBe(true);
   expect(sales).toHaveLength(4);
   for (const { searchParams: q } of sales) {
+    expect(q.get("select").split(",")).toEqual(expect.arrayContaining(["leads_new", "deposits_new", "orders_new"]));
     expect(q.get("order")).toBe("fact_date.desc,id.asc");
     expect(q.get("source")).toBe("in.(tmk,crm)");
     expect(q.getAll("fact_date")).toEqual(["gte." + from, "lte." + to]);

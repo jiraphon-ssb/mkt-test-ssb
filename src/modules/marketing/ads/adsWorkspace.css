@@ -424,6 +424,10 @@
 .aw-revenue small { font-family:var(--font-sans); font-size:clamp(14px,1.1vw,17px); }   /* ช่องว่างอยู่นอก <small> (JSX) — ตกบรรทัดแล้วช่องว่างหายเอง ไม่เยื้อง (เดิม margin-left เยื้อง 5px ที่ 320) */
 .aw-hero--split .aw-hero-sub { font-size:13px; margin:6px 0 0; }
 .aw-hero--split .aw-hero-sub b { color:var(--ink); font-family:var(--font-display); font-weight:600; }
+.aw-partial-target { display:grid; gap:3px; margin:12px 0; padding-left:12px; border-left:3px solid var(--hairline); color:var(--ink-soft); font-size:13px; font-variant-numeric:tabular-nums; }
+.aw-partial-target b { color:var(--ink); font-weight:600; }
+.aw-partial-target span span { white-space:nowrap; }
+.aw-brandtable .aw-target-subset { display:block; white-space:normal; }
 .aw-plan-ink { color:var(--plan-ink); }
 .aw-hero--split .aw-facts { grid-template-columns:repeat(3,minmax(0,1fr)); gap:18px 24px; margin-top:auto; padding-top:18px; border-top:1px solid var(--hairline); }
 .aw-hero--split .aw-facts dd, .aw-middle--strip .aw-facts dd { font-family:var(--font-display); font-weight:600; }

@@ -161,6 +161,8 @@ export function WorkspaceTrends({v,brandId,sales=null,spendFrom=null}) {
   const narrow=typeof window!=='undefined'&&window.matchMedia?.('(max-width: 640px)').matches;
   const cumulativeBlocked=chosenMode==='cumulative'&&mode!=='cumulative';
   const needsTarget=mode==='cumulative'&&v.monthView&&!result.splitOn&&additive&&!waiting&&!blank&&result.target==null;
+  const segment=fromSales && ['new','old'].includes(v.revenueBasis) && ['revenue','roas','leads','deposits','orders'].includes(key);
+  const partialTarget=key==='revenue'&&!brandId?v.summary?.partialTarget:null;
   return <section className="aw-panel aw-trends"><h2 className="aw-section-label">ตัวชี้วัดและแนวโน้ม <span>{/* ป้ายช่วงชุดเดียวกับหัวหน้า — ช่วงว่าง (วันที่ 1 เดือนนี้) ไม่ขึ้น "1 ต.ค. – 30 ก.ย." (รีวิวโค้ด 28 ก.ย.) */}{v.rangeLabel ?? (new Date(v.range.end) > new Date(v.range.start) ? `${dayTh(v.range.start)} – ${dayTh(new Date(v.range.end)-1)}` : dayTh(v.range.start))}</span></h2>
     <div className="aw-trend-controls"><div className="aw-tabs">{shownMetrics.map(([k,l])=><button key={k} aria-pressed={key===k} aria-selected={key===k} onClick={(e)=>{setKey(k);e.currentTarget.scrollIntoView?.({block:'nearest',inline:'nearest'});}}>{l}</button>)}</div>
       <div className="aw-trend-view"><div className="aw-seg" role="group" aria-label="รูปแบบกราฟ">{TREND_MODES.map(([k,l])=>{const blocked=k==='cumulative'&&!canCumulate(key);return <button key={k} type="button" aria-pressed={mode===k} disabled={blocked} title={blocked?`${label} สะสมไม่ได้`:undefined} onClick={()=>chooseMode(k)}>{l}</button>;})}</div>
@@ -170,13 +172,16 @@ export function WorkspaceTrends({v,brandId,sales=null,spendFrom=null}) {
     <div className="aw-trend-total">
       <div className="aw-trend-num">
         <b>{format(key,result.current)}</b>
+        {segment&&<span>{v.revenueBasis==='new'?'ลูกค้าใหม่':'ลูกค้าเก่า'}</span>}
         <span>{result.delta==null?'เทียบไม่ได้':`${result.delta>=0?'+':''}${fmtNum(result.delta, 2)}%`} · {v.compareLabel}</span>
         {result.funnelOnly&&!result.splitOn&&v.funnelExcluded?.length>0&&<span className="aw-chip">ไม่รวม {v.funnelExcluded.join(' · ')}</span>}
       </div>
     </div>
-    {result.current==null&&<p className="aw-key">{emptyNote}</p>}
+    {result.current==null&&<p className="aw-key">{segment&&!blank&&!waiting&&!leadsCut&&['leads','orders','deposits'].includes(key)?'ข้อมูลแยกกลุ่มลูกค้ายังไม่ครบช่วงที่เลือก':emptyNote}</p>}
     {cumulativeBlocked&&<p className="aw-key">{label} สะสมไม่ได้ (คิดจากจำนวนคนที่เห็น ซึ่งคนเดียวกันถูกนับซ้ำข้ามวัน) · แสดงรายวันแทน</p>}
     <ChartBox type={chartType} height={340} ariaLabel={`${label}${mode==='cumulative'?'สะสม':'รายวัน'}`} data={{labels:result.days.map(dayLabel),datasets:result.datasets.map(paint)}} options={baseOpts({plugins:{legend:{display:true,position:'bottom',labels:legendLabels},tooltip:{callbacks:{label:tooltipLabel}}},scales:{x:{ticks:{maxRotation:0,autoSkip:true,maxTicksLimit:narrow?5:12}},y:{beginAtZero:true,ticks:{precision:COUNT_KEYS.includes(key)?0:undefined,callback:n=>tick(key,n)}}}})}/>
-    {needsTarget&&<p className="aw-key">ยังไม่ตั้งเป้าเดือนของตัวนี้ในระบบขาย จึงไม่มีเส้นเป้า</p>}
+    {needsTarget&&<p className="aw-key">{partialTarget
+      ? `มีเป้า ${partialTarget.count}/${partialTarget.total} แบรนด์ จึงไม่วาดเส้นเป้าทับยอดทุกแบรนด์`
+      : segment ? 'ยังไม่มีเป้าแยกครบในกลุ่มที่เลือก จึงไม่มีเส้นเป้า' : 'ยังไม่ตั้งเป้าเดือนของตัวนี้ในระบบขาย จึงไม่มีเส้นเป้า'}</p>}
   </section>;
 }

@@ -3,6 +3,7 @@
    ยังไม่ตั้งเป้า · รอเชื่อมแหล่งข้อมูล — ห้ามโชว์ 0 แทนสิ่งที่ไม่รู้ */
 import { SALES_SOURCE_BRAND_IDS, funnelStagesOf, metricCoverage } from "./salesFacts.js";
 import { adsErrorText } from "./adsSyncMessages.js";
+import { goalNumber, targetOf } from "./goalValues.js";
 
 /* แบรนด์ที่มีแหล่งยอดขายจริงบนหน้าจอ — เปิด JUNTAKARN 18 ก.ย. 69 หลังท่อข้อมูลจากระบบ TMK ทำงานจริง
    ยอดขาย · ROAS · %Ads · CAC ภาพรวมรวม JUNTAKARN แล้ว
@@ -14,7 +15,7 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const time = (value) => { const t = Date.parse(String(value ?? "")); return Number.isFinite(t) ? t : null; };
 export const JK_BRAND_ID = "b_jt";
 /* ฐาน Facebook + LINE — อาร์ตเคาะ 10 พ.ย. 69 (เดิม 21 ก.ย. Facebook ช่องเดียว) · RPC ฝั่ง TMK: 20261110-jk-facebook-line.sql · SSB PLATFORM ใช้ยอดชุดเดียวกัน */
-const JK_SOURCE_DETAIL = "นับเฉพาะออเดอร์ช่องทาง Facebook + LINE (ไม่รวม Instagram · โทร · TikTok · Shopee · Lazada · หน้าร้าน) · ยอดลงตามวันที่ออเดอร์ · เป้ายอด = เป้าช่อง Facebook (ไม่ได้ตั้งเป้าช่อง LINE) · ไม่มีขั้น Lead และมัดจำ";
+const JK_SOURCE_DETAIL = "นับเฉพาะออเดอร์ช่องทาง Facebook + LINE (ไม่รวม Instagram · โทร · TikTok · Shopee · Lazada · หน้าร้าน) · ยอดลงตามวันที่ออเดอร์ · เป้ายอด = เป้าช่อง Facebook + LINE ที่ TMK ส่งมา · ไม่มีขั้น Lead และมัดจำ";
 const JK_STALE_DAYS = 2;
 
 /** runs = ประวัติรอบ pipeline (เฟส JK อยู่ใน summary.jk ของรอบ "sales") — รอบล่าสุดพังต้องขึ้นบนแถวนี้
@@ -115,22 +116,26 @@ export function coverageMatrix(facts = [], { brandIds = [], from, to, today = nu
 }
 
 export const GOAL_FIELDS = [
-  ["sales_target", "เป้ายอดขาย"], ["sales_new_target", "ยอดลูกค้าใหม่"], ["orders_target", "ยืนยันออเดอร์"], ["deposits_target", "มัดจำ"], ["leads_target", "Lead"], ["inquiry_target", "คนทัก"],
+  ["sales_target", "เป้ายอดขาย"], ["sales_new_target", "ยอดลูกค้าใหม่"], ["sales_old_target", "ยอดลูกค้าเก่า"],
+  ["orders_target", "ยืนยันออเดอร์"], ["deposits_target", "มัดจำ"], ["leads_target", "Lead"], ["inquiry_target", "คนทัก"],
   ["ad_budget", "งบแอด"], ["cpl", "CPL"], ["roas", "ROAS"], ["pct_ads_new", "%Ads"], ["cac", "CAC"], ["cpi", "ต้นทุนต่อคนทัก"],
 ];
 
-/** เป้าเดือนนี้ของแบรนด์: ที่มา · ช่องที่มี · ช่องที่ยังไม่ตั้ง */
-export function goalGaps(goal) {
-  if (!goal) return { source: "none", version: null, present: [], missing: GOAL_FIELDS.map(([, label]) => label) };
+/** ช่องที่ TMK ไม่ส่งต้องไม่กลายเป็นรายการให้ทีมขายไปกรอก */
+export function goalGaps(goal, brandId = goal?.brand_id) {
+  const tmk = brandId === JK_BRAND_ID || goal?.goal_source === "tmk_month";
   const present = [];
   const missing = [];
+  const unavailable = [];
+  const values = {};
   for (const [key, label] of GOAL_FIELDS) {
-    const value = goal[key];
-    // 0 = ตั้งใจให้เป็นศูนย์ (เช่นเดือนที่พักแอด) — ค่าที่ท่อ sync เขียนมาเป็น null อยู่แล้วเมื่อไม่ได้ตั้ง
-    const set = value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value));
-    (set ? present : missing).push(label);
+    const value = key === "sales_old_target" ? targetOf(goal, "old") : goalNumber(goal?.[key]);
+    values[key] = value;
+    if (value != null) present.push(label);
+    else if (tmk && key !== "sales_target" && key !== "ad_budget") unavailable.push(key);
+    else missing.push(label);
   }
-  return { source: goal.goal_source ?? "sale_goal", version: goal.version ?? null, present, missing };
+  return { source: goal ? goal.goal_source ?? "sale_goal" : "none", version: goal?.version ?? null, present, missing, unavailable, values };
 }
 
 const INVENTORY = [

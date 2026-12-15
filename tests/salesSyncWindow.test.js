@@ -31,12 +31,14 @@ beforeEach(() => {
 });
 afterAll(() => vi.unstubAllGlobals());
 
-async function sync({ main = [book], total, control = main, count, absent = [], jk, tasks, late = false, options = {} } = {}) {
-  if (jk) Object.assign(env, { JK_API_URL: "https://tmk.invalid", JK_API_KEY: "test" });
+async function sync({ main = [book], total, control = main, count, absent = [], jk, jkGoals, goals = [], tasks, late = false, options = {} } = {}) {
+  if (jk || jkGoals) Object.assign(env, { JK_API_URL: "https://tmk.invalid", JK_API_KEY: "test" });
   const reads = [];
   vi.stubGlobal("fetch", vi.fn(async (target, init) => {
     const url = new URL(target);
     if (url.pathname.endsWith("/jk_ads_daily_facts")) return reply(jk);
+    if (url.pathname.endsWith("/jk_ads_monthly_goal") && jkGoals) return jkGoals(url.searchParams.get("select"));
+    if (url.pathname.endsWith("/sale_goal")) return reply(goals);
     if (!url.pathname.endsWith("/sale_dashboard_facts")) return reply([]);
     const body = JSON.parse(init.body);
     reads.push({ columns: url.searchParams.get("select"), count: init.headers.Prefer, filter: url.searchParams.get("or"), ...body });
@@ -140,5 +142,37 @@ describe("sales-sync ใช้เฉพาะ API และฐานข้อม
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(upsert).toHaveBeenCalledTimes(1);
     expect(upsert.mock.calls[0][1].every((r) => r.source === "tmk")).toBe(true);
+  });
+  it("ตรวจรายกลุ่มแบบอ่านอย่างเดียวก่อนเขียนจริง และลดเฉพาะสองช่องที่ RPC เดิมยังไม่มี", async () => {
+    const jkGoals = vi.fn((select) => select.includes("sales_new_target")
+      ? Response.json({ code: "42703", message: "column jk_ads_monthly_goal.sales_new_target does not exist" }, { status: 400 })
+      : reply([{ month: range.from, sales_target: 255000, sales_target_all: 500000, ad_budget: 50000, has_row: true }]));
+    const goals = [{ brand: "TD", month: range.from, version: 2, targets: {
+      sales_new: 100, sales_old: 20, orders_new: 2, orders_old: 0, design_new: 1, design_old: 2, leads_new: 3, leads_old: 6,
+    } }];
+    expect((await sync({ options: { validateCustomerGoals: true } })).status).toBe(400);
+    const preflight = await sync({ jkGoals, goals, options: { check: true, validateCrm: true, validateCustomerGoals: true } });
+    expect(preflight.body).toMatchObject({ validated: true, tmk: { total: 1, fresh: 0, returning: 0 },
+      segments: { orders: { total: 1, fresh: 1, returning: 1 } } });
+    expect(startRun).not.toHaveBeenCalled();
+    expect(upsert).not.toHaveBeenCalled();
+    expect(jkGoals).toHaveBeenCalledTimes(2);
+    expect(jkGoals.mock.calls[1][0]).toBe("month,sales_target,ad_budget,sales_target_all,ad_budget_all,has_row");
+    const out = await sync({ jkGoals, goals, tasks: ["crm", "goals", "jkGoals"] });
+    expect(out.body.status).toBe("success");
+    const written = upsert.mock.calls.filter(([name]) => name === "ad_sales_goals").flatMap(([, rows]) => rows);
+    expect(written).toHaveLength(2);
+    expect(written.find(r => r.brand_id === "b_jt")).toMatchObject({ sales_target: 255000, sales_new_target: null, sales_old_target: null });
+    expect(written.find(r => r.brand_id === "b_td")).toMatchObject({ deposits_new_target: 1, deposits_old_target: 2, orders_old_target: 0 });
+  });
+  it("TMK แยกได้เมื่อระบุจริง สิทธิ์ไม่ผ่านห้ามลองซ้ำหรือเขียนทับ", async () => {
+    const jkGoals = vi.fn(() => reply([{ month: range.from, sales_target: 100, sales_new_target: 0, sales_old_target: 100, has_row: true }]));
+    await sync({ jkGoals, tasks: ["jkGoals"] });
+    expect(jkGoals).toHaveBeenCalledTimes(1);
+    expect(upsert.mock.calls[0][1][0]).toMatchObject({ sales_new_target: 0, sales_old_target: 100 });
+    const denied = vi.fn(() => Response.json({ code: "42501", message: "sales_old_target" }, { status: 403 }));
+    expect((await sync({ jkGoals: denied, tasks: ["jkGoals"] })).body.retryTasks).toEqual(["jkGoals"]);
+    expect(denied).toHaveBeenCalledTimes(1);
+    expect(upsert).toHaveBeenCalledTimes(1);
   });
 });

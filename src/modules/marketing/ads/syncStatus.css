@@ -361,7 +361,8 @@
 .sy-sec-sum.ok { color:var(--ok-text); } .sy-sec-sum.warn { color:var(--warn-text); }
 
 /* เป้าเดือนนี้ */
-.sy-goal-table { min-width:1060px; }
+.sy-goal-table { min-width:1180px; }
+.sy-goal-split { display:flex; justify-content:flex-end; gap:9px; margin-top:3px; font-size:12px; font-weight:400; color:var(--ink-soft); white-space:nowrap; }
 .sy-goal-table .sy-goal-groups th { padding-block:0 6px; color:var(--ink); font-size:12px; font-weight:650; }
 .sy-goal-table th.num, .sy-goal-table td.num { text-align:right; font-variant-numeric:tabular-nums; }
 .sy-goal-table td.num { color:var(--ink); font-weight:650; }
@@ -372,6 +373,11 @@
 .sy-goal-brand > span { display:grid; gap:4px; }
 .sy-goal-brand b { color:var(--ink); font-size:13.5px; font-weight:650; }
 .sy-goal-brand .ads-brandmark { border-radius:7px; }
+@media (max-width:520px) {
+  .sy-goal-brand .ads-brandmark { display:none; }
+  .sy-goal-table th.num, .sy-goal-table td.num { padding-inline:6px; }
+  .sy-goal-table .sy-goal-brand b { font-size:12.5px; }
+}
 .sy-goal-src { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; }
 .sy-goal-src .sy-chip { gap:6px; font-size:11.5px; }
 .sy-goal-src .sy-chip::before { width:6px; height:6px; }

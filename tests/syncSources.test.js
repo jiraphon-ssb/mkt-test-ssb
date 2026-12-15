@@ -78,7 +78,7 @@ describe("goalGaps — เป้าเดือนนี้มาจากไห
     const out = goalGaps({ goal_source: "sale_target", version: 0, sales_target: 3300000, orders_target: 193, deposits_target: 206, leads_target: 344, inquiry_target: 1173, ad_budget: null, cpl: null, roas: null, pct_ads_new: null, cac: null, cpi: null });
     expect(out.source).toBe("sale_target");
     // "ยอดลูกค้าใหม่" เป็นช่องที่เพิ่มมา 18 ก.ย. 69 (ตั้งเองได้ในหน้าตั้งค่า) เป้าแบบเก่าไม่มีให้
-    expect(out.missing).toEqual(["ยอดลูกค้าใหม่", "งบแอด", "CPL", "ROAS", "%Ads", "CAC", "ต้นทุนต่อคนทัก"]);
+    expect(out.missing).toEqual(["ยอดลูกค้าใหม่", "ยอดลูกค้าเก่า", "งบแอด", "CPL", "ROAS", "%Ads", "CAC", "ต้นทุนต่อคนทัก"]);
     expect(out.present).toHaveLength(5);
   });
   /* 18 ก.ย. 69: 0 = ตั้งใจให้เป็นศูนย์ (เดือนที่พักแอด) ไม่ใช่ "ยังไม่ตั้ง"
@@ -181,7 +181,7 @@ describe("แหล่งข้อมูลยอดขาย JUNTAKARN (ระ�
     expect(row.fresh).toBe("2026-09-17");
     expect(row.detail).toContain("นับเฉพาะออเดอร์ช่องทาง Facebook + LINE");
     expect(row.detail).not.toContain("ไม่รวม LINE");   // อาร์ตเคาะ 10 พ.ย.: ยอด JK = Facebook + LINE
-    expect(row.detail).toContain("เป้ายอด = เป้าช่อง Facebook");   // ไม่ได้ตั้งเป้า LINE (อาร์ตเคาะ 10 พ.ย.)
+    expect(row.detail).toContain("เป้ายอด = เป้าช่อง Facebook + LINE");
     expect(row.detail).toContain("วันที่ออเดอร์");
   });
   /* คอลัมน์ "สดแค่ไหน" ของอีก 3 แถวคือ "รอบดึงทำงานเมื่อไร" แต่แถวนี้เคยโชว์ "วันที่ของข้อมูล"

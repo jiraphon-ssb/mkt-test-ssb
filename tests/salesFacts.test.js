@@ -57,7 +57,7 @@ describe("factsToDailyRows — facts ของระบบขาย → แถ�
     expect(rows.find((r) => r.external_record_id === "TD|2026-09-11")).toMatchObject({ inquiries: 0, inquiries_by_channel: {}, inquiry_filled: false });
   });
   it("ลีด · ได้ออเดอร์ (เริ่มออกแบบ) · ยืนยันออเดอร์ แยกลูกค้าใหม่", () => {
-    expect(td10).toMatchObject({ qualified_leads: 3, leads_new: 2, deposits: 2, deposit_value: 33000.5, orders: 2, orders_new: 1 });
+    expect(td10).toMatchObject({ qualified_leads: 3, leads_new: 2, deposits: 2, deposits_new: 1, deposit_value: 33000.5, orders: 2, orders_new: 1 });
   });
   it("ยอดขาย = ยอดยืนยันออเดอร์ (ไม่หักยกเลิก — ตรงกับที่เป้าของพี่ทัชใช้วัด) · แยกยอดลูกค้าใหม่", () => {
     expect(td10).toMatchObject({ gross_revenue: 55000.25, revenue_new: 40000, refunds: 0 });
@@ -121,6 +121,8 @@ describe("goalRowsToSalesGoals — เป้าจากระบบพี่ท
       brand_id: "b_td", month: "2026-09-01", version: 2, goal_source: "sale_goal",
       sales_target: 1000000, sales_new_target: 600000, sales_old_target: 300000,
       orders_target: 30, deposits_target: 42, leads_target: 750, inquiry_target: 2400,
+      orders_new_target: 20, orders_old_target: 10, deposits_new_target: 30, deposits_old_target: 12,
+      leads_new_target: 700, leads_old_target: 50,
       ad_budget: 90000, cpl: 120, cac: 3000, roas: 10,
       platform_budgets: { meta: 70000, google: 20000 },
       pct_ads_new: null, cpi: null, i2l: null, caps: {}, assumptions: {}, share_new: null, other_cost: null, platform_pct: {},
@@ -149,6 +151,8 @@ describe("goalRowsToSalesGoals — เป้าจากระบบพี่ท
       brand_id: "b_jk", month: "2026-09-01", version: 0, goal_source: "sale_target",
       sales_target: 500000, sales_new_target: 400000, sales_old_target: 100000,
       orders_target: 25, deposits_target: 35, leads_target: 600, inquiry_target: 2000,
+      orders_new_target: null, orders_old_target: null, deposits_new_target: null, deposits_old_target: null,
+      leads_new_target: null, leads_old_target: null,
       ad_budget: null, cpl: null, cac: null, roas: null, platform_budgets: {},
       pct_ads_new: null, cpi: null, i2l: null, caps: {}, assumptions: {}, share_new: null, other_cost: null, platform_pct: {},
     });
@@ -160,7 +164,16 @@ describe("goalRowsToSalesGoals — เป้าจากระบบพี่ท
   });
   it("ไม่มีค่า = null ไม่ใช่ 0 · ไม่มีทั้งใหม่และเก่า = null", () => {
     const [row] = goalRowsToSalesGoals({ goals: [goal({ targets: { sales_new: 500 }, ads: {} })] });
-    expect(row).toMatchObject({ sales_target: 500, sales_old_target: null, orders_target: null, ad_budget: null, platform_budgets: {} });
+    expect(row).toMatchObject({ sales_target: null, sales_new_target: 500, sales_old_target: null, orders_target: null, ad_budget: null, platform_budgets: {} });
+  });
+  it("รับเฉพาะที่มีจริง ศูนย์ยังเป็นศูนย์ ยอดข้างเดียวไม่กลายเป็นยอดรวม ไม่ปะข้อมูลคนละเวอร์ชัน", () => {
+    const [row] = goalRowsToSalesGoals({ goals: [goal(), goal({ version: 3, targets: {
+      sales_total: 100, sales_old: "0", leads_new: "7", leads_old: 0,
+      design_new: false, design_old: " ", orders_old: 3, orders_new: -1, orders_total: 9,
+    } })] });
+    expect(row).toMatchObject({ sales_target: 100, sales_new_target: null, sales_old_target: 0,
+      leads_new_target: 7, leads_old_target: 0, leads_target: 7, deposits_new_target: null,
+      deposits_old_target: null, deposits_target: null, orders_new_target: null, orders_old_target: 3, orders_target: 9 });
   });
   it("ข้าม: JK/SF · เดือนเสีย · ชื่อแพลตฟอร์มแปลก · งบไม่ใช่ตัวเลข", () => {
     const out = goalRowsToSalesGoals({ goals: [

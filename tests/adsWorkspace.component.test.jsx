@@ -35,6 +35,21 @@ const ads = (status = "ready") => ({ source: "meta_pilot", pilot: { status, erro
 const show = (v, adsProp = ads()) => render(<MemoryRouter><AdsWorkspace v={v} ads={adsProp} controls={null}
   ChannelCard={() => null} SalePipeline={() => null} settings={{}} updateAdsControl={() => {}} toast={() => {}} /></MemoryRouter>);
 
+it("เป้าครบบางแบรนด์แสดงทั้งยอดจริงทุกแบรนด์และอัตราของกลุ่มเดียวกัน", () => {
+  const partialTarget = { count: 3, total: 4, revenue: 1678250, target: 3356500 };
+  const { container } = show(model({ revenueBasis: "new",
+    summary: { ...model().summary, partialTarget, revenue: 4000000, revTarget: null, targetExcluded: ["JUNTAKARN"] },
+    overallPace: paceSet(4000000, null, 200000, 255000),
+    partialPace: paceOf({ actual: partialTarget.revenue, target: partialTarget.target, clock }),
+  }));
+  expect(container.querySelector(".aw-revenue").textContent).toContain("4,000,000");
+  const text = container.querySelector(".aw-partial-target").textContent;
+  for (const word of ["เป้าลูกค้าใหม่", "3/4 แบรนด์", "3,356,500", "1,678,250", "50.00%"]) expect(text).toContain(word);
+  expect(container.querySelector(".aw-target-subset").textContent).toContain("เป้า 3/4 แบรนด์");
+  expect(screen.getByText(/จังหวะยอดไม่รวม JUNTAKARN/)).toBeTruthy();
+  expect(container.querySelector(".aw-hero").textContent).not.toContain("ยังไม่ตั้งเป้า");
+});
+
 it("ชี้แบรนด์ที่มีข้อมูลขาดก่อนกราฟและเปิดแบรนด์นั้นได้", () => {
   const v = model({ brands: [brands[0], { ...brands[1], incompleteAds: true }] });
   const { container } = show(v);

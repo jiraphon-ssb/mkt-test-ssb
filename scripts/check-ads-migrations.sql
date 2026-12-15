@@ -20,7 +20,7 @@ with tables as (
   )::text) as signature
   from pg_class c where c.relnamespace='public'::regnamespace and c.relkind='r'
     and c.relname in ('ad_campaign_budgets','ad_setting_snapshots','ad_account_snapshots',
-                      'ad_billing_reviews','ad_billing_charges')
+                      'ad_billing_reviews','ad_billing_charges','ad_sales_goals','business_daily_facts')
 ), routines as (
   select p.proname as name, md5(jsonb_agg(jsonb_build_array(
     pg_get_function_arguments(p.oid), pg_get_function_result(p.oid), p.prosrc,

@@ -2701,7 +2701,7 @@ const adsData = {
       let query = db.from("business_daily_facts").select([
         "brand_id,fact_date,source",
         "inquiries,inquiries_by_channel,inquiry_filled,channel_funnel",
-        "qualified_leads,leads_new,deposits,deposit_value",
+        "qualified_leads,leads_new,leads_split_known,deposits,deposits_new,deposit_value,orders_split_known",
         "orders,orders_new,gross_revenue,revenue_new,refunds,net_revenue,cash_received,cancelled,cancelled_value",
         "source_updated_at",
       ].join(","), opts).in("source", sources);
@@ -2747,6 +2747,7 @@ const adsData = {
       let query = db.from("ad_sales_goals").select([
         "brand_id,month,version,goal_source,synced_at",
         "sales_target,sales_new_target,sales_old_target,orders_target,deposits_target,leads_target,inquiry_target",
+        "leads_new_target,leads_old_target,deposits_new_target,deposits_old_target,orders_new_target,orders_old_target",
         "ad_budget,platform_budgets,platform_pct,other_cost,cpl,cac,roas,pct_ads_new,cpi,i2l,caps,assumptions,share_new",
       ].join(","), opts);
       if (month) query = query.eq("month", month);

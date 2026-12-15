@@ -73,15 +73,17 @@ export function SalePipeline({ items, worstKey = null, row = false, title = true
               <div className="aw-metric-body">
                 <b className="aw-metric-num mono">{fmtMetric(it.fmt, it.value)}
                   {goal?.target != null && <small> / {fmtMetric(it.fmt, goal.monthTarget ?? goal.target)}</small>}</b>
-                {goal?.paceState && <PaceGauge mini width={108} caption="" showValue={false} showState={false}
+                {goal?.paceState && paceValue != null && <PaceGauge mini width={108} caption="" showValue={false} showState={false}
                   kind={goal.kind ?? "higher"} title={`จังหวะ ${it.label}`}
                   pace={{ value: paceValue, state: goal.paceState, direction: goal.kind ?? "higher" }} />}
               </div>
               <div className="aw-metric-foot">
                 {/* ขั้นที่ไม่มีค่าเลย = ประโยคเดียว (รีวิว UX 25 ก.ย.: เดิมไล่ "ยังไม่ตั้งเป้า · เทียบเดือนก่อนไม่ได้" ซ้ำทุกกล่อง) */}
                 {it.value == null ? <span className="zinc">ยังไม่มีข้อมูล</span> : <>
-                {vsLabel ? null : goal?.state === "set"
-                  ? <span className={goal.tone}>จังหวะ <b>{fmtNum((paceValue ?? 0) * 100, 2)}%</b> {goal.text}</span>
+                {vsLabel ? null : goal?.target === 0 ? <span className="zinc">เป้าเป็นศูนย์ จึงไม่คิดเปอร์เซ็นต์</span>
+                  : goal?.state === "set" && paceValue != null
+                  ? <span className={goal.tone}>จังหวะ <b>{fmtNum(paceValue * 100, 2)}%</b> {goal.text}</span>
+                  : goal?.state === "set" ? <span className="zinc">ยังไม่ถึงช่วงคำนวณจังหวะ</span>
                   : <span className="zinc">{goal?.state === "nodata" ? "ยังไม่มีข้อมูล" : "ยังไม่ตั้งเป้า"}</span>}
                 {/* ดีขึ้น/แย่ลงเทียบเดือนก่อน (อาร์ตขอ 21 ก.ย. ค่ำ) — ฐานเล็ก/เทียบไม่ได้ = สีจาง ไม่ตะโกน */}
                 {/* บอกทิศเป็นคำ แล้วค่อยตัดสิน — แบบเดียวกับกล่อง ROAS/%Ads (อาร์ต 9 ธ.ค. 69) · ฐานเล็ก = คำตัดสินสีจาง */}

@@ -41,6 +41,8 @@ const MINI_W = 108;   // เท่ากับหน้าปัดของข�
 /* ฐานยอดขาย 3 แบบ (ปุ่ม ยอดขาย · รวม/ลูกค้าใหม่/ลูกค้าเก่า) — ชื่อเดียวกันทั้งหน้า */
 const REVENUE_LABEL = { total: 'ยอดรวม', new: 'ยอดลูกค้าใหม่', old: 'ยอดลูกค้าเก่า' };
 const TARGET_LABEL = { total: 'เป้าทั้งเดือน', new: 'เป้าลูกค้าใหม่', old: 'เป้าลูกค้าเก่า' };
+const funnelLabel = (real, basis) => real && (basis === 'new' || basis === 'old')
+  ? ` · ${basis === 'new' ? 'ลูกค้าใหม่' : 'ลูกค้าเก่า'} ยกเว้นคนทัก` : '';
 
 /* %Ads ต่อยอดลูกค้าใหม่ · JUNTAKARN ต่อยอดรวม (เป้า TMK ไม่มีเป้าลูกค้าใหม่ — PCT_ADS_TOTAL_BASIS) ภาพรวมจึงต้องบอกว่าผสมสองฐาน */
 const pctAdsSub = (picked) => !picked ? 'ต่อยอดลูกค้าใหม่ · JUNTAKARN ต่อยอดรวม' : pctAdsOnTotal(picked.id) ? 'ต่อยอดรวม' : 'ต่อยอดลูกค้าใหม่';
@@ -57,7 +59,9 @@ function ScopeNote({ head, month = false }) {
   if (!month && head.excludedWaiting?.length) messages.push(`ยอดขายและผลตอบแทนยังไม่รวม ${head.excludedWaiting.join(' · ')} ที่รอเชื่อมระบบขาย`);
   if (head.incompleteAds) messages.push('ค่าแอดบางบัญชียังไม่ครบ จึงงดคำนวณผลตอบแทนและการใช้จ่ายเทียบงบ');
   if (head.foreignCurrency) messages.push('พบค่าแอดสกุลอื่น จึงยังเทียบค่าแอดรวมกับยอดขายสกุลบาทไม่ได้');
-  if (month && head.targetExcluded?.length) messages.push(`ยังไม่มีเป้ายอดขายของ ${head.targetExcluded.join(' · ')} จึงงดเทียบเป้ารวม`);
+  if (month && head.targetExcluded?.length) messages.push(head.partialTarget
+    ? `ยอดขายรวมทุกแบรนด์ แต่การเทียบเป้าและจังหวะยอดไม่รวม ${head.targetExcluded.join(' · ')} เพราะยังไม่มีเป้ากลุ่มนี้`
+    : `ยังไม่มีเป้ายอดขายกลุ่มนี้ของ ${head.targetExcluded.join(' · ')}`);
   if (month && head.budgetExcluded?.length) messages.push(`งบไม่ครบสำหรับ ${head.budgetExcluded.join(' · ')}`);
   if (!result && !messages.length) return null;
   return <section className="aw-panel aw-scope" aria-label="ขอบเขตตัวเลข">
@@ -225,7 +229,7 @@ function RangeWorkspace({ v, ads, controls, setSelected, picked, head, ChannelCa
         </section>
 
         <section className="aw-panel aw-journey">
-          <h2 className="aw-section-label">จากความสนใจ สู่ยอดขาย <span>{v.rangeLabel} · ป้าย → คือ % ที่ผ่านจากขั้นก่อน</span>{real && overview && pipeline?.excluded?.length > 0 && <span className="aw-chip">ไม่รวม {pipeline.excluded.join(' · ')}</span>}</h2>
+          <h2 className="aw-section-label">จากความสนใจ สู่ยอดขาย <span>{v.rangeLabel}{funnelLabel(real, v.revenueBasis)} · ป้าย → คือ % ที่ผ่านจากขั้นก่อน</span>{real && overview && pipeline?.excluded?.length > 0 && <span className="aw-chip">ไม่รวม {pipeline.excluded.join(' · ')}</span>}</h2>
           <SalePipeline row gauge items={(pipeline?.items ?? []).slice(0, 4)} worstKey={pipeline?.worstKey} goals={null} vsLabel={v.compareLabel}/>
         </section>
 
@@ -263,7 +267,9 @@ export function AdsWorkspace({ v, ads, controls, ChannelCard, SalePipeline, sett
   const s = v.summary;
   const real = ads.source === 'meta_pilot';
   const revenueLabel = REVENUE_LABEL[v.revenueBasis] ?? 'ยอดรวม';
-  const targetText = (value) => value == null ? (real ? 'ยังไม่ตั้งเป้า' : '—') : money(value);
+  const targetText = (value, brandId) => value == null
+    ? brandId === 'b_jt' && real && ['new', 'old'].includes(v.revenueBasis) ? 'ไม่มีเป้าแยกจาก TMK' : real ? 'ยังไม่ตั้งเป้า' : '—'
+    : money(value);
 
   const head = picked ?? (v.brands.length ? {
     ...s, id: 'overview', name: 'ภาพรวมทุกแบรนด์',
@@ -292,8 +298,13 @@ export function AdsWorkspace({ v, ads, controls, ChannelCard, SalePipeline, sett
   const asOfText = v.asOf ? thDay(v.asOf) : 'วันนี้';
   const asOfGap = v.asOf ? ' ' : '';
   /* ประโยคตัดสินใจใต้การ์ดยอด — บอกว่าต้องเร่งเป็นเท่าไรต่อวัน ไม่ใช่แค่บอกว่าช้า */
-  const rev = p2?.rev;
-  const decide = noSales(head) || head?.targetExcluded?.length ? null : decideLine(rev);
+  const partial = head.partialTarget;
+  const coverage = partial ? `${partial.count}/${partial.total} แบรนด์` : null;
+  const rawPace = partial ? v.partialPace : p2?.rev;
+  const zeroTarget = (partial?.target ?? head.revTarget) === 0;
+  const noSegment = !partial && head.revTarget == null && real && ['new', 'old'].includes(v.revenueBasis);
+  const rev = zeroTarget || noSegment ? { ...rawPace, reason: zeroTarget ? 'zero_target' : 'no_segment' } : rawPace;
+  const decide = noSales(head) || head?.targetExcluded?.length || zeroTarget || noSegment ? null : decideLine(rev);
 
   const budgetPace = p2?.budget;
   return <main className="aw">
@@ -322,29 +333,42 @@ export function AdsWorkspace({ v, ads, controls, ChannelCard, SalePipeline, sett
         <div className="aw-hero-main">
           <div className="aw-hero-top">
             <span className="aw-eyebrow">{revenueLabel}เดือนปัจจุบัน{real ? ' · จากระบบขาย' : ''}{overview && real && s.excludedWaiting?.length > 0 && <span className="aw-chip">ยอดขายและผลตอบแทนไม่รวม {s.excludedWaiting.join(' · ')}</span>}</span>
-            <Flag flag={paceFlag(rev?.state)}/>
+            {!partial && <Flag flag={paceFlag(rev?.state)}/>}
           </div>
           {/* ค่าจริง / เป้า ในตัวเลขใหญ่ (อาร์ตขอ 21 ก.ย. ค่ำ) */}
           <div className="aw-revenue">{money(head.revenue)}{head.revTarget != null && <>{" "}<small>/ {money(head.revTarget)}</small></>}</div>
-          <p className="aw-hero-sub">{noSales(head) ? <b>{noSales(head)}</b>
+          {partial ? <>
+            <p className="aw-hero-sub">{noSales(head) ?? 'ยอดทุกแบรนด์ที่เชื่อมระบบขาย'}</p>
+            <div className="aw-partial-target">
+              <b>{TARGET_LABEL[v.revenueBasis] ?? 'เป้าทั้งเดือน'} · {coverage}</b>
+              <span>เป้ารวม <b>{money(partial.target)}</b></span>
+              <span>{partial.revenue == null ? 'ยอดจริงของกลุ่มนี้ยังไม่ครบ' : <>ยอดจริงกลุ่มเดียวกัน <b>{money(partial.revenue)}</b>
+                {partial.target > 0 ? <> · <span>ทำได้ <b>{pace(share(partial.revenue, partial.target))}</b></span></> : ' · เป้าเป็นศูนย์'}</>}</span>
+            </div>
+          </> : <p className="aw-hero-sub">{noSales(head) ? <b>{noSales(head)}</b>
             : head.revTarget === 0 ? 'เป้าเดือนนี้เป็นศูนย์ จึงคำนวณเปอร์เซ็นต์ไม่ได้'
-            : head.revTarget == null ? (head.targetExcluded?.length ? 'ยังตั้งเป้าไม่ครบทุกแบรนด์' : 'ยังไม่ตั้งเป้าเดือนนี้')
-            : <>ทำได้ <b>{pace(share(head.revenue, head.revTarget))}</b> ของ{TARGET_LABEL[v.revenueBasis] ?? 'เป้าทั้งเดือน'}</>}</p>
+            : head.revTarget == null && head.id === 'b_jt' && real && ['new', 'old'].includes(v.revenueBasis) ? 'TMK ยังไม่ส่งเป้าแยกกลุ่มนี้สำหรับ Facebook + LINE'
+            : head.revTarget == null ? 'ยังไม่มีเป้าเดือนนี้สำหรับกลุ่มที่เลือก'
+            : <>ทำได้ <b>{pace(share(head.revenue, head.revTarget))}</b> ของ{TARGET_LABEL[v.revenueBasis] ?? 'เป้าทั้งเดือน'}</>}</p>}
           {/* แถบยอดเทียบเป้า + ป้ายขีดน้ำเงินเอาออก (อาร์ต 10 ธ.ค. 69 "ลบ pace แบบแท่งออก") — ซ้ำกับหน้าปัดขวา */}
           {/* 3×2: แถวบน = วันนี้ควรได้ · คาดปิด · คาดเหนือ/ต่ำกว่าเป้า · แถวล่าง = ที่เหลือ · เทียบเดือนก่อน · เวลา
               (สองตัวแรกย้ายมาจากใต้หน้าปัด — อาร์ต 9 ธ.ค. 69 ส่วนนี้โล่ง/ซ้ำ) */}
-          <dl className="aw-facts">
+          {partial ? <dl className="aw-facts" aria-label={`เฉพาะ ${coverage} ที่มีเป้า`}>
+            <div><dt>ควรได้ถึง{asOfGap}{asOfText}</dt><dd>{money(rev?.expectedToDate)}</dd></div>
+            <div><dt>ที่เหลือถึงเป้า</dt><dd>{money(rev?.remaining == null ? null : Math.max(0, rev.remaining))}</dd></div>
+            <div><dt>เหลือเวลา</dt><dd>{v.clock?.daysLeft == null ? '—' : `${v.clock.daysLeft} วัน`}</dd></div>
+          </dl> : <dl className="aw-facts">
             <div><dt>ถึง{asOfGap}{asOfText}{asOfGap}ควรได้</dt><dd>{money(rev?.expectedToDate)}</dd></div>
             <div><dt>คาดปิดเดือน</dt><dd>{money(rev?.forecast)}</dd></div>
             <div><dt>{rev?.forecastGap == null ? 'เทียบเป้า' : rev.forecastGap < 0 ? 'คาดต่ำกว่าเป้า' : 'คาดเหนือเป้า'}</dt><dd>{rev?.forecastGap == null ? '—' : money(Math.abs(rev.forecastGap))}</dd></div>
             <div><dt>ที่เหลือถึงเป้า</dt><dd>{money(rev?.remaining == null ? null : Math.max(0, rev.remaining))}</dd></div>
             <div><dt title="เทียบวันเดียวกันของเดือนก่อน">เทียบเดือนก่อน</dt><dd>{head.revChangePct == null ? '—' : `${head.revChangePct >= 0 ? '+' : ''}${fmtNum(head.revChangePct, 2)}%`}</dd></div>
             <div><dt>เหลือเวลา</dt><dd>{v.clock?.daysLeft == null ? '—' : `${v.clock.daysLeft} วัน`}</dd></div>
-          </dl>
+          </dl>}
         </div>
         {/* คอลัมน์ pace: หน้าปัด + ประโยคตัดสินใจอยู่ด้วยกัน (อาร์ตเคาะ 21 ก.ย. ค่ำ) — คำตอบ "แล้วต้องทำไง" อยู่ติดกับสิ่งที่มันอธิบาย */}
         <div className="aw-hero-side">
-          <h2>จังหวะทำยอด <span>เทียบกับแผนรายวันของเป้าเดือน</span></h2>
+          <h2>จังหวะทำยอด <span>{partial ? `เฉพาะ ${coverage} ที่มีเป้า` : 'เทียบกับแผนรายวันของเป้าเดือน'}</span></h2>
           <div className="aw-hero-gauge"><PaceGauge pace={rev} width={GAUGE_W} caption={`ของที่ควรได้ถึง${asOfGap}${asOfText}`}/></div>
           <div className="aw-hero-read">
             {decide && <p className={`aw-decide ${decide.tone}`}><b>{decide.text}</b>{decide.more && <span>{decide.more}</span>}</p>}
@@ -403,7 +427,7 @@ export function AdsWorkspace({ v, ads, controls, ChannelCard, SalePipeline, sett
       </div>
 
       <section className="aw-panel aw-journey">
-        <h2 className="aw-section-label">จากความสนใจ สู่ยอดขาย <span>เดือนนี้ · ป้าย → คือ % ที่ผ่านจากขั้นก่อน</span>{real && overview && pipeline?.excluded?.length > 0 && <span className="aw-chip">ไม่รวม {pipeline.excluded.join(' · ')}</span>}</h2>
+        <h2 className="aw-section-label">จากความสนใจ สู่ยอดขาย <span>เดือนนี้{funnelLabel(real, v.revenueBasis)} · ป้าย → คือ % ที่ผ่านจากขั้นก่อน</span>{real && overview && pipeline?.excluded?.length > 0 && <span className="aw-chip">ไม่รวม {pipeline.excluded.join(' · ')}</span>}</h2>
         <SalePipeline row items={(pipeline?.items ?? []).slice(0, 4)} worstKey={pipeline?.worstKey} goals={goals} gauge/>
       </section>
 
@@ -414,7 +438,9 @@ export function AdsWorkspace({ v, ads, controls, ChannelCard, SalePipeline, sett
           <thead><tr><th>แบรนด์</th><th>{revenueLabel} / เป้า</th>{v.cash && <th>เงินเข้า</th>}<th>จังหวะยอด</th><th>จังหวะงบ</th><th>ROAS</th><th>คาดปิดเดือน</th><th>ควรทำ</th></tr></thead>
           <tbody>
             <tr className={`aw-row ${overview ? 'selected' : ''}`} onClick={() => setSelected(null)}><th><button type="button" onClick={(e) => { e.stopPropagation(); setSelected(null); }}>ภาพรวมทุกแบรนด์</button></th>
-              <td data-label={`${revenueLabel} / เป้า`}>{money(s.revenue)}<small> / {targetText(s.revTarget)}</small></td>
+              <td data-label={`${revenueLabel} / เป้า`}>{money(s.revenue)}{partial
+                ? <small className="aw-target-subset">เป้า {coverage} · {money(partial.target)}</small>
+                : <small> / {targetText(s.revTarget)}</small>}</td>
               {v.cash && <td data-label="เงินเข้า">{money(v.cash.overall?.cash)}</td>}
               <td data-label="จังหวะยอด"><Track value={share(s.revenue, s.revTarget)} expected={v.clock?.elapsed} asOfText={asOfText} label="จังหวะยอด" tone={paceTone(v.overallPace?.rev?.state)}/><span className={paceTone(v.overallPace?.rev?.state)}>{pace(v.overallPace?.rev?.value)} {paceLabel(v.overallPace?.rev?.state, "higher", v.overallPace?.rev?.value)}</span></td>
               <td data-label="จังหวะงบ"><Track value={share(s.spend, s.budget)} expected={v.clock?.elapsed} asOfText={asOfText} label="จังหวะงบ" tone={paceTone(v.overallPace?.budget?.state)}/><span className={paceTone(v.overallPace?.budget?.state)}>{pace(v.overallPace?.budget?.value)} {paceLabel(v.overallPace?.budget?.state, 'spend')}</span></td>
@@ -425,7 +451,7 @@ export function AdsWorkspace({ v, ads, controls, ChannelCard, SalePipeline, sett
               /* ทั้งแถวกดได้ตามที่คำอธิบายใต้ตารางบอก — ปุ่มที่ชื่อยังอยู่เพื่อให้ไล่ด้วยคีย์บอร์ดได้ */
               <tr key={x.id} className={`aw-row ${x.id === picked?.id ? 'selected' : ''}`} onClick={() => setSelected(x.id)}>
                 <th><button type="button" onClick={(e) => { e.stopPropagation(); setSelected(x.id); }}><BrandMark brand={x}/>{x.name}</button></th>
-                <td data-label={`${revenueLabel} / เป้า`}>{money(x.revenue)}<small> / {targetText(x.revTarget)}</small></td>
+                <td data-label={`${revenueLabel} / เป้า`}>{money(x.revenue)}<small> / {targetText(x.revTarget, x.id)}</small></td>
                 {v.cash && <td data-label="เงินเข้า">{money(v.cash.byBrand?.[x.id]?.cash)}</td>}
                 <td data-label="จังหวะยอด"><Track value={share(x.revenue, x.revTarget)} expected={v.clock?.elapsed} asOfText={asOfText} label="จังหวะยอด" tone={paceTone(x.pace2?.rev?.state)}/><span className={paceTone(x.pace2?.rev?.state)}>{pace(x.pace2?.rev?.value)} {paceLabel(x.pace2?.rev?.state, "higher", x.pace2?.rev?.value)}</span></td>
                 <td data-label="จังหวะงบ"><Track value={share(x.spend, x.budget)} expected={v.clock?.elapsed} asOfText={asOfText} label="จังหวะงบ" tone={paceTone(x.pace2?.budget?.state)}/><span className={paceTone(x.pace2?.budget?.state)}>{pace(x.pace2?.budget?.value)} {paceLabel(x.pace2?.budget?.state, 'spend')}</span></td>

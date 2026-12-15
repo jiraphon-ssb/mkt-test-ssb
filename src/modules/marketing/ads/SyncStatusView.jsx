@@ -342,7 +342,7 @@ export function SyncStatusView() {
     authorizations: { ready: ready("oauth") && !res.oauth?.error, items: authorizations },
     goals: {
       ready: ready("goals", "goalOverrides") && !res.goals?.error,
-      missingByBrand: brands.filter((brand) => SALES_BRAND_IDS.includes(brand.id)).map((brand) => ({ name: brand.name, missing: goalGaps(goals.find((goal) => goal.brand_id === brand.id) ?? null).missing })),
+      missingByBrand: brands.filter((brand) => SALES_BRAND_IDS.includes(brand.id)).map((brand) => ({ name: brand.name, missing: goalGaps(goals.find((goal) => goal.brand_id === brand.id), brand.id).missing })),
     },
   });
   const verdict = syncVerdict({ loading: anyLoading, issues });

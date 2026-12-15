@@ -5,6 +5,8 @@
 import { fmtInt } from "../dash/charts/theme.js";
 import { budgetPace, change, revenuePace, roasOf, share } from "../adsOverview.js";
 import { FUNNEL_STAGE_KEYS, LEADS_TRACKED_SINCE, metricCoverage } from "./salesFacts.js";
+import { SPLIT_STAGES, stageTarget, targetOf } from "./goalValues.js";
+export { targetOf };
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const num = (value) => {
@@ -33,16 +35,6 @@ export function revenueOf(x, basis = "total") {
   if (basis === "old") return x.revenue == null || x.revenueNew == null ? null : x.revenue - x.revenueNew;
   return x.revenue ?? null;
 }
-/** เป้ายอดตามฐาน · เป้าลูกค้าเก่า = เป้ารวม − เป้าลูกค้าใหม่ (ไม่มีเป้าใหม่ หรือเหลือ ≤ 0 = ไม่มีเป้า) */
-export function targetOf(goal, basis = "total") {
-  if (!goal) return null;
-  if (basis === "new") return nonNegative(goal.sales_new_target);
-  if (basis === "old") {
-    const all = nonNegative(goal.sales_target), fresh = nonNegative(goal.sales_new_target);
-    return all == null || fresh == null ? null : positive(all - fresh);
-  }
-  return nonNegative(goal.sales_target);
-}
 const dateLabel = (iso) => {
   try { return new Intl.DateTimeFormat("th-TH", { day: "numeric", month: "short", timeZone: "Asia/Bangkok" }).format(new Date(`${iso}T00:00:00Z`)); }
   catch { return iso; }
@@ -51,7 +43,7 @@ const dateLabel = (iso) => {
 /** เป้าระบบขายของเดือนนั้น → เป้าที่ goalsFor ใช้ (หน่วยเดียวกับ normalizeTargets: pctAds เป็นสัดส่วน 0–1)
     CPL ใช้เพดาน (caps.cpl) ก่อน เพราะเป็นเส้นที่หน้าเป้าหมายของพี่ทัชบอกว่า "ต้องคุม" · ไม่มีค่อยใช้ CPL ที่ต้องทำได้ */
 const ratioOf = (a, b) => { const x = nonNegative(a), y = positive(b); return x == null || y == null ? null : x / y; };
-export function goalTargetsByBrand(goalRows = [], month) {
+export function goalTargetsByBrand(goalRows = [], month, basis = "total") {
   const out = new Map();
   for (const goal of goalRows ?? []) {
     if (!goal?.brand_id || String(goal.month ?? "").slice(0, 10) !== month) continue;
@@ -60,9 +52,7 @@ export function goalTargetsByBrand(goalRows = [], month) {
       pctAds: nonNegative(goal.pct_ads_new) ?? (pctAdsOnTotal(goal.brand_id) ? ratioOf(goal.ad_budget, goal.sales_target) : null),
       cpl: nonNegative(goal.caps?.cpl) ?? nonNegative(goal.cpl),
       inquiries: nonNegative(goal.inquiry_target),
-      qualified: nonNegative(goal.leads_target),
-      deposits: nonNegative(goal.deposits_target),
-      closed: nonNegative(goal.orders_target),
+      ...Object.fromEntries(Object.entries(SPLIT_STAGES).map(([stage, metric]) => [stage, stageTarget(goal, metric, basis)])),
     });
   }
   return out;
@@ -123,6 +113,22 @@ export function plansFromSalesGoals({ goals = [], month, basis = "total" } = {})
   return { adBudgets, salesTargets };
 }
 
+// วันใดขาดข้อมูลแยกกลุ่ม เก็บยอดรวมไว้ แต่ห้ามนับทั้งวันเป็นลูกค้าเก่า
+function addNewCount(previous, value, total) {
+  const n = nonNegative(value);
+  if (previous == null || total == null) return null;
+  if (n == null) return total === 0 ? previous : null;
+  return n > total ? null : previous + n;
+}
+
+function stageCount(s, metric, basis) {
+  const all = s?.[metric], fresh = s?.[metric + "New"];
+  if (all == null) return null;
+  if (basis === "new") return fresh ?? null;
+  if (basis === "old") return fresh == null ? null : all - fresh;
+  return all;
+}
+
 /** ยอดจริงรายแบรนด์ในช่วงวัน (from–to รวมหัวท้าย) — แบรนด์ที่ไม่มีแถวเลย = ไม่มีคีย์ */
 export function salesFactsByBrand(facts = [], { from, to, today = null, requireComplete = false } = {}) {
   const out = new Map();
@@ -144,20 +150,21 @@ export function salesFactsByBrand(facts = [], { from, to, today = null, requireC
       seen.add(day);
       dates.set(id, seen);
     }
-    const s = out.get(fact.brand_id) ?? { revenue: 0, revenueNew: 0, adsBase: 0, orders: 0, ordersNew: 0, leads: 0, leadsNew: 0, inquiries: 0, inquiryFilledDays: 0, days: 0, deposits: 0, depositValue: 0, cash: 0, cancelled: 0, cancelledValue: 0, refunds: 0, cashTracked: false };
+    const s = out.get(fact.brand_id) ?? { revenue: 0, revenueNew: 0, adsBase: 0, orders: 0, ordersNew: 0, leads: 0, leadsNew: 0, inquiries: 0, inquiryFilledDays: 0, days: 0, deposits: 0, depositsNew: 0, depositValue: 0, cash: 0, cancelled: 0, cancelledValue: 0, refunds: 0, cashTracked: false };
     s.revenue += num(fact.gross_revenue) ?? 0;
     s.revenueNew += num(fact.revenue_new) ?? 0;
     s.adsBase += num(pctAdsOnTotal(fact.brand_id) ? fact.gross_revenue : fact.revenue_new) ?? 0;   // ตัวหารของ %Ads
     s.orders += num(fact.orders) ?? 0;
-    s.ordersNew += num(fact.orders_new) ?? 0;
+    s.ordersNew = fact.orders_split_known === false ? null : addNewCount(s.ordersNew, fact.orders_new, num(fact.orders));
     s.leads += num(fact.qualified_leads) ?? 0;
-    s.leadsNew += num(fact.leads_new) ?? 0;
+    s.leadsNew = fact.leads_split_known === false ? null : addNewCount(s.leadsNew, fact.leads_new, num(fact.qualified_leads));
     s.inquiries += num(fact.inquiries) ?? 0;
     if (fact.inquiry_filled === true) s.inquiryFilledDays += 1;
     if (day < LEADS_TRACKED_SINCE) s.leadsBeforeTracked = true;
     // ยังไม่ถึงเวลากรอก (วันนี้/เมื่อวาน) และยังไม่กรอก = ไม่นับเป็นวัน (ตัวหาร "ทีมกรอก x/y วัน")
     if (fact.inquiry_filled === true || !pending(day)) s.days += 1;
     s.deposits += num(fact.deposits) ?? 0;
+    s.depositsNew = addNewCount(s.depositsNew, fact.deposits_new, num(fact.deposits));
     s.depositValue += num(fact.deposit_value) ?? 0;
     s.cash += num(fact.cash_received) ?? 0;
     /* วันที่ระบบขายไม่ได้กรอกเงินเข้า = ไม่รู้ ไม่ใช่ ฿0 (อาร์ตเคาะ 27 ก.ย.): นับวันที่กรอก + ยอดขายของวันเดียวกันไว้เทียบ */
@@ -232,6 +239,13 @@ export function applySalesToSummary(summary = {}, rows = [], asOf) {
   const missing = (pick) => connected.filter((row) => pick(row) == null).map((row) => row.name);
   const revenue = incomplete ? null : total(connected, (row) => row.revenue);
   const revTarget = total(connected, (row) => row.revTarget);
+  // เป้าบางแบรนด์ต้องมีตัวตั้งของตัวเอง ห้ามนำไปหารยอดทุกแบรนด์หรือใช้สั่งปรับงบรวม
+  const covered = connected.filter((row) => row.revTarget != null);
+  const partialTarget = covered.length && covered.length < connected.length ? {
+    count: covered.length, total: connected.length,
+    target: total(covered, (row) => row.revTarget),
+    revenue: total(covered, (row) => row.salesSource === "sales" ? row.revenue : null),
+  } : null;
   const prevRevenue = total(connected, (row) => row.prevRevenue);
   const includedSpend = total(connected, (row) => row.spend);
   // งบรวมเทียบค่าแอดทุกแบรนด์ ส่วนผลตอบแทนใช้เฉพาะแบรนด์ที่เชื่อมยอดขาย
@@ -240,7 +254,7 @@ export function applySalesToSummary(summary = {}, rows = [], asOf) {
   const revPace = budgetPace(revenue, revTarget, asOf);
   return {
     ...summary,
-    revenue, revTarget, budget, prevRevenue, includedSpend, incomplete, spend,
+    revenue, revTarget, partialTarget, budget, prevRevenue, includedSpend, incomplete, spend,
     spendChangePct: change(spend, summary.prevSpend),
     revPct: share(revenue, revTarget),
     revPace,
@@ -268,20 +282,23 @@ export function salesPipeline({ sales = null, prevSales = null, metaInquiries = 
   const inquiriesOf = (s) => (s && s.inquiryFilledDays > 0 ? s.inquiries : null);
   const depositsOf = (s) => {
     if (!s || !depositsSince) return null;
-    return (to ?? from ?? depositsSince) < depositsSince ? null : s.deposits;
+    return (to ?? from ?? depositsSince) < depositsSince ? null : stageCount(s, "deposits", basis);
   };
   const revenueAt = (s) => revenueOf(s, basis);
 
   const inquiries = only("inquiries", inquiriesOf(sales));
-  const leads = only("qualified", sales ? sales.leads : null);
+  const split = basis === "new" || basis === "old";
+  const leads = only("qualified", stageCount(sales, "leads", basis));
   const deposits = only("deposits", depositsOf(sales));
-  const orders = only("closed", sales ? sales.orders : null);
+  const orders = only("closed", stageCount(sales, "orders", basis));
   /* ค่าของขั้นก่อนหน้าที่ "มีอยู่จริง" ใช้เป็นตัวหารของอัตราผ่าน */
   const valueOf = { inquiries, qualified: leads, deposits, closed: orders };
   const previousStage = (key) => {
     const order = FUNNEL_STAGE_KEYS.filter((item) => has(item));
     const at = order.indexOf(key);
-    return at > 0 ? valueOf[order[at - 1]] : null;
+    const previous = order[at - 1];
+    // คนทักไม่แยกลูกค้า จึงไม่มีอัตราผ่านระหว่างคนทักทั้งหมดและขั้นที่แยกกลุ่ม
+    return !previous || (split && previous === "inquiries") ? null : valueOf[previous];
   };
 
   const inquirySub = [
@@ -290,16 +307,17 @@ export function salesPipeline({ sales = null, prevSales = null, metaInquiries = 
   ].filter(Boolean).join(" · ");
   const depositSub = !sales ? none
     : !depositsSince ? "ยังไม่มีข้อมูล"
+      : split && deposits == null && (to ?? from ?? depositsSince) >= depositsSince ? "ยังไม่มีข้อมูลมัดจำแยกกลุ่มครบช่วง"
       : deposits == null ? `ยังไม่มีข้อมูล (มีตั้งแต่ ${dateLabel(depositsSince)})`
         : from && from < depositsSince ? `มีข้อมูลตั้งแต่ ${dateLabel(depositsSince)}` : null;
 
   const stageItems = [
-    { key: "inquiries", label: "คนทัก (ทีมกรอก)", value: inquiries, before: inquiriesOf(prevSales), sub: inquirySub || null },
-    { key: "qualified", label: "Lead", value: leads, before: only("qualified", prevSales ? prevSales.leads : null), conv: share(leads, previousStage("qualified")),
-      sub: !has("qualified") ? MISSING_STAGE : !sales ? none : leads == null ? `มีข้อมูลตั้งแต่ ${dateLabel(LEADS_TRACKED_SINCE)} (ก่อนหน้านั้นกรอกใน sheet)` : null },
+    { key: "inquiries", label: split ? "คนทัก (ทุกกลุ่ม)" : "คนทัก (ทีมกรอก)", value: inquiries, before: inquiriesOf(prevSales), sub: inquirySub || null },
+    { key: "qualified", label: "Lead", value: leads, before: only("qualified", stageCount(prevSales, "leads", basis)), conv: share(leads, previousStage("qualified")),
+      sub: !has("qualified") ? MISSING_STAGE : !sales ? none : leads == null && sales.leads != null ? "ยังไม่มีข้อมูล Lead แยกกลุ่มครบช่วง" : leads == null ? `มีข้อมูลตั้งแต่ ${dateLabel(LEADS_TRACKED_SINCE)} (ก่อนหน้านั้นกรอกใน sheet)` : null },
     { key: "deposits", label: "มัดจำ", value: deposits, before: only("deposits", depositsOf(prevSales)), conv: share(deposits, previousStage("deposits")),
       sub: has("deposits") ? depositSub : MISSING_STAGE },
-    { key: "closed", label: "ยืนยันออเดอร์", value: orders, before: only("closed", prevSales ? prevSales.orders : null), conv: share(orders, previousStage("closed")), sub: sales ? null : none },
+    { key: "closed", label: "ยืนยันออเดอร์", value: orders, before: only("closed", stageCount(prevSales, "orders", basis)), conv: share(orders, previousStage("closed")), sub: sales ? null : none },
   ].map((stage) => ({ sense: "higher", fmt: "int", conv: null, ...stage }));
   const rated = stageItems.filter((stage) => stage.conv != null);
   // มีขั้นที่คิด % ได้แค่ขั้นเดียว (ระบบขาย 2 ขั้นอย่าง JUNTAKARN) = ไม่มี "หล่นแรงสุด" ให้เทียบ
@@ -313,7 +331,7 @@ export function salesPipeline({ sales = null, prevSales = null, metaInquiries = 
       ...stageItems,
       { key: "roas", label: "ROAS", value: roasOf(revenueAt(sales), spend), before: roasOf(revenueAt(prevSales), prevSpend), sense: "higher", fmt: "roas", sub: sales ? metaNote : none },
       { key: "pctAds", label: "%Ads", value: share(spend, adsBaseOf(sales)), before: share(prevSpend, adsBaseOf(prevSales)), sense: "lower", fmt: "pct1", sub: sales ? `ต่อยอดลูกค้าใหม่ (JUNTAKARN ต่อยอดรวม) · ${metaNote}` : none },
-      { key: "cpl", label: "CPL ฝ่ายขาย", value: share(spend, leads), before: has("qualified") ? share(prevSpend, prevSales?.leads ?? null) : null, sense: "lower", fmt: "money",
+      { key: "cpl", label: "CPL ฝ่ายขาย", value: share(spend, only("qualified", sales?.leads ?? null)), before: has("qualified") ? share(prevSpend, prevSales?.leads ?? null) : null, sense: "lower", fmt: "money",
         sub: !has("qualified") ? MISSING_STAGE : sales ? `ต่อ Lead ในระบบขาย · ${metaNote}` : none },
       { key: "cac", label: "CAC", value: share(spend, sales?.ordersNew ?? null), before: share(prevSpend, prevSales?.ordersNew ?? null), sense: "lower", fmt: "money", sub: sales ? `ต่อลูกค้าใหม่ · ${metaNote}` : none },
     ],
@@ -363,10 +381,10 @@ export function salesTrendValue({ sales = [], key, brandIds = [], spend = null, 
   switch (key) {
     case "revenue": return revenue;
     case "roas": return roasOf(revenue, spend);
-    case "leads": return rows.some((row) => row.leads == null) ? null : sum((row) => row.leads);
-    case "orders": return sum((row) => row.orders);
+    case "leads":
+    case "orders": return rows.some((row) => stageCount(row, key, basis) == null) ? null : sum((row) => stageCount(row, key, basis));
     case "cpl": return rows.some((row) => row.leads == null) ? null : share(spend, sum((row) => row.leads));
-    case "cac": return share(spend, sum((row) => row.ordersNew));
+    case "cac": return rows.some((row) => row.ordersNew == null) ? null : share(spend, sum((row) => row.ordersNew));
     case "pctAds": return share(spend, sum((row) => row.adsBase));
     case "deposits": {
       const since = coverage ?? metricCoverage(sales);
@@ -374,7 +392,7 @@ export function salesTrendValue({ sales = [], key, brandIds = [], spend = null, 
         const start = since.get(id)?.deposits ?? null;
         return start != null && (to ?? from) >= start;
       });
-      return ready ? sum((row) => row.deposits) : null;
+      return ready && rows.every((row) => stageCount(row, key, basis) != null) ? sum((row) => stageCount(row, key, basis)) : null;
     }
     default: {
       const filled = rows.filter((row) => row.inquiryFilledDays > 0);

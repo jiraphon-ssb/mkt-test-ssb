@@ -71,7 +71,7 @@ describe("GoalMatrix", () => {
     expect(within(td).getByText("เป้าแบบเก่า")).toBeTruthy();
     expect(within(td).getByText("฿3,300,000")).toBeTruthy();   // ยอดเต็มบาทไม่ต้องมี .00
     expect(within(td).getByText("1,173")).toBeTruthy();
-    expect(within(td).getAllByText("—")).toHaveLength(7);   // +1 ช่อง "ยอดลูกค้าใหม่" ที่เพิ่มมา
+    expect(within(td).getAllByText("—")).toHaveLength(8);
     // สรุปช่องที่ขาด แยกบรรทัดละแบรนด์ (JUNTAKARN ยังไม่มีเป้าเลย จึงมีบรรทัดของตัวเองด้วย)
     const lines = screen.getAllByText(/ยังไม่ตั้ง:/).map((el) => el.closest("li").textContent);
     expect(lines.some((line) => line.startsWith("TEAMDEE"))).toBe(true);
@@ -82,22 +82,38 @@ describe("GoalMatrix", () => {
     // JUNTAKARN มีแหล่งแล้วแต่ยังไม่มีใครตั้งเป้าให้ → ต้องบอกว่า "ยังไม่ตั้งเป้า" ไม่ใช่ "รอเชื่อมแหล่งข้อมูล"
     expect(within(screen.getByRole("row", { name: /JUNTAKARN/ })).getByText("ยังไม่ตั้งเป้า")).toBeTruthy();
     // แถวที่ขาดบอกจำนวนช่องที่ขาดท้ายแถว · หัวส่วนบอกว่าตั้งครบกี่แบรนด์
-    expect(within(td).getByText("ขาด 7 ช่อง")).toBeTruthy();
-    expect(document.querySelector(".sy-goal-sum").textContent).toBe("ตั้งครบ 0/2 แบรนด์");
+    expect(within(td).getByText("ขาด 8 ช่อง")).toBeTruthy();
+    expect(document.querySelector(".sy-goal-sum").textContent).toBe("ครบตามแหล่ง 0/2 แบรนด์");
   });
   it("ไม่มีเป้าเลย = ยังไม่ตั้งเป้า · ตั้งครบ = ไม่มีบรรทัดสรุปช่องที่ขาด", () => {
     render(<GoalMatrix brands={[brands[0]]} goals={[]} />);
     expect(screen.getByText("ยังไม่ตั้งเป้า")).toBeTruthy();
     cleanup();
-    const full = { brand_id: "b_td", goal_source: "sale_goal", version: 3, sales_target: 1, sales_new_target: 1, orders_target: 1, deposits_target: 1, leads_target: 1, inquiry_target: 1, ad_budget: 1000, cpl: 400, roas: 6, pct_ads_new: 0.16, cac: 5000, cpi: 90 };
+    const full = { brand_id: "b_td", goal_source: "sale_goal", version: 3, sales_target: 1, sales_new_target: 1, sales_old_target: 0, orders_target: 1, deposits_target: 1, leads_target: 1, inquiry_target: 1, ad_budget: 1000, cpl: 400, roas: 6, pct_ads_new: 0.16, cac: 5000, cpi: 90 };
     render(<GoalMatrix brands={[brands[0]]} goals={[full]} />);
     expect(screen.getByText("หน้าเป้าหมาย v3")).toBeTruthy();
     expect(screen.getByText("6.00×")).toBeTruthy();
     expect(screen.getByText("16.00%")).toBeTruthy();
     expect(screen.queryByText(/ยังไม่ตั้ง:/)).toBeNull();
-    expect(document.querySelector(".sy-goal-sum").textContent).toBe("ตั้งครบ 1/1 แบรนด์");
+    expect(document.querySelector(".sy-goal-sum").textContent).toBe("ครบตามแหล่ง 1/1 แบรนด์");
+    expect(screen.getByText("฿0")).toBeTruthy();
     expect(screen.getByText("฿1,000")).toBeTruthy();      // งบแอดเต็มบาท
     expect(screen.getByText("฿400")).toBeTruthy();
+  });
+  it("แสดงยอดและจำนวนแยกกลุ่มพร้อมกัน ระบุช่องที่ TMK ไม่ส่งโดยไม่เตือนให้ไปตั้ง", () => {
+    render(<GoalMatrix brands={brands} goals={[
+      { brand_id: "b_td", goal_source: "sale_goal", sales_target: 3500000, sales_new_target: 2100000, sales_old_target: 1400000,
+        leads_target: 300, leads_new_target: 200, leads_old_target: 100, deposits_new_target: 0, orders_old_target: 40 },
+      { brand_id: "b_jt", goal_source: "tmk_month", sales_target: 255000, ad_budget: 60000, roas: 4.25 },
+    ]}/>);
+    expect(screen.getByRole("columnheader", { name: "ยอดเก่า" })).toBeTruthy();
+    for (const value of ["฿2,100,000", "฿1,400,000", "ใหม่ 200", "เก่า 100", "ใหม่ 0", "เก่า 40"])
+      expect(screen.getByText(value)).toBeTruthy();
+    expect(screen.getByText(/แยกลูกค้าใหม่และเก่า 1\/2/)).toBeTruthy();
+    const jt = screen.getByRole("row", { name: /JUNTAKARN/ });
+    expect(jt.textContent).toContain("ครบตามแหล่ง");
+    expect(jt.textContent).toContain("TMK ยังไม่ส่งช่องนี้");
+    expect(jt.textContent).not.toContain("ขาด");
   });
 });
 

@@ -6,6 +6,7 @@ import { Link } from "react-router-dom";
 import { Check, Database, KeyRound, Radar, ReceiptText } from "lucide-react";
 import { BrandMark } from "./BrandMark.jsx";
 import { Phrases } from "../ui/Phrases.jsx";
+import { SPLIT_STAGES, stageTarget } from "./goalValues.js";
 import {
   checkVerdictView, coverageMatrix, goalGaps, inventorySources, pipelineRunView, tokenDaysLeft, GOAL_FIELDS, SALES_BRAND_IDS,
 } from "./syncSources.js";
@@ -41,12 +42,12 @@ export function SalesCheckResult({ result }) {
 }
 
 const GOAL_FORMAT = {
-  sales_target: "money", ad_budget: "money", cpl: "money", cac: "money", cpi: "money", roas: "roas", pct_ads_new: "pct",
+  sales_target: "money", sales_new_target: "money", sales_old_target: "money", ad_budget: "money", cpl: "money", cac: "money", cpi: "money", roas: "roas", pct_ads_new: "pct",
 };
-const GOAL_SHORT = { sales_target: "ยอดขาย", sales_new_target: "ยอดใหม่", cpi: "ต่อทัก" };
+const GOAL_SHORT = { sales_target: "ยอดขาย", sales_new_target: "ยอดใหม่", sales_old_target: "ยอดเก่า", cpi: "ต่อทัก" };
 const goalValue = (key, value) => {
   const n = Number(value);
-  if (value === null || value === undefined || value === "" || !Number.isFinite(n) || (key === "ad_budget" && n <= 0)) return null;
+  if (value === null || value === undefined || value === "" || !Number.isFinite(n)) return null;
   const kind = GOAL_FORMAT[key];
   if (kind === "money") return Number.isInteger(n) ? `฿${n.toLocaleString("th-TH")}` : fmtMoney(n);   // เต็มบาทไม่ต้องมี .00 (ตารางอ่านง่ายขึ้น)
   if (kind === "roas") return `${fmtNum(n, 2)}×`;
@@ -57,20 +58,34 @@ const goalValue = (key, value) => {
 const SOURCE_TEXT = (gap) => ({ sale_goal: `หน้าเป้าหมาย v${gap.version}`, sale_target: "เป้าแบบเก่า", tmk_month: "ระบบ TMK", manual: "ตั้งค่าเอง" })[gap.source] ?? "ยังไม่ตั้งเป้า";
 const SOURCE_TONE = (gap) => ["sale_goal", "tmk_month", "manual"].includes(gap.source) ? "ok" : gap.source === "sale_target" ? "warn" : "bad";
 const FUNNEL_COUNT = GOAL_FIELDS.findIndex(([key]) => key === "ad_budget");
+const COUNT_FIELDS = new Map(Object.values(SPLIT_STAGES).map((metric) => [metric + "_target", metric]));
+
+function StageSplit({ goal, field }) {
+  const metric = COUNT_FIELDS.get(field);
+  if (!metric || !goal || goal.goal_source === "tmk_month") return null;
+  const fresh = stageTarget(goal, metric, "new"), returning = stageTarget(goal, metric, "old");
+  if (fresh == null && returning == null) return <small className="sy-goal-split">ไม่มีข้อมูลแยก</small>;
+  return <small className="sy-goal-split">
+    <span>ใหม่ {fresh == null ? "—" : fmtInt(fresh)}</span>
+    <span>เก่า {returning == null ? "—" : fmtInt(returning)}</span>
+  </small>;
+}
 
 /** เป้าเดือนนี้ (รื้อ 10 ธ.ค. 69): แบรนด์ละแถว — โลโก้ + ที่มาของเป้าใต้ชื่อ · ตัวเลขเต็มบาท · ช่องที่แก้เองมีจุด
     ท้ายแถวบอกขาดกี่ช่อง · ใต้ตารางบอกช่องที่ขาดแยกบรรทัดละแบรนด์ (ใครต้องไปตั้งอะไร) */
 export function GoalMatrix({ brands = [], goals = [] }) {
   const byBrand = new Map(goals.map((goal) => [goal.brand_id, goal]));
   const sourceBrands = brands.filter((brand) => SALES_BRAND_IDS.includes(brand.id));
-  const gapOf = new Map(sourceBrands.map((brand) => [brand.id, goalGaps(byBrand.get(brand.id) ?? null)]));
+  const gapOf = new Map(sourceBrands.map((brand) => [brand.id, goalGaps(byBrand.get(brand.id), brand.id)]));
   const complete = sourceBrands.filter((brand) => !gapOf.get(brand.id).missing.length).length;
+  const splitCount = [...gapOf.values()].filter(({ values }) => values.sales_new_target != null && values.sales_old_target != null).length;
   const month = goals.find((goal) => goal?.month)?.month;
   return <section className="sy-sec sy-goal-block" aria-labelledby="sy-sec-goals">
     <header className="sy-sec-head">
       <h3 className="sy-sub" id="sy-sec-goals">เป้าเดือนนี้{month ? <span> · {monthLabel(String(month).slice(0, 7))}</span> : null}</h3>
-      {sourceBrands.length > 0 && <p className={`sy-sec-sum sy-goal-sum ${complete === sourceBrands.length ? "ok" : "warn"}`}>ตั้งครบ {complete}/{sourceBrands.length} แบรนด์</p>}
+      {sourceBrands.length > 0 && <p className={`sy-sec-sum sy-goal-sum ${complete === sourceBrands.length ? "ok" : "warn"}`}>ครบตามแหล่ง {complete}/{sourceBrands.length} แบรนด์</p>}
     </header>
+    {sourceBrands.length > 0 && <p className="sy-note">มีเป้ายอดขายแยกลูกค้าใหม่และเก่า {splitCount}/{sourceBrands.length} แบรนด์ · ตรวจความครบเฉพาะช่องที่แหล่งข้อมูลรองรับ</p>}
     <div className="sy-table-scroll" role="region" aria-label="เป้าเดือนนี้" tabIndex={0}>
       <table className="sy-goal-table">
         <thead>
@@ -97,11 +112,17 @@ export function GoalMatrix({ brands = [], goals = [] }) {
                 </span>
               </span></span></th>
               {GOAL_FIELDS.map(([key], i) => {
-                const text = goal ? goalValue(key, goal[key]) : null;
+                const text = goalValue(key, gap.values[key]);
+                const unavailable = gap.unavailable.includes(key);
                 const cls = ["num", text ? "" : "unset", manual.has(key) ? "is-manual" : "", i === FUNNEL_COUNT ? "g0" : ""].filter(Boolean).join(" ");
-                return <td key={key} className={cls} title={manual.has(key) ? "ตั้งค่าเอง" : undefined}>{text ?? <>—<span className="ads-sr-only">ยังไม่ตั้ง</span></>}</td>;
+                const derived = key === "sales_old_target" && (manual.has("sales_target") || manual.has("sales_new_target")) && gap.values.sales_target != null && gap.values.sales_new_target != null;
+                return <td key={key} className={cls} title={manual.has(key) ? "ตั้งค่าเอง" : unavailable ? "TMK ยังไม่ส่งช่องนี้" : undefined}>
+                  {text ?? <>—<span className="ads-sr-only">{unavailable ? "TMK ยังไม่ส่งช่องนี้" : "ยังไม่ตั้ง"}</span></>}
+                  {derived && text && <small className="sy-goal-split">รวม − ใหม่</small>}
+                  <StageSplit goal={goal} field={key}/>
+                </td>;
               })}
-              <td className="sy-goal-gap">{gap.missing.length ? <span className="sy-chip warn">ขาด {gap.missing.length} ช่อง</span> : <span className="sy-chip ok">ครบ</span>}</td>
+              <td className="sy-goal-gap">{gap.missing.length ? <span className="sy-chip warn">ขาด {gap.missing.length} ช่อง</span> : <span className="sy-chip ok">{gap.unavailable.length ? "ครบตามแหล่ง" : "ครบ"}</span>}</td>
             </tr>;
           })}
         </tbody>
@@ -111,7 +132,9 @@ export function GoalMatrix({ brands = [], goals = [] }) {
       {sourceBrands.filter((brand) => gapOf.get(brand.id).missing.length).map((brand) =>
         <li key={brand.id}><b>{brand.name}</b> ยังไม่ตั้ง: <Phrases text={gapOf.get(brand.id).missing.join(" · ")} /></li>)}
     </ul>}
-    <p className="sy-note">ทีมขายตั้งเป้าในหน้าเป้าหมายของระบบขาย · ค่าที่แก้ในหน้าตั้งค่าเป้าชนะค่าจากระบบขาย (ช่องที่มีจุด)</p>
+    {sourceBrands.some((brand) => byBrand.get(brand.id)?.goal_source === "tmk_month") &&
+      <p className="sy-note">JUNTAKARN ใช้เป้า Facebook + LINE จาก TMK · ช่องที่ TMK ไม่ส่งแสดงเป็น —</p>}
+    <p className="sy-note">มัดจำคือขั้นเริ่มออกแบบ (Design) · จุดหน้าตัวเลขหมายถึงตั้งค่าเอง เฉพาะช่องนั้นใช้ค่าที่ตั้งเอง</p>
   </section>;
 }
 
