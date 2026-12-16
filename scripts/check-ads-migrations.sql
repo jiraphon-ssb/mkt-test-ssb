@@ -22,7 +22,8 @@ with tables as (
     and c.relname in ('ad_campaign_budgets','ad_setting_snapshots','ad_account_snapshots',
                       'ad_billing_reviews','ad_billing_charges','ad_sales_goals','business_daily_facts'))
     or (c.relnamespace='ads_ops'::regnamespace and c.relname in
-      ('history_originals','team_checks','team_rules','campaign_actions','campaign_outcomes')))
+      ('history_originals','team_checks','team_rules','campaign_actions','campaign_outcomes',
+       'page_links','page_scans','page_posts','post_sales')))
 ), routines as (
   select p.proname as name, md5(jsonb_agg(jsonb_build_array(
     pg_get_function_arguments(p.oid), pg_get_function_result(p.oid), p.prosrc,
@@ -33,7 +34,8 @@ with tables as (
   from pg_proc p join pg_language l on l.oid=p.prolang
   where p.pronamespace='public'::regnamespace and p.proname in (
     'mkt_is_team_lead','mkt_billing_review_add','ads_replace_daily_facts','mkt_ads_import_facts',
-    'record_ad_settings','mkt_save_ads_control','mkt_repair_ad_day','mkt_optimize_board','mkt_campaign_outcomes')
+    'record_ad_settings','mkt_save_ads_control','mkt_repair_ad_day','mkt_optimize_board','mkt_campaign_outcomes',
+    'ads_link_page','ads_page_targets','ads_page_snapshot','mkt_post_sale','mkt_optimize_evidence')
   group by p.proname
 ), constraints as (
   select conname as name, md5(jsonb_build_array(pg_get_constraintdef(oid),convalidated)::text) as signature
@@ -44,9 +46,13 @@ with tables as (
 ), objects as (
   select * from tables union all select * from routines union all select * from constraints
   union all
-  select 'outcome_limits', md5(jsonb_build_array(pg_get_viewdef(c.oid),
+  select c.relname, md5(jsonb_build_array(pg_get_viewdef(c.oid),
     has_table_privilege('anon',c.oid,'SELECT'), has_table_privilege('authenticated',c.oid,'SELECT'))::text)
-    from pg_class c where c.relnamespace='ads_ops'::regnamespace and c.relname='outcome_limits' and c.relkind='v'
+    from pg_class c where c.relnamespace='ads_ops'::regnamespace
+      and c.relname in ('outcome_limits','page_targets','story_candidates') and c.relkind='v'
+  union all
+  select 'ad_creatives_by_story',md5(jsonb_build_array(pg_get_indexdef(indexrelid),indisvalid,indisready)::text)
+    from pg_index where indexrelid=to_regclass('public.ad_creatives_by_story')
   union all
   select 'effective_status', md5(jsonb_build_array(format_type(atttypid,atttypmod),attnotnull,atthasdef)::text)
   from pg_attribute where attrelid='public.ad_creatives'::regclass and attname='effective_status' and not attisdropped

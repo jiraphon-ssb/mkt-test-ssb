@@ -192,7 +192,7 @@ describe("ภาพจริงของโฆษณาที่บูสต์�
   const res = (body, status = 200) => ({ ok: status < 300, status, json: async () => body });
 
   it("OAuth ขอ ads_read เป็นหลัก + สิทธิ์อ่านเพจแบบอ่านอย่างเดียว + หาเพจจาก Business ได้", () => {
-    expect(OAUTH_SCOPES).toEqual(["ads_read", "pages_show_list", "pages_read_engagement", "business_management"]);
+    expect(OAUTH_SCOPES).toEqual(["ads_read", "pages_show_list", "pages_read_engagement", "business_management", "read_insights"]);
     expect(OAUTH_SCOPES.some((scope) => /publish|manage_posts|ads_management/.test(scope))).toBe(false);   // อ่านอย่างเดียว ไม่ขอสิทธิ์เขียน
   });
   it("needsPostMedia: มีโพสต์ id และมีแค่ภาพย่อระดับ creative (รูปโปรไฟล์เพจ) · โฆษณาที่มีภาพของตัวเองไม่ต้อง", () => {

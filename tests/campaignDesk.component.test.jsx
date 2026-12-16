@@ -232,6 +232,7 @@ it.each([3, 4])("restores the phone peer, its numbers and the swapped base with 
 it("marks a review, undoes it and drills into the same campaign breakdown", () => {
   view("custom&from=2026-12-08&to=2026-12-10");
   click("Optimize แอด");
+  click("เจาะลึก");
   click("เข้าเกณฑ์ทีม 2 แคมเปญ · 6 สัญญาณ");
   click("ตรวจแล้ว ดูรายการถัดไป");
   expect(btn(/ตรวจแล้ว 1/)).toBeTruthy();
@@ -251,6 +252,7 @@ it("marks a review, undoes it and drills into the same campaign breakdown", () =
 });
 it("keeps a reviewed campaign and its undo action when clearing search or switching channel", () => {
   view("custom&from=2026-12-08&to=2026-12-10&panel=optimize&q=North");
+  click("เจาะลึก");
   click("ตรวจแล้ว");
   click("ล้างคำค้นในตาราง");
   expect(btn("ตรวจแล้ว 1")).toBeTruthy();
@@ -266,6 +268,7 @@ it("keeps a reviewed campaign and its undo action when clearing search or switch
 });
 it("dismisses a settings dialog to the original breakdown and goes back to Optimize in one step", () => {
   viewWithHistory("period=custom&from=2026-12-08&to=2026-12-10&panel=optimize&q=North");
+  click("เจาะลึก");
   click("แยกผลต่างทั้งแคมเปญ");
   const breakdown = currentParams().toString();
   click("ดูการตั้งค่า");
@@ -304,8 +307,36 @@ it.each(["open=North", "c=missing"])("closes a direct settings link in place (%s
   expect(currentParams().has("c")).toBe(false);
   expect(screen.queryByRole("dialog")).toBeNull();
 });
+it("shows the affected ad even when the campaign is flat and follows review, undo and filtering", () => {
+  const ad = (name, id, day, n) => ({
+    ...make(name, day, n), id:name + id + day, ad_id:id, creative:id, result_event:"lead",
+  });
+  ads = { ...mock, cards: ["North","South"].flatMap((name) => [
+    ad(name, name + " A", "2026-12-09",70), ad(name, name + " B", "2026-12-09",35),
+    ad(name, name + " A", "2026-12-10",49), ad(name, name + " B", "2026-12-10",56),
+  ]) };
+  viewWithHistory("period=yesterday&panel=optimize");
+  click("เจาะลึก");
+  const guide = () => screen.getByRole("region", {name:"รายการแนะนำ"});
+  expect(guide().textContent).toMatch(/North.*โฆษณา.*Lead 70 → 49.*North A/);
+  expect(guide().textContent).not.toContain("South");
+  fireEvent.click(within(guide()).getByRole("button"));
+  expect(currentParams().get("panel")).toBe("breakdown");
+  expect(document.querySelector(".cw-node h2").textContent).toBe("North A");
+  click("กลับ Optimize แอด");
+  click("ตรวจแล้ว ดูรายการถัดไป");
+  expect(guide().textContent).toContain("South A");
+  click("เลิกทำ");
+  expect(guide().textContent).toContain("North A");
+  fireEvent.change(screen.getByLabelText("ค้นหาในตาราง"), {target:{value:"South"}});
+  expect(guide().textContent).toContain("South A");
+  click("ตรวจแล้ว");
+  expect(screen.queryByRole("region", {name:"รายการแนะนำ"})).toBeNull();
+  expect(screen.getByText("ตรวจครบทุกงานในรายการนี้แล้ว")).toBeTruthy();
+});
+
 it("reopens a campaign if an ad deteriorates under the same rules while its sibling offsets the entire loss", () => {
-  const period = "yesterday&panel=optimize";
+  const period = "yesterday&panel=optimize&context=" + encodeURIComponent(JSON.stringify({mode:"analysis"}));
   const snapshot = (leads) => {
     const ad = (id, day, n) => ({ ...make("North", day, n), id: id + day, ad_id: id, creative: id });
     ads = { ...mock, cards: [
@@ -439,6 +470,7 @@ it("shows one card per row with a sort control on phones", () => {
 it("lays out the breakdown like the chosen mockup", () => {
   view("custom&from=2026-12-08&to=2026-12-10");
   click("Optimize แอด");
+  click("เจาะลึก");
   click("แยกผลต่างทั้งแคมเปญ");
   const h1 = screen.getByRole("heading", { level: 1 });
   expect(h1.textContent).toContain("North");
@@ -537,6 +569,7 @@ it("lists saved views like the chosen mockup", () => {
 it("combines all 6 rule hits into two campaigns with a shared date picker and a distinct diagnosis", () => {
   view("custom&from=2026-12-08&to=2026-12-10");
   click("Optimize แอด");
+  click("เจาะลึก");
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("แคมเปญ");
   expect(document.querySelectorAll(".drp")).toHaveLength(1);
   expect(document.querySelector(".cd-summary").textContent).toMatch(/8–10 ธ.ค. เทียบ 5–7 ธ.ค./);
@@ -559,6 +592,7 @@ it("combines all 6 rule hits into two campaigns with a shared date picker and a 
 it("warns about a low-volume ad even if the combined campaign has enough results", () => {
   ads = { ...mock, cards: cards.map((card) => ({ ...card, campaign: "Multi", campaign_id: "multi" })) };
   view("custom&from=2026-12-08&to=2026-12-10&panel=optimize");
+  click("เจาะลึก");
   expect(document.querySelector(".cw-entry").textContent).toContain("5 สัญญาณ · ฐานน้อยในบางรายการ");
 });
 it("previews and applies criteria in the same filtered queue", () => {
@@ -566,6 +600,7 @@ it("previews and applies criteria in the same filtered queue", () => {
     card.campaign === "South" && card.fact_date === "2026-12-09" ? make("South", card.fact_date, 12) : card
   ) };
   view("custom&from=2026-12-08&to=2026-12-10&panel=optimize");
+  click("เจาะลึก");
   expect(btn("เข้าเกณฑ์ทีม 2 แคมเปญ · 6 สัญญาณ")).toBeTruthy();
   click("เหตุผลที่เข้าเกณฑ์");
   fireEvent.click(screen.getByRole("option", { name: "ผลลัพธ์ลดลง" }));
@@ -578,6 +613,7 @@ it("previews and applies criteria in the same filtered queue", () => {
 it("keeps only the two calendar windows in the breakdown and displays the full-day cutoff in the report", async () => {
   vi.setSystemTime(new Date("2026-12-14T12:00:00+07:00"));
   view("mtd&panel=optimize");
+  click("เจาะลึก");
   const shown = () => document.querySelector(".drp-trigger").textContent;
   expect(shown()).toMatch(/1 – 13 ธ.ค./);
   click("ดูการตั้งค่า");
@@ -598,6 +634,7 @@ it("keeps only the two calendar windows in the breakdown and displays the full-d
 it("shows 70 and 50 raw results across 7 and 5 days without a trend, signal or delta in any panel", () => {
   ads = { ...mock, cards: Array.from({ length: 12 }, (_, i) => make("Daily", addDays("2026-11-27", i), 10)) };
   view("7d&panel=optimize");
+  click("เจาะลึก");
   expect(screen.getByText("พบข้อมูล 5 จาก 7 วัน")).toBeTruthy();
   expect(screen.queryByRole("button", { name: /^เข้าเกณฑ์ทีม/ })).toBeNull();
   click("ดูการตั้งค่า");
@@ -620,6 +657,7 @@ it.each([
   vi.setSystemTime(new Date(addDays(to, 1) + "T12:00:00+07:00"));
   ads = { ...mock, cards: Array.from({ length: count }, (_, i) => make("Calendar", addDays(start, i), i < 31 ? 10 : 2)) };
   view("custom&from=" + from + "&to=" + to + "&compare=lastMonth&panel=optimize");
+  click("เจาะลึก");
   expect(screen.queryByRole("button", { name: /^เข้าเกณฑ์ทีม/ })).toBeNull();
   click("แยกผลต่างทั้งแคมเปญ");
   expect(screen.getByRole("article").textContent).toMatch(reason);
@@ -643,6 +681,7 @@ it("labels only the actual change day in history", async () => {
 });
 it("shows the last full day without overwriting a custom selection ending today", () => {
   view("custom&from=2026-12-01&to=2026-12-11&panel=optimize");
+  click("เจาะลึก");
   click(/กำหนดเอง · 1 – 10 ธ.ค./);
   expect(document.querySelector(".drp-summary").textContent).toMatch(/1 – 11 ธ.ค./);
   click("ใช้ช่วงนี้");
@@ -684,13 +723,18 @@ it.each([5, 7])("only compares peers with a full common period, even if no prior
 it("flags a decline from five to four in the campaign list", () => {
   ads = { ...mock, cards: [make("Small", "2026-12-09", 5), make("Small", "2026-12-10", 4)] };
   view("yesterday&panel=optimize");
+  click("เจาะลึก");
   const entry = document.querySelector(".cw-entry");
   expect(entry.textContent).toMatch(/ติดตาม.*5 → 4.*ฐานน้อย/);
   expect(entry.textContent).not.toContain("ควรตรวจ");
+  const guide = screen.getByRole("region",{name:"รายการแนะนำ"});
+  expect(guide.textContent).toMatch(/ติดตาม.*5 → 4.*ฐานน้อย/);
+  expect(guide.textContent).not.toContain("เริ่มตรวจที่นี่");
 });
 it("warns about a small base in the queue even when team thresholds are not met", () => {
   ads = { ...mock, cards: [make("Small", "2026-12-09", 4), make("Small", "2026-12-10", 3)] };
   view("yesterday&panel=optimize");
+  click("เจาะลึก");
   const entry = document.querySelector(".cw-entry");
   expect(entry.textContent).toContain("4 → 3");
   expect(entry.textContent).toContain("ฐานน้อย");
@@ -777,6 +821,7 @@ it("uses shared review state and a confirmed campaign-day, and logs an edit with
         result_verified:true,result_event:"messaging_conversation_started_7d"})) };
     fetchSettings.mockResolvedValue([]);
     view("yesterday&panel=optimize");
+    fireEvent.click(await screen.findByRole("button",{name:"เจาะลึก"}));
     await screen.findByText("บันทึกร่วมกับทีม");
     await waitFor(()=>expect(btn("ตรวจแล้ว").disabled).toBe(false));
     click("ตรวจแล้ว");
@@ -924,6 +969,7 @@ it("reopens a saved Optimize observation on the same account and date, even with
   ads = { cards: [], source: "meta_pilot", pilot: { status: "ready" }, connections: historyAccounts };
   fetchSettings.mockResolvedValue(histories);
   const first = viewWithHistory("period=mtd&panel=optimize");
+  fireEvent.click(await screen.findByRole("button",{name:"เจาะลึก"}));
   fireEvent.click(await screen.findByRole("button", { name: /บัญชี A.*ปรับ 6 ธ.ค./ }));
   expect(screen.getByRole("article").textContent).toContain("บัญชี A");
   click("ดูประวัติ");
@@ -1036,6 +1082,7 @@ it("keeps the selected campaign, channel, search and drill level on the way back
   click("ดูชุดโฆษณาใน North");
   fireEvent.change(screen.getByLabelText("ค้นหาในตาราง"), { target: { value: "Set North" } });
   click("Optimize แอด");
+  click("เจาะลึก");
   expect(btn("ทั้งหมด 1")).toBeTruthy();
   expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("North");
   expect(document.querySelectorAll(".cd-signals section")).toHaveLength(2);
@@ -1077,4 +1124,47 @@ it("restores the specific analysis on a shared link and never substitutes anothe
   expect(screen.queryByRole("article")).toBeNull();
   click("กลับรายการ");
   expect(screen.getByRole("article")).toBeTruthy();
+});
+
+it("opens page recommendations, sales evidence and a content brief in demo without leaving Optimize",async ()=>{
+  viewWithHistory("panel=optimize&period=custom&from=2026-12-08&to=2026-12-10");
+  click(/^โพสต์( |$)/);
+  await screen.findByText("น่าลองยิง");
+  expect(screen.getByText("ยังไม่แนะนำ")).toBeTruthy();
+  expect(screen.getByText("รอข้อมูล")).toBeTruthy();
+  click(/ชุดเหย้า 07/);
+  expect(inDialog().getByText(/เทียบ 12 โพสต์/)).toBeTruthy();
+  fireEvent.click(inDialog().getByRole("button",{name:"ปิด"}));
+  click(/เคยขายดี/);
+  expect(screen.getByText(/9 ออเดอร์/)).toBeTruthy();
+  click(/^คอนเทนต์/);
+  expect(btn("คัดลอกบรีฟ")).toBeTruthy();
+  expect(currentParams().get("context")).toContain("briefs");
+  click(/^งบ$/);
+  expect(screen.getAllByText("รอดู").length).toBeGreaterThan(0);
+  click(/^หลังปรับ/);
+  expect(screen.getByText(/21 วันล่าสุด/)).toBeTruthy();
+  fireEvent.click(within(screen.getByRole("navigation",{name:"คำแนะนำ Optimize"})).getByRole("button",{name:"เจาะลึก"}));
+  expect(screen.getByRole("region",{name:"รายการแนะนำ"})).toBeTruthy();
+  expect(fetchSettings).not.toHaveBeenCalled();
+});
+
+it("opens the whole queue first, expands only one campaign and reviews and undoes in place", async ()=>{
+  viewWithHistory("period=custom&from=2026-12-08&to=2026-12-10");
+  click("Optimize แอด");
+  const inbox = () => within(screen.getByRole("region",{name:"คิวแคมเปญ"}));
+  expect(inbox().getAllByRole("article")).toHaveLength(2);
+  expect(btn("ควรตรวจ 2").getAttribute("aria-pressed")).toBe("true");
+  click(/North.*เทียบชิ้นงาน/);
+  expect(inbox().getByRole("table",{name:"ผลของ North"}).textContent).toMatch(/12.*6/);
+  click(/South.*เทียบชิ้นงาน/);
+  expect(inbox().getAllByRole("table")).toHaveLength(1);
+  expect(inbox().getByRole("table",{name:"ผลของ South"})).toBeTruthy();
+  click("ตรวจแล้ว");
+  await screen.findByRole("button",{name:"ควรตรวจ 1"});
+  expect(inbox().getAllByRole("article")).toHaveLength(1);
+  click("เลิกทำ");
+  await screen.findByRole("button",{name:"ควรตรวจ 2"});
+  expect(inbox().getAllByRole("article")).toHaveLength(2);
+  expect(currentParams().has("item")).toBe(false);
 });

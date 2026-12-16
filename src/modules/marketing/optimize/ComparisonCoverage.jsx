@@ -60,7 +60,7 @@ function PendingCampaigns({ plan }) {
   );
 }
 
-export function ActiveWindow({ plan, applied, onApply, showPending }) {
+export function ActiveWindow({ plan, applied, onApply, showPending, end }) {
   const { total, count, blocked, options, selected } = plan;
   if (!total) return <p className="cw-caption">ยังยืนยันสถานะเปิดปิดไม่ได้ จึงยังเลือกช่วงร่วมไม่ได้</p>;
   return (
@@ -74,6 +74,7 @@ export function ActiveWindow({ plan, applied, onApply, showPending }) {
             ? "ตรวจข้อมูลต้นทางก่อนเลือกช่วงร่วม" : !count ? "รอข้อมูลอย่างน้อย 2 วัน" : "ยังไม่มีช่วงที่ข้อมูลครบตรงกัน";
           return (
             <Button key={key} className="ox-preset" aria-pressed={pressed} disabled={!pair}
+              title={pair ? spanText(pair.from, pair.to) + " เทียบ " + spanText(pair.before, pair.until) : reason}
               onClick={() => { if (!pressed) onApply(option); }}>
               <span className="ox-preset-heading">
                 <span>{label}</span>
@@ -83,7 +84,7 @@ export function ActiveWindow({ plan, applied, onApply, showPending }) {
                 {pressed && <Check size={16} aria-hidden="true" />}
                 <strong>{option.count}</strong> แคมเปญ
               </span>}
-              <span className="ox-window-dates">
+              <span className={"ox-window-dates" + (pair?.to === end ? " ox-preset-dates" : "")}>
                 {pair ? <>
                   <span>{spanText(pair.from, pair.to)}</span>
                   <span>เทียบ {spanText(pair.before, pair.until)}</span>

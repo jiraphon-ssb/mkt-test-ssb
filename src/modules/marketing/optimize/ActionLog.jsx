@@ -5,12 +5,12 @@ import { Dropdown } from "../ui/Dropdown.jsx";
 import { addDays } from "./optimizeAnalysis.js";
 import { actionNames } from "./changeTracking.js";
 
-export function ActionLog({ r, team, today, go }) {
+export function ActionLog({ r, team, today, go, suggestion }) {
   const [open, show] = useState(false);
   const [saved, setSaved] = useState(false);
-  const [kind, setKind] = useState("creative");
+  const [kind, setKind] = useState(suggestion?.kind ?? "creative");
   const [day, setDay] = useState(today);
-  const [detail, setDetail] = useState("");
+  const [detail, setDetail] = useState(suggestion?.detail ?? "");
   const earliest = addDays(today, -90);
   const close = () => { if (!team.saving) show(false); };
   const save = async () => {
@@ -21,7 +21,8 @@ export function ActionLog({ r, team, today, go }) {
   };
   return <>
     {saved && <button className="cw-link" onClick={() => go("history", { item:r.node.id })}>ดูบันทึกในประวัติ</button>}
-    <button className="cw-link" disabled={team.saving} onClick={() => show(true)}>บันทึกการปรับ</button>
+    {(!saved || !suggestion) && <button className="cw-link" disabled={team.saving} onClick={() => show(true)}>
+      {suggestion ? "บันทึกว่าปรับแล้ว" : "บันทึกการปรับ"}</button>}
     {open && <WorkDialog title="บันทึกการปรับ" subtitle={r.name} onClose={close}
       footer={<>
         <Button className="cw-btn" disabled={team.saving} onClick={close}>ยกเลิก</Button>

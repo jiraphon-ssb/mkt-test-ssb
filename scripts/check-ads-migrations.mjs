@@ -15,6 +15,8 @@ const upgrades = [
   ["20261216090000", ["history_originals", "mkt_repair_ad_day"]],
   ["20261216091000", ["team_checks", "team_rules", "campaign_actions", "mkt_optimize_board"]],
   ["20261216092000", ["campaign_outcomes", "outcome_limits", "mkt_campaign_outcomes"]],
+  ["20261216100000", ["page_links", "page_targets", "page_scans", "page_posts", "post_sales", "story_candidates",
+    "ads_link_page", "ads_page_targets", "ads_page_snapshot", "mkt_post_sale", "mkt_optimize_evidence", "ad_creatives_by_story"]],
 ];
 const existing = [billing, "20261210090000", "20261210120000", "20261211090000", "20261211120000"];
 const versions = migrations.map((file) => file.slice(0, 14));

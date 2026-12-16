@@ -38,7 +38,7 @@ export function ReadyDate({ forecast }) {
 }
 
 // Keep the date and pipe-delimited parts of campaign names together on phones.
-function CampaignName({ name }) {
+export function CampaignName({ name }) {
   const parts = name.split(" | ");
   if (parts.length < 2) return <UnitText>{name}</UnitText>;
   return parts.map((part, i) => (

@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 454" preserveAspectRatio="xMidYMid meet" role="img">
+    <title>TEAMDEE HOME-07</title>
+    <defs>
+      <linearGradient id="kitSky" x2=".92" y2="1">
+        <stop stop-color="#05133e"/><stop offset=".59" stop-color="#174adb"/><stop offset="1" stop-color="#020b23"/>
+      </linearGradient>
+      <linearGradient id="kitField" x2=".27" y2="1">
+        <stop stop-color="#438bf9"/><stop offset=".42" stop-color="#083ad9"/><stop offset="1" stop-color="#00186b"/>
+      </linearGradient>
+      <linearGradient id="kitFolds" x1="0" y1=".27" x2="1" y2=".36">
+        <stop stop-color="#090e22" stop-opacity=".75"/><stop offset=".04" stop-color="#ffffff" stop-opacity=".2"/>
+        <stop offset=".1" stop-color="#050d20" stop-opacity=".48"/><stop offset=".15" stop-color="#060a25" stop-opacity=".06"/>
+        <stop offset=".18" stop-color="#ffffff" stop-opacity=".15"/><stop offset=".25" stop-color="#051027" stop-opacity=".26"/>
+        <stop offset=".31" stop-color="#ffffff" stop-opacity=".09"/><stop offset=".43" stop-color="#00081e" stop-opacity="0"/>
+        <stop offset=".6" stop-color="#ffffff" stop-opacity=".08"/><stop offset=".74" stop-color="#081425" stop-opacity=".13"/>
+        <stop offset=".79" stop-color="#ffffff" stop-opacity=".15"/><stop offset=".86" stop-color="#00071b" stop-opacity=".4"/>
+        <stop offset=".93" stop-color="#ffffff" stop-opacity=".07"/><stop offset="1" stop-color="#00071b" stop-opacity=".7"/>
+      </linearGradient>
+      <linearGradient id="kitSleeve" x1="0" y1="0" x2=".85" y2=".8">
+        <stop stop-color="#e4f7ff" stop-opacity=".6"/><stop offset=".31" stop-color="#ffffff" stop-opacity=".06"/>
+        <stop offset=".52" stop-color="#07071f" stop-opacity=".22"/><stop offset=".6" stop-color="#e9f4ff" stop-opacity=".13"/>
+        <stop offset=".83" stop-color="#010617" stop-opacity=".7"/><stop offset="1" stop-color="#111a2d" stop-opacity=".96"/>
+      </linearGradient>
+      <linearGradient id="kitSpec" x1=".25" y1="0" x2=".65" y2="1">
+        <stop stop-color="#fff" stop-opacity=".7"/><stop offset=".11" stop-color="#fff" stop-opacity="0"/>
+        <stop offset=".53" stop-color="#fff" stop-opacity=".1"/><stop offset=".8" stop-color="#141827" stop-opacity="0"/>
+        <stop offset="1" stop-color="#040615" stop-opacity=".4"/>
+      </linearGradient>
+      <radialGradient id="kitRad">
+        <stop stop-color="#6daaff" stop-opacity=".9"/><stop offset="1" stop-color="#6daaff" stop-opacity="0"/>
+      </radialGradient>
+      <pattern id="kitMesh" width="3" height="3.8" patternUnits="userSpaceOnUse">
+        <rect width="1.1" height="1.45" x=".25" y=".4" fill="#041027" opacity=".6" rx=".5"/>
+        <rect width=".85" height="1.2" x="1.65" y="2.2" fill="#fff" opacity=".65" rx=".4"/>
+      </pattern>
+      <pattern id="kitStripes" width="21" height="11" patternUnits="userSpaceOnUse" patternTransform="rotate(-1)">
+        <path d="M1 0v11" stroke="#f1f9ff" stroke-width="1" opacity=".26"/>
+        <path d="M4 0v11" stroke="#f1f9ff" stroke-width=".5" opacity=".2"/>
+      </pattern>
+      <pattern id="kitDots" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(-25)">
+        <circle cx="1" cy="1" r=".86" fill="#e2ff4b" opacity=".6"/>
+      </pattern>
+      <filter id="kitShadow" x="-60%" y="-45%" width="220%" height="220%"><feGaussianBlur stdDeviation="13"/></filter>
+      <path id="kitBody" d="M158 80 Q180 95 199 95 Q222 95 242 80 L292 100 Q287 149 305 206 L302 235 Q302 248 306 255 L302 263 Q304 304 309 322 L305 331 Q310 350 308 357 L312 385 Q308 390 289 387 Q272 385 261 390 C231 394 210 385 182 390 Q156 396 128 389 L96 386 Q88 385 91 371 L95 350 L90 344 L95 327 Q94 305 99 288 L95 281 L98 272 L94 255 Q97 233 94 204 Q114 142 108 100Z"/>
+      <clipPath id="kitClip"><use href="#kitBody"/></clipPath>
+      <path id="kitArm" d="M110 99 Q93 102 84 123 Q66 161 54 176 L42 201 Q50 213 71 221 L91 228 Q100 219 106 200 Q132 154 110 99Z"/>
+      <g id="kitWing">
+        <use href="#kitArm" fill="#083ad9"/>
+        <path d="M110 99 L98 119 78 142 91 140 63 169 72 167 47 193 61 165 82 124 Q90 105 110 99Z" fill="#c9ff36"/>
+        <path d="M58 170 L83 123 Q90 108 107 102 L80 143 75 141Z" fill="#f1f9ff" opacity=".8"/>
+        <path d="M49 191 Q64 206 96 214 L91 228 Q59 219 42 201Z" fill="#c9ff36"/>
+        <path d="M47 195 Q65 208 94 219" stroke="#f1f9ff" stroke-width="2.6" fill="none"/>
+        <use href="#kitArm" fill="url(#kitSleeve)"/><use href="#kitArm" fill="url(#kitMesh)" opacity=".25"/>
+        <path d="M44 200 Q59 213 91 224" stroke="#fff" stroke-width=".9" stroke-dasharray="2 1" fill="none" opacity=".45"/>
+        <path d="M100 116 Q121 168 89 201 Q100 163 100 116" fill="#070e28" opacity=".22"/>
+      </g>
+    </defs>
+    <rect width="400" height="454" fill="url(#kitSky)"/>
+    <ellipse cx="295" cy="147" rx="308" ry="290" fill="url(#kitRad)" opacity=".83"/>
+    <path d="M-50 373 472 50 430 155 -48 391M-20 423 420 221 359 280Z" fill="#e2ff4b" opacity=".13"/>
+    <g transform="rotate(-23 180 320)">
+      <path d="M-90 230h580v62H-90z M-90 312h600v9H-90z" fill="url(#kitDots)" opacity=".75"/>
+      <path d="M-90 294h680m-680 10h600m-600 30h610" stroke="#e2ff4b" fill="none" opacity=".32"/>
+    </g>
+    <g fill="none" stroke="#e2ff4b" opacity=".4">
+      <circle cx="22" cy="47" r="279"/><circle cx="22" cy="47" r="284"/><circle cx="22" cy="47" r="289"/>
+      <path d="M-50 205Q146 83 483 122M-40 218Q156 90 483 124"/>
+    </g>
+    <path d="M0 0h400v454H0z" fill="url(#kitDots)" opacity=".12"/>
+    <g fill="#e2ff4b" font-family="Arial,Helvetica,sans-serif" font-weight="900">
+      <g transform="translate(21 18) skewX(-20)">
+        <path d="M0 0h18v4h-7v9H6V4H0zm20 0h9q9 0 9 6.5T29 13h-9V5h5v4h4q4 0 4-2.5T29 4h-9Z"/>
+      </g>
+      <text x="65" y="30" font-size="12" letter-spacing=".8">TEAMDEE</text>
+      <path d="M330 18h7l-8 13h-7zm11 0h7l-8 13h-7zm11 0h7l-8 13h-7zm11 0h14l-8 13h-14z"/>
+      <text x="36" y="139" font-size="125" letter-spacing="-6" stroke="currentColor" stroke-width="0" textLength="366" lengthAdjust="spacingAndGlyphs" transform="skewX(-11)" opacity=".92" data-label="kit">HOME</text>
+    </g>
+    <g class="cr-shirt" transform="rotate(-9 204 235) translate(1 6)">
+      <g fill="#03091d" opacity=".65" transform="translate(8 20)" filter="url(#kitShadow)"><use href="#kitBody"/><use href="#kitArm"/><use href="#kitArm" transform="translate(400 0) scale(-1 1)"/></g>
+      <use href="#kitWing"/><use href="#kitWing" transform="translate(400 0) scale(-1 1)"/>
+      <use href="#kitBody" fill="url(#kitField)"/>
+      <g clip-path="url(#kitClip)">
+        <rect x="75" y="74" width="250" height="323" fill="url(#kitStripes)"/>
+        <g fill="#022696" opacity=".85">
+          <path d="M60 126 172 183 130 168 236 233 194 210 307 293 304 326 182 239 201 263 60 172Z"/>
+          <path d="M320 129 203 196 232 184 123 260 172 236 70 319V342L215 241 187 245 332 168Z"/>
+          <path d="M312 310 156 384l124-77-43 12 81-53M87 272l89 64-35-15 85 75-113-65Z"/>
+        </g>
+        <g fill="#c9ff36">
+          <path d="M91 103 149 82 80 121Z M87 124l64-39 16 3-69 25Z"/>
+          <path d="M310 103 251 82 320 121Z M313 124l-64-39-16 3 69 25Z"/>
+          <path d="M89 188Q113 206 118 287L109 392H73Z M310 188Q289 206 282 287L291 392H327Z"/>
+          <path d="M73 302 197 218 118 283 158 261 88 324Z M325 257 252 208 300 250 272 236 318 279Z" opacity=".83"/>
+        </g>
+        <path d="M112 97Q125 153 95 209M288 97Q275 153 305 209" stroke="#f1f9ff" opacity=".73" stroke-width="2" fill="none"/>
+        <path d="M83 151l78 38m164-44-88 44M91 349l67-34m154 39-70-44" stroke="#f1f9ff" opacity=".55" fill="none"/>
+        <g fill="#f1f9ff">
+          <g transform="translate(135 147) scale(.71) skewX(-18)"><path d="M0 0h18v4h-7v9H6V4H0zm20 0h9q9 0 9 6.5T29 13h-9V5h5v4h4q4 0 4-2.5T29 4h-9Z"/></g>
+          <path d="M242 142q9-5 22 0v11q-2 9-11 12-10-4-11-12Z" fill="none" stroke="#f1f9ff" stroke-width="1.6"/>
+          <path d="M246 145h14l-3 4h-2v8l-3 3v-11h-6z"/>
+          <path d="m250 135 2-5 2 5 4 1-4 1-2 3-2-3-4-1z"/>
+          <text x="199" y="257" data-label="digit" font-family="Impact,'Arial Black',Arial,sans-serif" text-anchor="middle" font-size="97" font-weight="900" textLength="101" lengthAdjust="spacingAndGlyphs" stroke="#f1f9ff" stroke-width="1.3" letter-spacing="-4">07</text>
+          <text x="200" y="278" font-family="Arial,sans-serif" text-anchor="middle" font-size="10.2" letter-spacing="3" font-style="italic" font-weight="900">TEAMDEE</text>
+          <path d="M95 378Q170 386 200 382T314 378v3q-98 8-219 0Z"/>
+        </g>
+        <g fill="#0a1231" opacity=".23">
+          <path d="M102 129 144 239 109 185 136 299 95 208Z M280 132 226 238 289 159 263 228 314 152Z"/>
+          <path d="M298 221q-25 50-66 77 52-23 71-38M94 278q28 32 92 50l-86-32M92 344q69-12 121 3-85-24-118-18M310 304q-47 41-117 29 49 18 123-5Z"/>
+          <path d="M109 339q70 34 116 18-92 24-116 9M319 356q-37 10-77 4 52 17 84 6Z"/>
+        </g>
+        <path d="M109 102 170 99 108 109ZM96 283q55 31 89 33-50 0-89-25M308 323q-28 23-59 23l56-10M87 352l65-9-65 2" fill="#fff" opacity=".19"/>
+        <rect x="89" y="74" width="228" height="326" fill="url(#kitFolds)"/>
+        <rect x="89" y="74" width="228" height="326" fill="url(#kitSpec)" opacity=".75"/>
+        <rect x="89" y="74" width="228" height="326" fill="url(#kitMesh)" opacity=".24"/>
+        <path d="M85 379 Q145 391 173 386 Q218 380 240 386 Q275 381 319 383" stroke="#fff" fill="none" stroke-width=".85" opacity=".8" stroke-dasharray="1.2 1.1"/>
+        <path d="M267 355h19v12h-19z" fill="#121925"/><path d="M270 358h13v3h-13zm0 5h6v1h-6z" fill="#deb968"/>
+      </g>
+      <path d="M158 80Q192 91 242 80Q228 122 200 124Q170 117 158 80Z" fill="#09152a"/>
+      <path d="M166 82Q184 104 234 81M159 79Q198 85 241 79" fill="none" stroke="#c9ff36" stroke-width="6"/>
+      <path d="M161 80Q168 104 200 121Q230 104 239 80" stroke="#c9ff36" stroke-width="12" fill="none"/>
+      <path d="M157 81Q166 109 200 126Q230 112 243 81" stroke="#f1f9ff" stroke-width="2.5" fill="none"/>
+      <path d="M191 95h18v7h-18Z" fill="#d5dce5" opacity=".9"/><path d="M194 98h12" stroke="#1d274b" stroke-width="2"/>
+    </g>
+    <path d="M21 419h35l-7 11H14zm40 0h8l-7 11h-8zm13 0h8l-7 11h-8z" fill="#e2ff4b"/>
+    <text x="378" y="430" text-anchor="end" fill="#e2ff4b" font-family="Arial,Helvetica,sans-serif" font-weight="800" font-size="13" letter-spacing="1.5">MATCH SERIES  /  26</text>
+  </svg>

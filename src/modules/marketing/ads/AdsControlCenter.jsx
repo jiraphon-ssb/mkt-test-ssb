@@ -248,7 +248,7 @@ function Connections({ brands, config, setConfig, toast, isLead, conflicts = {},
             onClick={() => setAskDisconnect({ id: item.id, name: item.name })}>ตัดการเชื่อม</Button>
         </li>)}
       </ul>}
-      {sourceId === "meta" && !oauth.loading && needsPostScopeReconnect(oauth.authorizations) && <div className="acc-callout acc-callout--action" role="status"><CircleAlert size={17} /><span><b>เชื่อม Meta ใหม่อีกครั้งเพื่อแสดงภาพโฆษณาจริง</b> · โฆษณาแบบบูสต์โพสต์เพจต้องใช้สิทธิ์อ่านเพจ (อ่านอย่างเดียว) ตอนนี้การ์ดจึงเป็นรูปโปรไฟล์เพจ · ตอนเชื่อม ให้กดยืนยันสิทธิ์เพจทุกเพจที่ยิงแอด และยืนยัน Business ที่เป็นเจ้าของเพจด้วย (เพจใต้ Business Manager ไม่โผล่ถ้าไม่ยืนยัน)</span><Button size="compact" variant="primary" className="acc-oauth-connect" onClick={connectProvider}><Link2 size={14} /> เชื่อมใหม่</Button></div>}
+      {sourceId === "meta" && !oauth.loading && needsPostScopeReconnect(oauth.authorizations) && <div className="acc-callout acc-callout--action" role="status"><CircleAlert size={17} /><span><b>สิทธิ์อ่านเพจยังไม่ครบ</b> · เชื่อม Meta ใหม่แล้วเลือกเพจและธุรกิจที่ต้องการ เพื่อดูภาพโฆษณาและเทียบยอดดูโพสต์ใน Optimize</span><Button size="compact" variant="primary" className="acc-oauth-connect" onClick={connectProvider}><Link2 size={14} /> เชื่อมใหม่</Button></div>}
       {!isLead && <p className="acc-note">เชื่อม {source.name} แล้วแจ้งหัวหน้าทีมให้ผูกบัญชีกับแบรนด์</p>}
 
       <table className="acc-map">

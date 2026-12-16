@@ -2480,11 +2480,29 @@ const adsData = {
     if (error) throw await adsFunctionError(error, "KEY_CONNECT_FAILED");
     return { account: data?.account ?? null, authorizationId: data?.authorizationId ?? null };
   },
+  async optimizePages(connectionId, brand, pageId = null) {
+    const { data, error } = await requireSupabase().functions.invoke("ads-creatives", {
+      body:{ connectionId,brand,pageId,pageAction:pageId ? "link" : "list" },
+    });
+    if (error) throw await adsFunctionError(error,"PAGE_LIST_FAILED");
+    return data;
+  },
+  async optimizeEvidence(connections) {
+    const { data, error } = await requireSupabase().rpc("mkt_optimize_evidence", { p_connections:connections });
+    if (error) throw error;
+    return data;
+  },
+  async postSale(version, story = null) {
+    const { data, error } = await requireSupabase().rpc("mkt_post_sale", { p_version:version, p_story:story });
+    if (error) throw error;
+    return data;
+  },
   async campaignOutcomes(connection, campaign, from, to, input = null) {
     const { data, error } = await requireSupabase().rpc("mkt_campaign_outcomes", {
       p_connection: connection, p_campaign: campaign, p_from: from, p_to: to, p_input: input,
     });
     if (error) throw error;
+    if (input) window.dispatchEvent(new Event("ssb:outcomes"));
     return data;
   },
   async optimizeBoard(period, action = "read", input = {}) {

@@ -254,7 +254,7 @@ describe("needsPostScopeReconnect — ต้องเชื่อม Meta ให
     expect(needsPostScopeReconnect([{ status: "connected", scopes: ["ads_read"] }])).toBe(true);
     // เพจใต้ Business Manager ต้องใช้ business_management ด้วย — ขาดตัวไหนก็ยังได้ภาพจริงไม่ครบ
     expect(needsPostScopeReconnect([{ status: "connected", scopes: ["ads_read", "pages_show_list", "pages_read_engagement"] }])).toBe(true);
-    expect(needsPostScopeReconnect([{ status: "connected", scopes: ["ads_read", "pages_show_list", "pages_read_engagement", "business_management"] }])).toBe(false);
+    expect(needsPostScopeReconnect([{ status: "connected", scopes: ["ads_read", "pages_show_list", "pages_read_engagement", "business_management", "read_insights"] }])).toBe(false);
     expect(needsPostScopeReconnect([{ status: "expired", scopes: ["ads_read"] }])).toBe(false);
     expect(needsPostScopeReconnect([])).toBe(false);
   });

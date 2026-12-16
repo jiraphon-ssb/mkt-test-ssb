@@ -219,6 +219,10 @@ async function setupOptimize() {
     expect(migration(seq + "_optimize_" + name)).toBe(sql);
     await db.exec(fixtureClock(sql));
   }
+  await db.exec(migration("0006_ad_creatives").split("create trigger ad_creatives_touch")[0]);
+  const posts = migration("0028_optimize_recommendations");
+  expect(posts).toBe(read("supabase/migrations/20261216100000_optimize_recommendations.sql"));
+  await db.exec(fixtureClock(posts));
 }
 const repair = async (id, rows, apply, day=start) => (await query(
   "select public.mkt_repair_ad_day($1,$2,$3,$4,$5) as state", [id,day,JSON.stringify(rows),event,apply]))[0].state;
@@ -306,4 +310,65 @@ it("limits confirmed sales across accounts by day, new and existing, rejects dup
   await db.exec("update business_daily_facts set orders=1 where source='crm'");
   expect((await outcomes(id)).find(d=>d.day===start).valid).toBe(false);
   expect((await outcomes(id,{action:"withdraw",day:start,version:day.record.version})).every(d=>!d.record)).toBe(true);
+});
+
+it("restricts page sync, preserves early measurements and requires a confirmed campaign-day before crediting a post", async () => {
+  const [access] = await query(`select
+    has_function_privilege('authenticated','ads_page_targets(uuid)','execute') as direct,
+    has_function_privilege('anon','mkt_optimize_evidence(uuid[])','execute') as guest,
+    has_function_privilege('service_role','ads_page_targets(uuid)','execute') as worker,
+    has_function_privilege('authenticated','mkt_post_sale(uuid,text)','execute') as member`);
+  expect(access).toEqual({direct:false,guest:false,worker:true,member:true});
+  const secured = await query(`select relrowsecurity,has_table_privilege('authenticated',oid,'select') as readable
+    from pg_class where relnamespace='ads_ops'::regnamespace
+    and relname in ('page_links','page_scans','page_posts','post_sales')`);
+  expect(secured).toHaveLength(4);
+  expect(secured.every(t=>t.relrowsecurity && !t.readable)).toBe(true);
+  await db.exec("update business_daily_facts set orders=3 where source='crm'");
+  const id = await activeAds(), other = await activeAds();
+  const link = account => query("insert into ad_creatives(connection_id,provider,external_creative_id,external_ad_id,campaign_id,effective_story_id) values($1,'meta','cr','a','c','21_5')",[account]);
+  await link(id);
+  const targets = account => query("select * from ads_page_targets($1)",[account]);
+  expect(await targets(id)).toEqual([{page_id:"21",brand_id:"test"}]);
+  const published = "2026-12-01T00:00:00Z";
+  const scan = (account,at,views=500) => query("select ads_page_snapshot($1,'test','21','Page',$2,'ready',$3)",[account,at,
+    JSON.stringify([{story:"21_5",published,format:"image",eligible:true,organic:views,paid:0}])]);
+  await expect(scan(other,"2026-12-02T05:00Z")).rejects.toThrow("BAD_SCOPE");
+  await scan(id,"2026-12-02T06:00Z");
+  await scan(id,"2026-12-03T06:00Z",1000);
+  const evidence = async account => (await query("select mkt_optimize_evidence(array[$1::uuid]) as dashboard",[account]))[0].dashboard;
+  expect((await evidence(id)).posts[0]).toMatchObject({story:"21_5",organic:500,used:true});
+  expect((await evidence(other)).posts).toHaveLength(0);
+  const outcomes = async input => (await query("select mkt_campaign_outcomes($1,'c',$2,$3,$4) as dates",
+    [id,start,end,JSON.stringify(input)]))[0].dates;
+  const record = { action:"confirm",day:start,orders:2,new_orders:1,gross:300,new_gross:100,costs:50,refunds:0,qualified:2,reference:"CRM-POST" };
+  const version = (await outcomes(record)).find(d=>d.day===start).record.version;
+  const assign = async story => (await query("select mkt_post_sale($1,$2) as result",[version,story]))[0].result;
+  expect((await evidence(id)).sales[0].story).toBeNull();
+  expect((await assign(null)).choices[0].story).toBe("21_5");
+  await expect(assign("21_6")).rejects.toThrow("BAD_ATTRIBUTION");
+  try {
+    await db.exec("update mkt_profile set role='viewer'");
+    await expect(assign("21_5")).rejects.toThrow("TEAM_LEAD_REQUIRED");
+    await db.exec("update mkt_profile set active=false");
+    await expect(evidence(id)).rejects.toThrow("MEMBER_REQUIRED");
+  } finally { await db.exec("update mkt_profile set active=true,role='team_lead'"); }
+  await assign("21_5");
+  await expect(assign("21_5")).rejects.toThrow();
+  expect((await evidence(id)).sales).toMatchObject([{orders:2,story:"21_5",spend:100}]);
+  await db.exec("update business_daily_facts set orders=1 where source='crm'");
+  expect((await evidence(id)).sales).toHaveLength(0);
+  await db.exec("update business_daily_facts set orders=3 where source='crm'");
+  await link(other);
+  expect(await targets(id)).toEqual([]);
+  expect((await evidence(id)).posts).toHaveLength(0);
+  expect((await evidence(id)).sales[0].story).toBeNull();
+  await query("update ad_connections set status='connected' where id=$1",[id]);
+  await expect(query("select ads_link_page($1,'test','21',gen_random_uuid())",[id])).rejects.toThrow("BAD_SCOPE");
+  await query("select ads_link_page($1,'test','21',auth.uid())",[id]);
+  await expect(query("select ads_link_page($1,'test','21',auth.uid())",[id])).rejects.toThrow("BAD_SCOPE");
+  expect((await evidence(id)).sales[0].story).toBe("21_5");
+  await outcomes({action:"withdraw",version,day:start});
+  expect((await evidence(id)).sales).toHaveLength(0);
+  await expect(db.exec(migration("rollback/0028_down"))).rejects.toThrow("Page history present");
 });

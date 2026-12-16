@@ -83,7 +83,7 @@ vi.mock("../src/modules/marketing/useMkt.jsx", () => ({ useApp: () => app }));
 vi.mock("../src/modules/marketing/ads/useAdsData.js", () => ({ useAdsData: () => ads }));
 const view = (period = "7d") =>
   render(
-    <MemoryRouter initialEntries={["/mkt/campaigns?panel=optimize&period=" + period]}>
+    <MemoryRouter initialEntries={["/mkt/campaigns?panel=optimize&context=" + encodeURIComponent(JSON.stringify({mode:"analysis"})) + "&period=" + period]}>
       <CampaignsView />
     </MemoryRouter>,
   );
@@ -159,11 +159,20 @@ it("shows all nine gaps from the 44 active campaigns and keeps forecasts scoped 
   render(<MemoryRouter initialEntries={["/mkt/campaigns?panel=optimize&channel=Meta%20Ads"]}>
     <CampaignsView /><Controls />
   </MemoryRouter>);
+  fireEvent.click(await screen.findByRole("button",{name:"เจาะลึก"}));
   await screen.findByText("เทียบเต็มช่วง 35/44 แคมเปญที่เปิดอยู่");
   expect(document.querySelectorAll(".ox-item")).toHaveLength(39);
+  const focus = screen.getByRole("region", {name:"รายการแนะนำ"});
+  expect(focus.textContent).toMatch(/ตรวจวันจบก่อน.*New 0.*ขาด 1 วัน/);
+  expect(focus.textContent).not.toMatch(/฿|0 ผล|ตรวจแล้ว/);
+  fireEvent.click(within(focus).getByRole("button", {name:"ดูวันจบแคมเปญนี้"}));
+  expect(screen.getByRole("dialog", {name:/New 0/})).toBeTruthy();
+  click(/ปิดรายละเอียด กลับ Optimize/);
+  await screen.findByRole("button", {name:"ดู 9 ที่ยังเทียบไม่ได้"});
   click("ดู 9 ที่ยังเทียบไม่ได้");
   const board = () => within(screen.getByRole("region",{ name:"แคมเปญที่ยังเทียบไม่ได้" }));
   expect(board().getAllByRole("listitem")).toHaveLength(9);
+  expect(screen.queryByRole("region",{name:"รายการแนะนำ"})).toBeNull();
   expect(board().getAllByText(/จบ .*ขาด 1 วัน/)).toHaveLength(5);
   expect(board().getAllByText("อีก 1 วัน")).toHaveLength(1);
   expect(board().getAllByText("อีก 3 วัน")).toHaveLength(3);
@@ -198,6 +207,7 @@ it("keeps a settings-only search result inspectable with no job, spend or review
   render(<MemoryRouter initialEntries={["/mkt/campaigns?panel=optimize&channel=Meta%20Ads&q=Fresh"]}>
     <CampaignsView /><Controls />
   </MemoryRouter>);
+  fireEvent.click(await screen.findByRole("button",{name:"เจาะลึก"}));
   await screen.findByText("เทียบเต็มช่วง 0/1 แคมเปญที่เปิดอยู่");
   click("ดู 1 ที่ยังเทียบไม่ได้");
   const region = screen.getByRole("region",{ name:"แคมเปญที่ยังเทียบไม่ได้" });
@@ -205,6 +215,33 @@ it("keeps a settings-only search result inspectable with no job, spend or review
   expect(region.textContent).not.toMatch(/Summer|฿|ตรวจแล้ว/);
   expect(screen.queryByText("ไม่มีรายการในกลุ่มนี้")).toBeNull();
   expect(screen.queryByRole("article")).toBeNull();
+});
+
+it("puts a verified zero ahead of an upcoming end date and opens its own evidence on a phone", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches:true, addEventListener() {}, removeEventListener() {} }));
+  vi.stubGlobal("scrollTo", vi.fn());
+  ads.cards = [
+    ...cards,
+    ...copy("zero", "Zero lead", 4).map(c => ({
+      ...c, result_event:"lead", metrics:{ ...c.metrics, leads:0, spend:90 },
+    })),
+  ];
+  settingSnapshots.mockResolvedValue([snap("a","Summer"), snap("zero","Zero lead"), {
+    ...snap("z","Fresh"), settings:{status:"ACTIVE", start_time:w.today, end_time:addDays(w.today,6)},
+  }]);
+  render(<MemoryRouter initialEntries={["/mkt/campaigns?panel=optimize&channel=Meta%20Ads"]}>
+    <CampaignsView /><Controls />
+  </MemoryRouter>);
+  fireEvent.click(await screen.findByRole("button",{name:"เจาะลึก"}));
+  const guide = await screen.findByRole("region",{ name:"รายการแนะนำ" });
+  expect(guide.textContent).toMatch(/เริ่มตรวจที่นี่.*Zero lead.*฿360.*Lead 0.*เทียบ Lead/);
+  expect(guide.textContent).not.toMatch(/แชท|Fresh|Summer/);
+  expect(screen.queryByRole("article")).toBeNull();
+  fireEvent.click(within(guide).getByRole("button"));
+  expect(screen.getByRole("article").querySelector("h2").textContent).toBe("Zero lead");
+  click("กลับรายการ");
+  expect(screen.getByRole("region",{ name:"รายการแนะนำ" }).textContent).toContain("Zero lead");
+  await new Promise(resolve => requestAnimationFrame(resolve));
 });
 
 it("opens a fresh Optimize on 4+4 days, updates counts on search and restores the explicit window on reload", async () => {
@@ -217,6 +254,7 @@ it("opens a fresh Optimize on 4+4 days, updates counts on search and restores th
     <CampaignsView /><Controls />
   </MemoryRouter>);
   const page = open("panel=optimize");
+  fireEvent.click(await screen.findByRole("button",{name:"เจาะลึก"}));
   await screen.findByText("เทียบเต็มช่วง 2/4 แคมเปญที่เปิดอยู่");
   expect(Object.fromEntries(location())).toMatchObject({
     period:"custom", from:day(10), to:w.end, optRange:"balanced",status:"active",channel:"Meta Ads",brand:"b_td",
@@ -253,6 +291,7 @@ it("switches the monthly table to the balanced preset without changing the table
   </MemoryRouter>);
   await screen.findByRole("tab", { name: "แคมเปญ 1" });
   click("Optimize แอด");
+  fireEvent.click(await screen.findByRole("button",{name:"เจาะลึก"}));
   await screen.findByText("เทียบเต็มช่วง 1/1 แคมเปญที่เปิดอยู่");
   expect(location().get("from")).toBe(day(10));
   fireEvent.click(presetButton(/ครบสัปดาห์/));
@@ -275,6 +314,7 @@ it("distinguishes the chosen shortcut on a tie and clears it on a manual change"
   render(<MemoryRouter initialEntries={["/mkt/campaigns?panel=optimize&channel=Meta%20Ads"]}>
     <CampaignsView /><Controls />
   </MemoryRouter>);
+  fireEvent.click(await screen.findByRole("button",{name:"เจาะลึก"}));
   await screen.findByText("เทียบเต็มช่วง 1/1 แคมเปญที่เปิดอยู่");
   fireEvent.click(presetButton(/ครอบคลุมที่สุด/));
   expect(location().get("from")).toBe(w.start);
@@ -304,6 +344,7 @@ it("applies one shared range across queue buckets and preserves brand, channel, 
   render(<MemoryRouter initialEntries={["/mkt/campaigns?panel=optimize&period=7d&brand=b_td&channel=Meta%20Ads&q=Summer"]}>
     <CampaignsView /><Controls />
   </MemoryRouter>);
+  fireEvent.click(await screen.findByRole("button",{name:"เจาะลึก"}));
   await screen.findByRole("button", { name:/ครอบคลุมที่สุด.*2 แคมเปญ/ });
   const region = screen.getByRole("region", { name:"ช่วงเปรียบเทียบแคมเปญที่เปิดอยู่" });
   expect(region.textContent).toMatch(/เปิดอยู่ 3 แคมเปญ.*ช่วงละ 2 วัน.*รอข้อมูล 1.*ไม่ทราบสถานะ 1/);
@@ -317,7 +358,7 @@ it("applies one shared range across queue buckets and preserves brand, channel, 
   expect(Object.fromEntries(location())).toMatchObject({
     period:"custom",from:day(12),to:day(13),brand:"b_td",channel:"Meta Ads",q:"Summer",panel:"optimize",status:"active",
   });
-  expect(location().has("context")).toBe(false);
+  expect(JSON.parse(location().get("context"))).toEqual({mode:"analysis"});
   await screen.findByText("เทียบเต็มช่วง 2/3 แคมเปญที่เปิดอยู่");
   expect([...document.querySelectorAll(".ox-item b")].map(el => el.textContent).sort()).toEqual(["Summer", "Summer II"]);
   expect(presetButton(/ครอบคลุมที่สุด.*2 แคมเปญ/).getAttribute("aria-pressed")).toBe("true");
@@ -355,6 +396,7 @@ it("filters incomplete campaigns and only applies the chosen complete pair on cl
   render(<MemoryRouter initialEntries={["/mkt/campaigns?panel=optimize&period=7d&brand=b_td&channel=Meta%20Ads"]}>
     <CampaignsView /><Controls />
   </MemoryRouter>);
+  fireEvent.click(await screen.findByRole("button",{name:"เจาะลึก"}));
   await screen.findByText("เทียบเต็มช่วง 1/2 แคมเปญ");
   click("ดู 1 ที่ยังเทียบไม่ได้");
   expect(document.querySelectorAll(".ox-item")).toHaveLength(1);
@@ -418,6 +460,9 @@ it("holds recommendations and keeps the synchronized 70 to 35 in every panel whe
   googleReports.mockResolvedValue(googleReport(20));
   view();
   await screen.findByText(/ยอด Google ไม่ตรงกัน/, { selector: ".cw-callout strong" });
+  const focus = screen.getByRole("region", {name:"รายการแนะนำ"});
+  expect(focus.textContent).toMatch(/ตรวจข้อมูล.*ซิงก์ 35.*รายงาน Google 140/);
+  expect(focus.textContent).not.toMatch(/น่าทดลอง|เริ่มตรวจที่นี่/);
   const article = screen.getByRole("article");
   expect(article.textContent).toMatch(/ซิงก์ 35.*รายงาน Google 140/);
   expect(screen.getByRole("button", { name: /Paid.*฿700/ }).textContent).toContain("ข้อมูลจำกัด");
@@ -453,6 +498,7 @@ it("shows spend and labels the daily results when Meta switches from chats to le
   // The independent Google report may arrive before or after Meta settings.
   click("Meta Ads");
   await screen.findByText(/มีผลลัพธ์หลายประเภทในช่วงนี้/);
+  expect(screen.getByRole("region", {name:"รายการแนะนำ"}).textContent).toContain("ช่วงนี้นับผลต่างชนิดกัน");
   expect(screen.getByRole("article").textContent).toContain("ค่าแอดช่วงล่าสุด ฿210");
   expect(document.querySelectorAll(".ox-item")).toHaveLength(1);
   click("แยกผลต่างทั้งแคมเปญ");
@@ -559,4 +605,33 @@ it("changes daily measures and retains the raw breakdown", async () => {
   expect(spend.getAttribute("aria-valuetext")).toContain("฿30");
   fireEvent.click(screen.getByText(/เทียบตัวเลขทั้ง/));
   expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(10);
+});
+
+it("reconciles the inbox with active inventory, including a deadline without delivery and a short report", async ()=>{
+  ads.cards = [...cards, ...copy("b","Short",5), ...copy("zero","Zero",4).map(c=>({
+    ...c,metrics:{...c.metrics,leads:0,spend:90},
+  }))];
+  settingSnapshots.mockResolvedValue([snap("a","Summer"),snap("b","Short"),snap("zero","Zero"), {
+    ...snap("z","Fresh"),settings:{status:"ACTIVE",start_time:w.today,end_time:addDays(w.today,6)},
+  }]);
+  render(<MemoryRouter initialEntries={["/mkt/campaigns?panel=optimize&channel=Meta%20Ads"]}>
+    <CampaignsView/><Controls/>
+  </MemoryRouter>);
+  const queue = within(await screen.findByRole("region",{name:"คิวแคมเปญ"}));
+  await queue.findByRole("button",{name:/Fresh.*จบก่อนข้อมูลครบ.*1 วัน/});
+  expect(queue.getAllByRole("article")).toHaveLength(2);
+  expect(queue.getAllByRole("article")[0].textContent).toMatch(/Zero.*฿360.*0 แชท/);
+  click(/Fresh.*ดูวันจบ/);
+  const deadline = queue.getAllByRole("article")[1];
+  expect(deadline.textContent).toMatch(/0 \/ 8 วัน.*กำหนดจบ/);
+  expect(deadline.textContent).not.toMatch(/฿|ตรวจแล้ว/);
+  click("รอข้อมูล 1");
+  expect(queue.getAllByRole("article")).toHaveLength(1);
+  click(/Short.*รออีก 3 วัน/);
+  expect(queue.getByText("5 / 8 วัน")).toBeTruthy();
+  click(/^2 วัน · เทียบได้ 3\/4/);
+  expect(location().get("optRange")).toBe("short");
+  await screen.findByRole("button",{name:"รอข้อมูล 1"});
+  click("รอข้อมูล 1");
+  expect(screen.getByRole("article").textContent).toMatch(/Fresh.*รออีก 4 วัน/);
 });

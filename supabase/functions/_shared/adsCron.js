@@ -208,4 +208,4 @@ export function tokenWarning(expiresAt, now = Date.now()) {
 /* note ในประวัติ cron = ปัญหาที่ไม่ถึงขั้นล้มงาน (ขอภาพจาก hash ไม่ได้ · ดึงภาพโพสต์ไม่ทัน · เป้า · งบแคมเปญ) — ต้องเห็น ไม่งั้นเงียบหาย
    งบแคมเปญพัง = หน้า Optimize ใช้งบเก่า (สเปก ads-optimize ข้อ 6) */
 export const syncNote = (data) =>
-  data?.hashImages?.reason ?? data?.postMedia?.reason ?? data?.goals?.error ?? data?.jk?.error ?? data?.jkGoals?.error ?? data?.budgets?.error ?? data?.settings?.error ?? null;
+  data?.hashImages?.reason ?? data?.postMedia?.reason ?? data?.pagePosts?.reason ?? data?.goals?.error ?? data?.jk?.error ?? data?.jkGoals?.error ?? data?.budgets?.error ?? data?.settings?.error ?? null;

@@ -92,9 +92,16 @@ export function googleDaily(report, connection, w) {
 
 const investigate = {
   google: "ตรวจการนับ Conversion และเทียบคำค้นจริงกับข้อเสนอและหน้าแรกที่เข้า",
-  meta: "สุ่มเทียบแชทกับยอดที่นับ ตรวจชิ้นงานและข้อความแรก",
+  meta: "เทียบผลที่ Meta นับกับรายการที่ทีมได้รับ แล้วตรวจชิ้นงานและปลายทาง",
   openai: "ทดสอบลิงก์ LINE โทร หรือฟอร์ม ตรวจว่า Pixel ส่งเพียงครั้งเดียวต่อการกด",
 };
+function checkResult(r) {
+  if (r.provider === "meta") {
+    if (r.event === "messaging_conversation_started_7d") return "เทียบแชทที่ได้รับกับยอดที่ Meta นับ แล้วตรวจข้อความแรก";
+    if (r.event === "lead" || r.event === "onsite_conversion.lead_grouped") return "เทียบ Lead ที่ทีมได้รับกับยอดที่ Meta นับ แล้วทดสอบการส่งข้อมูล";
+  }
+  return investigate[r.provider];
+}
 const creative = {
   meta: "ลองเปลี่ยนภาพหรือประโยคเปิดหนึ่งอย่าง คงกลุ่มเดิม แล้วเทียบ CTR และต้นทุนต่อผล",
   google: "ลองเขียนหัวโฆษณาให้ตรงเจตนาค้นหนึ่งกลุ่ม คงหน้าเดิม แล้วเทียบ CTR และต้นทุนต่อผล",
@@ -132,7 +139,7 @@ function diagnose(r, w) {
   if (latest.learning) return result("watch", "Meta อยู่ระหว่างเรียนรู้", "รอให้พ้นช่วงเรียนรู้แล้ววัดใหม่ เก็บชิ้นงานและกลุ่มเดิมไว้เทียบ");
   if (!a.spend) return result("watch", "ยังไม่พบค่าใช้จ่าย", "ตรวจสถานะการส่งโฆษณาและวันที่เริ่มรัน");
   if (a.results === 0) {
-    return result("check", `ใช้ ${cash(a.spend, r.currency)} แพลตฟอร์มนับได้ 0 ผล`, investigate[p] + " ผลอาจเข้าย้อนหลัง");
+    return result("check", `ใช้ ${cash(a.spend, r.currency)} แพลตฟอร์มนับได้ 0 ผล`, checkResult(r) + " ผลอาจเข้าย้อนหลัง");
   }
   if (r.previousEventIssue) {
     return result("limited", r.previousEventIssue, "ตรวจชนิดผลในประวัติการซิงก์ แล้วเลือกช่วงที่นับเหตุการณ์เดียวกัน");
@@ -145,7 +152,7 @@ function diagnose(r, w) {
   }
   if (change >= 20) {
     const ctr = delta(a.ctr, b.ctr), cpc = delta(a.cpc, b.cpc), rate = delta(a.per100, b.per100);
-    if (rate != null && rate <= -15) return result("check", "ต้นทุนสูงขึ้น ผลต่อ 100 คลิกลดลง", investigate[p]);
+    if (rate != null && rate <= -15) return result("check", "ต้นทุนสูงขึ้น ผลต่อ 100 คลิกลดลง", checkResult(r));
     if (ctr != null && ctr <= -15) return result("check", "ต้นทุนสูงขึ้น อัตราคลิกลดลง", creative[p]);
     if (cpc >= 15) {
       return result(
@@ -154,7 +161,7 @@ function diagnose(r, w) {
         "แยกดูตำแหน่งแสดงผลและกลุ่มเป้าหมายที่คลิกแพงขึ้น คงข้อเสนอเดิมเพื่อเทียบผล",
       );
     }
-    return result("check", "ต้นทุนต่อผลสูงขึ้น", investigate[p]);
+    return result("check", "ต้นทุนต่อผลสูงขึ้น", checkResult(r));
   }
   if (change <= -20 && a.results >= b.results) {
     return result(
@@ -226,6 +233,11 @@ export function campaignFacts({ cards, connections = [], snapshots = [], brands,
       id,
       ad: c.ad_id,
       creative: c.creative,
+      reach: m.reach,
+      story: c.creative_data?.storyId,
+      format: c.creative_data?.format,
+      adStatus: c.creative_data?.status,
+      adChecked: c.creative_data?.statusAt,
       unverified,
     };
     facts.push(fact);

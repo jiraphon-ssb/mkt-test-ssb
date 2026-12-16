@@ -23,9 +23,13 @@ import { campaignScope, inChannel, queueRows } from "./campaignQueue.js";
 import { LEVELS, lowVolumeSignal, SIGNALS } from "../campaigns/campaignInsights.js";
 import { useReviewRows } from "./useOptimizeTeam.js";
 import { ActionLog } from "./ActionLog.jsx";
+import { CampaignInbox } from "./CampaignInbox.jsx";
+import { ReviewFocus } from "./ReviewFocus.jsx";
+import { useRecommendations } from "./useRecommendations.js";
+import { RecommendationTabs, RecommendationView } from "./RecommendationView.jsx";
 import { accountEvidence, comparisonInfo } from "./queueGuidance.js";
 import { ActiveWindow, ComparisonSummary, QueueCoverage } from "./ComparisonCoverage.jsx";
-import { ComparisonGaps } from "./ComparisonGaps.jsx";
+import { CampaignName, ComparisonGaps } from "./ComparisonGaps.jsx";
 import { comparisonGapReport, comparisonReadiness } from "./comparisonReadiness.js";
 import { comparisonPresets, presetFilters } from "./activeComparison.js";
 import "./workbench.css";
@@ -94,7 +98,7 @@ function Queue({ list, selected, open, brands, single }) {
               )}
               <span className="cw-entry-name">
                 <PlatformIcon channel={channels[r.provider]} size={15} />
-                <b className="cw-entry-what" title={r.name}>{r.name}</b>
+                <b className="cw-entry-what" title={r.name}><CampaignName name={r.name} /></b>
                 {single && <QueueBadge row={r}/>}
               </span>
               {r.node?.accountLabel && <small className="ox-account">{r.node.accountLabel}</small>}
@@ -166,6 +170,7 @@ export function OptimizeView(
   const { currentUser } = useApp();
   const storageKey = "ssb:optimize:tests:" + [currentUser?.id ?? "demo", ads.source].join(":");
   const scroll = useRef(0);
+  const pane = useRef(null);
   const [tests, setTests] = useState(() => readTests(storageKey));
   const [error, setError] = useState(false);
   const [last, remember] = useState(null);
@@ -233,6 +238,11 @@ export function OptimizeView(
     return { ...r, gap };
   });
   if (team) list.sort((a,b) => Number(a.done) - Number(b.done));
+  // Old links to a row or a rule still open the detailed analysis directly.
+  const mode = route.item || route.bucket || route.level || route.reason || route.sort ? "analysis"
+    : ["analysis","posts","replace","reuse","allocation","follow","briefs"].includes(route.mode) ? route.mode : "inbox";
+  const recommendations = useRecommendations({ demo, ads, brands:scope, list, filters, w, cards,
+    tracked, team, snapshot, user:currentUser?.id });
   const bucket = ["done", "rules", "gaps", ...Object.keys(groups)].includes(route.bucket) ? route.bucket : "all";
   const match = (r, k) =>
     k === "all" || (k === "gaps" ? !r.comparable : k === "done" ? r.done : k === "rules" ? pendingRule(r) : !r.done && r.group === k);
@@ -260,13 +270,26 @@ export function OptimizeView(
   const selected = route.item ? filtered.find((r) => rowId(r) === route.item) : !separateDetail && filtered[0];
   const index = filtered.indexOf(selected);
   const reset = (fields) => update({ item: "", detail: false, stage: "", ...fields });
-  const open = (r) => {
+  const change = mode => reset({ mode, bucket:"", reason:"", level:"", sort:"" });
+  const open = (r, stage = "") => {
     if (separateDetail && !reading) scroll.current = window.scrollY;
-    update({ item: rowId(r), detail: true, stage: "" });
+    update({ item: rowId(r), detail: true, stage, mode:"analysis", ...(mode !== "analysis" ? { bucket:"" } : {}) });
     if (separateDetail) window.scrollTo(0, 0);
   };
+  const revealPane = () => requestAnimationFrame(() => {
+    pane.current?.focus({ preventScroll: true });
+    if (!separateDetail) pane.current?.scrollIntoView?.({ block: "start" });
+  });
+  const inspect = (r, stage) => {
+    open(r, stage);
+    revealPane();
+  };
+  const toggleGaps = () => reset({ bucket: bucket === "gaps" ? "all" : "gaps" });
+  const overview = bucket !== "gaps" && bucket !== "done" && (!route.item || selected) &&
+    (filtered.length > 0 || (bucket === "all" && reportGaps?.missing > 0));
+  const checking = loading && list.some(r => r.provider === "google");
   const back = () => {
-    reset({});
+    reset({ mode:"analysis" });
     if (separateDetail) requestAnimationFrame(() => window.scrollTo(0, scroll.current));
   };
   const reviewed = last && last.stamp === stamp && list.find((r) =>
@@ -278,8 +301,10 @@ export function OptimizeView(
       if (!r.write || !await team.refresh("review", r.write)) return;
     } else setSeen({ ...seen, [r.reviewId]: [r.signature] });
     remember({ stamp, reviewId: r.reviewId, signature: r.signature });
+    if (mode === "inbox") return true;
     reset(next ? { item: rowId(next), detail: true } : {});
-    if (narrow) requestAnimationFrame(() => window.scrollTo(0, next ? 0 : scroll.current));
+    if (next && !separateDetail && pane.current?.getBoundingClientRect().top < 0) revealPane();
+    if (separateDetail) requestAnimationFrame(() => window.scrollTo(0, next ? 0 : scroll.current));
   };
   const undo = async (r) => {
     if (team) {
@@ -289,8 +314,9 @@ export function OptimizeView(
       delete map[r.reviewId];
       setSeen(map);
     }
-    reset({ item: rowId(r), detail: true, bucket: match({ ...r, done: false }, bucket) ? bucket : "all" });
+    if (mode !== "inbox") reset({ item: rowId(r), detail: true, bucket: match({ ...r, done: false }, bucket) ? bucket : "all" });
     remember(null);
+    return true;
   };
   const partial = !q && !restrict && totals.filter((t) => visible(t) && t.partial);
   const persist = (next) => {
@@ -312,9 +338,30 @@ export function OptimizeView(
       </div>
     );
   }
+  const controls = <>
+    {renderRules?.((draft) => ruleSummary(team && Object.keys(rules).every(k => rules[k] === draft.rules[k]) ? list : queueRows({ ...queue, ...draft })))}
+    {!reading && <RecommendationTabs mode={mode} change={change} data={recommendations}/>}
+  </>;
+  if (mode === "inbox") return <>
+    {controls}
+    {linked.length > 0 && w.days > 0 && ["all", "Google Ads"].includes(channel) && !loading &&
+      (!available || conflicts > 0 || pendingGoogle) && <p className="cw-caption ox-warn">
+        {pendingGoogle ? "Google Ads บางแคมเปญรอซิงก์" : conflicts ? "ยอด Google Ads ไม่ตรงกัน · ใช้ยอดซิงก์" : "Google API ไม่พร้อม · ใช้ยอดซิงก์"}
+        {" "}<button className="cw-link" onClick={retry}>ลองใหม่</button>
+      </p>}
+    {partial?.length > 0 && <p className="cw-caption">บางวันมีเฉพาะยอดบัญชี จึงแยกค่าแอดรายแคมเปญไม่ได้</p>}
+    <CampaignInbox key={JSON.stringify([stamp,brand,channel,status,q,fc,fs,tab])}
+      {...{list,periods,w,team,review,undo,reviewed,inspect,go,onOpen,applyPreset,activeOnly}}
+      brands={brandMap} report={reportGaps} common={common} checking={checking || snapshot.pending}
+      resetScope={() => changeScope({ channel:"all", q:"", tab:"", fc:"", fs:"", status:"all" })} />
+  </>;
+  if (mode !== "analysis") return <>
+    {controls}
+    <RecommendationView data={recommendations} brands={brandMap} {...{ mode, change, periods, inspect, team, go, today }} />
+  </>;
   return (
     <>
-      {renderRules?.((draft) => ruleSummary(team && Object.keys(rules).every(k => rules[k] === draft.rules[k]) ? list : queueRows({ ...queue, ...draft })))}
+      {controls}
       {!reading && (
         <>
           <div className="cd-summary">
@@ -368,15 +415,24 @@ export function OptimizeView(
                 {channels[t.provider]} · ยอดรวม {cash(t.spend, t.currency)} · บางวันมีเฉพาะยอดบัญชี
               </p>
             ))}
-          {w.days > 0 && (list.length > 0 || reportGaps) && !(loading && list.some(r => r.provider === "google")) && (
-            <ComparisonSummary list={list} active={bucket === "gaps"} report={reportGaps}
-              toggle={() => reset({ bucket: bucket === "gaps" ? "all" : "gaps" })} />
-          )}
-          {pendingGoogle && <p className="cw-caption">รอซิงก์แคมเปญ Google ที่เปิดอยู่ก่อนเลือกช่วงร่วม</p>}
-          {common && (
-            <ActiveWindow plan={common} applied={activeOnly && (bucket === "all" || gapView)}
-              showPending={!reportGaps || (!activeOnly && !showGaps)} onApply={applyPreset} />
-          )}
+          <div className={"ox-overview" + (overview ? " has-guide" : "")}>
+            {overview && (checking || team && (!team.ready || filtered.some(r => !r.write && !r.hashFailed))
+              ? <div className="ox-focus-done" role="status">{team?.problem || "กำลังจัดลำดับงาน…"}</div>
+              : <ReviewFocus list={filtered} selected={selected} report={reportGaps} route={route}
+                  brands={brandMap} inspect={inspect} go={go} onOpen={onOpen} showGaps={toggleGaps} />)}
+            {w.days > 0 && !checking && (list.length > 0 || reportGaps || common || pendingGoogle) && (
+              <div className="ox-comparison">
+                {(list.length > 0 || reportGaps) && (
+                  <ComparisonSummary list={list} active={bucket === "gaps"} report={reportGaps} toggle={toggleGaps} />
+                )}
+                {pendingGoogle && <p className="cw-caption">รอซิงก์แคมเปญ Google ที่เปิดอยู่ก่อนเลือกช่วงร่วม</p>}
+                {common && (
+                  <ActiveWindow plan={common} end={w.end} applied={activeOnly && (bucket === "all" || gapView)}
+                    showPending={!reportGaps || (!activeOnly && !showGaps)} onApply={applyPreset} />
+                )}
+              </div>
+            )}
+          </div>
           {showGaps ? (
             <ComparisonGaps report={reportGaps} days={w.days} brands={brandMap} open={open} onOpen={onOpen} />
           ) : <div className="ox-ribbon">
@@ -396,7 +452,7 @@ export function OptimizeView(
       )}
       {reviewed && (!team || reviewed.reviewer?.canUndo) && (
         <div role="status" className="cd-reviewed">
-          ตรวจแล้ว · {reviewed.name}
+          <span>ตรวจแล้ว · {[reviewed.brand, channels[reviewed.provider], reviewed.node?.accountLabel, reviewed.name].filter(Boolean).join(" · ")}</span>
           <button className="cw-link" disabled={team?.saving} onClick={() => undo(reviewed)}>
             <Undo2 size={14} />เลิกทำ
           </button>
@@ -445,7 +501,7 @@ export function OptimizeView(
             <Queue list={filtered} selected={selected} open={open} brands={brandMap} single={scope.length === 1} />
           )}
           {selected && (!narrow || reading) && (
-            <article className="ox-pane">
+            <article className="ox-pane" ref={pane} tabIndex={-1} aria-label={selected.name}>
               <div className="ox-pager">
                 {reading
                   ? (

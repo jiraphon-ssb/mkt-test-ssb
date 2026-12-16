@@ -28,7 +28,7 @@ import "./campaignDesk.css";
 
 const CAMPAIGN_FILTERS = {
   ...panelFilters,
-  optRange: { default: "", allowed: ["coverage", "balanced", "week"] },
+  optRange: { default: "", allowed: ["coverage", "short", "balanced", "week"] },
   span: { default: "", allowed: ["7", "14", "28"] },
   c: { default: "" },
   s: { default: "" },

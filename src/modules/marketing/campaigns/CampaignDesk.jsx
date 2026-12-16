@@ -121,7 +121,8 @@ export function CampaignDesk(props) {
       ...fields,
       ...(accountChange ? { fc: "", fs: "" } : {}),
       ...closedDetail,
-      ...panelFields({ page: screen, sort: route.sort, bucket, ...(quickBudget ? { budget: true } : {}),
+      ...panelFields({ page: screen, sort: route.sort, bucket, ...(optimizing && !focusItem ? { mode:route.mode } : {}),
+        ...(quickBudget ? { budget: true } : {}),
         ...(focusItem ? { item:focusItem, detail:true } : {}) }),
     }, { push });
     changeTable({ ...desk, picks: [] });
@@ -233,7 +234,8 @@ export function CampaignDesk(props) {
     changeTable(DEFAULT_TABLE);
   };
   const brand = v.brands.find((b) => b.id === v.selectedBrand);
-  const showTools = !phone || showFilters;
+  const compactTools = optimizing ? narrow || phone : phone;
+  const showTools = !compactTools || showFilters;
   const hasQueue = !loading && !(snapshot.pending && !inventory.roots.length) && !w.invalid;
   const rulesOpen = optimizing && !!rulesHost;
   const selectedReason = (rules) => rules[route.reason] ? route.reason : "";
@@ -342,7 +344,7 @@ export function CampaignDesk(props) {
                   </Button>
                 )}
                 {screen !== "history" && reportControls}
-                {main && phone && (
+                {main && compactTools && (
                   <IconButton
                     className="cw-icon cd-toggle"
                     aria-expanded={showFilters}
@@ -381,12 +383,12 @@ export function CampaignDesk(props) {
                       />
                     </>
                   )}
-                  {phone && !showFilters && (
+                  {compactTools && !showFilters && (
                     <button className="cw-link cd-scope" onClick={() => toggleFilters(true)}>
                       {activeFilters.join(" · ") || "ทุกช่องทาง"}
                     </button>
                   )}
-                  {optimizing && (
+                  {optimizing && showTools && (
                     <Button className="cw-btn" onClick={() => editRules(deskRoot.current)}>ตั้งเกณฑ์</Button>
                   )}
                 </div>

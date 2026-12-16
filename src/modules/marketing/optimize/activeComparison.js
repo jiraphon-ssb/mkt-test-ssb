@@ -120,16 +120,17 @@ export function comparisonPresets({ roots, w, connections = [], demo = false, se
   const scan = adjacentPair(w.end, days);
   const horizon = w.days < days
     ? { ...w, start: scan.from, before: scan.before, until: scan.until, days, previousDays: days } : w;
+  const short = { key:"short", pair:adjacentPair(w.end, 2), count:0 };
   const fixed = [
     { key: "balanced", label: "สมดุลที่สุด", pair: adjacentPair(w.end, BALANCED_DAYS), count: 0 },
     { key: "week", label: "ครบสัปดาห์", pair: adjacentPair(w.end, WEEK_DAYS), count: 0 },
   ];
-  for (const option of fixed) if (option.pair.before < earliest) option.pair = null;
-  const common = planWindows(roots, horizon, connections, demo, fixed);
+  for (const option of [short,...fixed]) if (option.pair.before < earliest) option.pair = null;
+  const common = planWindows(roots, horizon, connections, demo, [short,...fixed]);
   if (!common) return null;
   const coverage = { key: "coverage", label: "ครอบคลุมที่สุด", pair: common.pair, count: common.pair ? common.count : 0 };
   const options = [coverage, ...fixed];
   // The common dates may equal a fixed preset. Highlight only the user's choice.
   const current = [...fixed, coverage].filter(option => sameDates(option.pair, w));
-  return { ...common, options, selected: (current.find(o => o.key === selected) ?? current[0])?.key };
+  return { ...common, options, short, selected: (current.find(o => o.key === selected) ?? current[0])?.key };
 }

@@ -40,6 +40,39 @@ function OutcomeEditor({ day, close, save, busy, problem, title }) {
   </WorkDialog>;
 }
 
+function AssignPost({ version }) {
+  const [data, set] = useState(null);
+  const [story, choose] = useState("");
+  const [busy, save] = useState(false);
+  const [problem, warn] = useState("");
+  const request = async (id = null) => {
+    save(true);
+    warn("");
+    try {
+      set(await apiClient.ads.postSale(version,id));
+      if (id) window.dispatchEvent(new Event("ssb:outcomes"));
+    } catch {
+      warn("ตรวจโพสต์ไม่ได้ ลองโหลดผลรายวันใหม่");
+    } finally { save(false); }
+  };
+  const selected = data?.choices.find(c=>c.story===data.selected);
+  const title = c => dayText(new Date(Date.parse(c.published)+7*3600000).toISOString().slice(0,10))+
+    " · "+(c.caption || "ไม่มีข้อความ").slice(0,80);
+  return <div className="ox-assign">
+    {!data ? <button className="cw-link" disabled={busy} onClick={()=>request()}>ตรวจโพสต์ที่รับยอดขาย</button>
+      : data.selected ? <p>{selected ? "ยืนยันแล้ว · "+title(selected) : "ตรวจสอบโพสต์เดิมไม่ได้"} · แก้การผูกโดยยืนยันผลรายวันใหม่</p>
+      : !data.choices.length ? <p>ยังไม่มีโพสต์ที่ตรวจได้ว่าลงแอดในแคมเปญนี้วันนั้น</p>
+      : <>
+        <p>เลือกเฉพาะเมื่อหลักฐานยืนยันว่าออเดอร์ทั้งหมดของวันนี้มาจากโพสต์เดียว</p>
+        <Dropdown ariaLabel="โพสต์ที่ยืนยันยอด" value={story} onChange={choose}
+          options={[["","ยังไม่ระบุ"],...data.choices.map(c=>[c.story,title(c)])]} />
+        {story && <a href={"https://www.facebook.com/"+story} target="_blank" rel="noreferrer">เปิดโพสต์ตรวจสอบ</a>}
+        <Button className="cw-btn" disabled={!story || busy} onClick={()=>request(story)}>ยืนยันทุกออเดอร์ให้โพสต์นี้</Button>
+      </>}
+    {problem && <p role="alert">{problem}</p>}
+  </div>;
+}
+
 function OutcomePanel({ r, w, team }) {
   const [data, set] = useState(null);
   const [busy, saving] = useState(false);
@@ -104,6 +137,8 @@ function OutcomePanel({ r, w, team }) {
       <p>{!day.matched ? "ค่าแอดไม่ตรงทั้งแคมเปญ" : !day.source ? "ยังไม่มีฐานยอดขายรายวัน"
         : day.source.toUpperCase() + " · ค่าแอด " + cash(day.spend)}
         {day.record && <> · {day.record.reference} · {day.record.by} · {day.record.orders} ออเดอร์ {cash(day.record.gross)}</>}</p>
+      {team.lead && r.provider==="meta" && day.record?.orders>0 && day.valid && day.matched &&
+        <AssignPost key={day.record.version} version={day.record.version} />}
       {editing && <OutcomeEditor {...{ day, busy, problem }} title={r.name} close={() => !busy && edit(false)} save={request} />}
     </>}
   </section>;

@@ -10,6 +10,7 @@ import { Check, ChevronRight, Copy, Search } from "lucide-react";
 import { cash, channels, delta, groups, num, percent } from "./optimizeAnalysis.js";
 import { firstCreative } from "./queueGuidance.js";
 import { ComparisonCoverage } from "./ComparisonCoverage.jsx";
+import { CampaignName } from "./ComparisonGaps.jsx";
 import { CampaignOutcomes } from "./CampaignOutcomes.jsx";
 import { CampaignTrend } from "./CampaignTrend.jsx";
 import { Economics, Evidence } from "./OptimizeEvidence.jsx";
@@ -199,7 +200,7 @@ export function DetailPanel({ r, narrow, w, ads, report, loading, rows, go, onOp
         <div className="ox-identity">
           {narrow && <small>{r.brand} · {channels[r.provider]}</small>}
           {r.node?.accountLabel && <small>{r.node.accountLabel}</small>}
-          <h2>{r.name}</h2>
+          <h2><CampaignName name={r.name} /></h2>
         </div>
         <Decision r={r} go={go} />
         <CheckNext {...{ r, onOpen, changeScope }} />
@@ -221,7 +222,7 @@ export function DetailPanel({ r, narrow, w, ads, report, loading, rows, go, onOp
         {narrow && <small>{r.brand} · {channels[r.provider]}</small>}
         {r.node?.accountLabel && <small>{r.node.accountLabel}</small>}
         <div className="cw-row">
-          <h2>{r.name}</h2>
+          <h2><CampaignName name={r.name} /></h2>
           <QueueBadge row={r}/>
         </div>
         <p>

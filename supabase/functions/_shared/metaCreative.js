@@ -341,7 +341,7 @@ export async function fetchImageUrls({ version, accountId, hashes = [], deadline
    ใช้ Page access token จาก /me/accounts เฉพาะในหน่วยความจำของคำขอนั้น ไม่เก็บ ไม่ log ไม่ส่งออก */
 /* business_management: เพจที่อยู่ใต้ Business Manager ไม่โผล่ใน /me/accounts ถ้าผู้ใช้ไม่ได้เป็น admin ของเพจตรงๆ
    (เจอจริงทุกบัญชี — ทุกเพจของโฆษณาบูสต์โพสต์หายหมด) ต้องถาม Business เพิ่มถึงจะได้ token เพจ */
-export const OAUTH_SCOPES = ["ads_read", "pages_show_list", "pages_read_engagement", "business_management"];
+export const OAUTH_SCOPES = ["ads_read", "pages_show_list", "pages_read_engagement", "business_management", "read_insights"];
 const STORY_ID = /^\d+_\d+$/;
 
 export function needsPostMedia(row) {
