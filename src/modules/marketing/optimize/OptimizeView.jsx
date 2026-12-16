@@ -23,6 +23,8 @@ import { campaignScope, inChannel, queueRows } from "./campaignQueue.js";
 import { LEVELS, lowVolumeSignal, SIGNALS } from "../campaigns/campaignInsights.js";
 import { useReviewRows } from "./useOptimizeTeam.js";
 import { ActionLog } from "./ActionLog.jsx";
+import { accountEvidence, comparisonInfo } from "./queueGuidance.js";
+import { ComparisonSummary, QueueCoverage } from "./ComparisonCoverage.jsx";
 import "./workbench.css";
 
 const pendingRule = (row) => !row.done && row.signals.length > 0;
@@ -102,7 +104,7 @@ function Queue({ list, selected, open, brands, single }) {
                     ? "ปรับ " + dayOf(r.intervention.day)
                     : r.change != null
                     ? "ต่อผล " + percent(r.change)
-                    : r.now.count + " วัน"}
+                    : r.gap ? null : r.now.count + " วัน"}
                 </span>
               </small>
               {r.comparable && (
@@ -111,6 +113,7 @@ function Queue({ list, selected, open, brands, single }) {
                   {r.now.cost != null && <span>{cash(r.now.cost, r.currency)} / ผล</span>}
                 </small>
               )}
+              {r.gap && <QueueCoverage gap={r.gap} />}
               <QueueSignals row={r} />
             </span>
           </button>
@@ -208,11 +211,14 @@ export function OptimizeView(
     }).all, [events.length, cards, ads.connections, scope, demo, w, today]);
   const rows = applyChanges(base, events, campaigns, brandMap, w);
   const queue = { rows, scope: selection, pairs, filters, route, w };
-  const list = useReviewRows(queueRows({ ...queue, rules, seen }), team, stamp);
+  const accounts = useMemo(() => accountEvidence(cards), [cards]);
+  const list = useReviewRows(queueRows({ ...queue, rules, seen }), team, stamp).map(r => ({
+    ...r, gap: comparisonInfo(r, w, restrict ? selection.cards : null, accounts),
+  }));
   if (team) list.sort((a,b) => Number(a.done) - Number(b.done));
-  const bucket = ["done", "rules", ...Object.keys(groups)].includes(route.bucket) ? route.bucket : "all";
+  const bucket = ["done", "rules", "gaps", ...Object.keys(groups)].includes(route.bucket) ? route.bucket : "all";
   const match = (r, k) =>
-    k === "all" || (k === "done" ? r.done : k === "rules" ? pendingRule(r) : !r.done && r.group === k);
+    k === "all" || (k === "gaps" ? !r.comparable : k === "done" ? r.done : k === "rules" ? pendingRule(r) : !r.done && r.group === k);
   const buckets = Object.entries({ all: "ทั้งหมด", rules: "เข้าเกณฑ์ทีม", ...groups, done: "ตรวจแล้ว" })
     .map(([k, label]) => [k, label, list.filter((r) => match(r, k)).length]).filter(([k, , n]) =>
       n || k === bucket || k === "all"
@@ -332,6 +338,10 @@ export function OptimizeView(
                 {channels[t.provider]} · ยอดรวม {cash(t.spend, t.currency)} · บางวันมีเฉพาะยอดบัญชี
               </p>
             ))}
+          {w.days > 0 && list.length > 0 && !(loading && list.some(r => r.provider === "google")) && (
+            <ComparisonSummary list={list} active={bucket === "gaps"}
+              toggle={() => reset({ bucket: bucket === "gaps" ? "all" : "gaps" })} />
+          )}
           <div className="ox-ribbon">
             <div className="cw-tabs" role="group" aria-label="กรองรายการวิเคราะห์">
               {buckets.map(([k, label, count]) => (

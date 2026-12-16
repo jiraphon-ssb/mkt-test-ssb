@@ -8,8 +8,8 @@ import { isIntervention } from "./changeTracking.js";
 import { useState } from "react";
 import { Check, ChevronRight, Copy, Search } from "lucide-react";
 import { cash, channels, delta, groups, num, percent } from "./optimizeAnalysis.js";
-import { availableWindow, firstCreative } from "./queueGuidance.js";
-import { spanText } from "../campaigns/campaignInsights.js";
+import { firstCreative } from "./queueGuidance.js";
+import { ComparisonCoverage } from "./ComparisonCoverage.jsx";
 import { CampaignOutcomes } from "./CampaignOutcomes.jsx";
 import { CampaignTrend } from "./CampaignTrend.jsx";
 import { Economics, Evidence } from "./OptimizeEvidence.jsx";
@@ -25,6 +25,8 @@ function Decision({ r, go }) {
   const item = r.intervention;
   const edits = item?.changes.filter(isIntervention);
   const field = edits?.[0];
+  const explainDays = r.gap && r.gap.kind !== "other" && r.group === "limited" &&
+    !r.sourceIssue && !r.mixed && !r.previousEventIssue && !r.intervention && !r.stale;
   return (
     <div className={"cw-callout" + (r.group === "check" ? " cw-review-callout" : "")}>
       {r.group === "check" && (
@@ -55,7 +57,7 @@ function Decision({ r, go }) {
           </small>
         )}
         <strong className="ui-balance">{compact ? <UnitText>{r.title}</UnitText> : r.title}</strong>
-        <small>{r.action}</small>
+        {!explainDays && <small>{r.action}</small>}
         {item && !r.blocked && r.group !== "waiting" && (
           <small>เทียบก่อน–หลัง 7 วัน เว้นวันที่ตรวจพบ · ผลต่างยังยืนยันสาเหตุไม่ได้</small>
         )}
@@ -87,17 +89,9 @@ function TeamSignals({ r, onOpen }) {
   );
 }
 
-function CheckNext({ r, w, onOpen, changeScope }) {
-  const pair = availableWindow(r, w);
+function CheckNext({ r, onOpen, changeScope }) {
+  if (r.gap) return <ComparisonCoverage row={r} changeScope={changeScope} />;
   const ad = firstCreative(r);
-  if (pair && changeScope) return (
-    <div className="ox-check-next">
-      <span>มีข้อมูลต่อเนื่อง · เทียบ {spanText(pair.from, pair.to)} กับ {spanText(pair.before, pair.until)}</span>
-      <Button className="cw-btn" onClick={() => changeScope({
-        period: "custom", compare: "previous", from: pair.from, to: pair.to,
-      }, r.node.id)}>เปิดช่วงนี้</Button>
-    </div>
-  );
   if (!ad) return null;
   return <div className="ox-check-next">
     <span>เริ่มตรวจชิ้นงานที่เข้าเกณฑ์ · {num(ad.before.leads)} → {num(ad.now.leads)} {r.unit}</span>
@@ -121,7 +115,7 @@ function Diagnosis({ r, w, go, onOpen, changeScope }) {
   return (
     <div className="ox-body">
       <Decision r={r} go={go} />
-      <CheckNext {...{ r, w, onOpen, changeScope }} />
+      <CheckNext {...{ r, onOpen, changeScope }} />
       <CampaignTrend r={r} w={w} />
       <TeamSignals r={r} onOpen={onOpen} />
       {r.node && (
@@ -187,6 +181,7 @@ export function DetailPanel({ r, narrow, w, ads, report, loading, rows, go, onOp
       cash(r.now.cost, r.currency)
     }/ผล · มีข้อมูล ${r.now.count}/${w.days} วัน`,
     r.change != null ? `เทียบช่วงก่อน ${percent(r.change)}` : "ยังเทียบต้นทุนต่อผลไม่ได้",
+    ...(r.gap ? ["ช่วงก่อน " + r.gap.prev.count + "/" + r.gap.prev.days + " วัน", ...r.gap.reasons.filter(reason => reason !== r.title)] : []),
     r.action,
     "ผลที่แพลตฟอร์มนับ แยกจากยอดขายที่ทีมยืนยัน",
   ].join("\n");
@@ -207,7 +202,7 @@ export function DetailPanel({ r, narrow, w, ads, report, loading, rows, go, onOp
           <h2>{r.name}</h2>
         </div>
         <Decision r={r} go={go} />
-        <CheckNext {...{ r, w, onOpen, changeScope }} />
+        <CheckNext {...{ r, onOpen, changeScope }} />
         {r.noDelivery && <p>ไม่มีผลรายวันในช่วงนี้</p>}
         {r.mixed && r.now.spend != null && <p>ค่าแอดช่วงล่าสุด {cash(r.now.spend, r.currency)} · แยกดูชนิดผลตามวัน</p>}
         {r.mixed && r.node && (

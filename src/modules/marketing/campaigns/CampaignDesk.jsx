@@ -122,7 +122,7 @@ export function CampaignDesk(props) {
       ...closedDetail,
       ...panelFields({ page: screen, sort: route.sort, ...(quickBudget ? { budget: true } : {}),
         ...(focusItem ? { item:focusItem, detail:true } : {}) }),
-    });
+    }, { push: !!focusItem });
     changeTable({ ...desk, picks: [] });
     setActive("");
   };

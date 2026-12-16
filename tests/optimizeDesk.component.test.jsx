@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
 import { addDays, bangkok, windowOf } from "../src/modules/marketing/optimize/optimizeAnalysis.js";
 import { CampaignsView } from "../src/modules/marketing/campaigns/CampaignsView.jsx";
 vi.mock("../src/modules/marketing/ads/AdsSourceControl.jsx", () => ({ AdsSourceNotice: () => null }));
@@ -128,6 +128,45 @@ afterEach(() => {
   sessionStorage.clear();
   localStorage.clear();
   vi.clearAllMocks();
+});
+it("filters incomplete campaigns and only applies the chosen complete pair on click, keeping focus and Back", async () => {
+  ads.cards = [
+    ...cards,
+    ...cards.slice(5).map(c => ({ ...c, id:"short-" + c.id, campaign_id:"short", campaign:"Short" })),
+  ];
+  const location = () => new URLSearchParams(screen.getByTestId("query").textContent);
+  function Controls() {
+    const navigate = useNavigate();
+    return <><output data-testid="query">{useLocation().search}</output><button onClick={() => navigate(-1)}>Back</button></>;
+  }
+  render(<MemoryRouter initialEntries={["/mkt/campaigns?panel=optimize&period=7d&brand=b_td&channel=Meta%20Ads"]}>
+    <CampaignsView /><Controls />
+  </MemoryRouter>);
+  await screen.findByText("เทียบเต็มช่วง 1/2 แคมเปญ");
+  click("ดู 1 ที่ยังเทียบไม่ได้");
+  expect(document.querySelectorAll(".ox-item")).toHaveLength(1);
+  expect(document.querySelector(".ox-item").textContent).toMatch(/Short.*ล่าสุด 7\/7 วัน.*ก่อน 2\/7 วัน/);
+  click(/Short.*ล่าสุด/);
+  const original = location().get("item");
+  expect(original).toBeTruthy();
+  expect(screen.getByRole("region", { name:"ความครบของข้อมูลเปรียบเทียบ" }).textContent).toContain("ขาด");
+  expect(screen.getByLabelText("จำนวนวันต่อช่วง").textContent).toContain("ช่วงละ 4 วัน");
+  click("จำนวนวันต่อช่วง");
+  expect(screen.getAllByRole("option")).toHaveLength(4);
+  fireEvent.click(screen.getByRole("option", { name:"ช่วงละ 3 วัน" }));
+  expect(location().get("period")).toBe("7d");
+  click("เทียบช่วงนี้");
+  expect(Object.fromEntries(location())).toMatchObject({
+    period:"custom", from:day(11), to:w.end, channel:"Meta Ads", brand:"b_td", panel:"optimize", item:original,
+  });
+  expect(screen.getByText("เทียบเต็มช่วง 2/2 แคมเปญ")).toBeTruthy();
+  expect(screen.getByRole("article").querySelector("h2").textContent).toBe("Short");
+  expect(screen.queryByText("เทียบช่วงนี้")).toBeNull();
+  click("Back");
+  expect(location().get("period")).toBe("7d");
+  expect(location().get("item")).toBe(original);
+  expect(document.querySelectorAll(".ox-item")).toHaveLength(1);
+  expect(screen.getByText("เทียบช่วงนี้")).toBeTruthy();
 });
 it("keeps live-only campaigns separate, filters by platform, matches web evidence by campaign ID and calculates assumptions", async () => {
   view();
