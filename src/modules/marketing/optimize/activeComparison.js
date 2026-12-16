@@ -1,9 +1,29 @@
+import { daysInclusive } from "../adsScope.js";
 import { dayText } from "../campaigns/campaignInsights.js";
 import { calendarIssue } from "../campaigns/comparisonCoverage.js";
 import { addDays, channels, staleConnection } from "./optimizeAnalysis.js";
 import { adjacentPair, comparisonDays, startDay } from "./queueGuidance.js";
 
 const providers = new Map(Object.entries(channels).map(([key, name]) => [name, key]));
+const BALANCED_DAYS = 4;
+const WEEK_DAYS = 7;
+
+export function presetFilters(key, { from, to }) {
+  return { period: "custom", compare: "previous", from, to, span: "", status: "active", optRange: key };
+}
+
+// An explicit report link, a saved view or a drill-down owns its dates.
+export function optimizeDefaults(filters, today) {
+  if (filters.span || filters.tab || filters.fc || filters.fs || filters.item || filters.context ||
+      filters.status === "paused" || filters.channel === "ChatGPT Ads") return {};
+  return presetFilters("balanced", adjacentPair(addDays(today, -1), BALANCED_DAYS));
+}
+
+function sameDates(pair, w) {
+  return pair && pair.from === w.start && pair.to === w.end && pair.before === w.before && pair.until === w.until;
+}
+
+const stopped = new Set(["PAUSED", "REMOVED", "DELETED", "ARCHIVED"]);
 
 // Keep a valid calendar comparison (e.g. MTD), even when its windows are not adjacent.
 function coversSelection(series, w) {
@@ -36,6 +56,10 @@ function latestPair(series, w) {
 // Start from the scoped inventory, not a queue bucket or the campaigns with spend.
 // In particular, allow a newly opened campaign with no facts to remain visible.
 export function activeComparison({ roots, w, connections = [], demo = false }) {
+  return planWindows(roots, w, connections, demo, []);
+}
+
+function planWindows(roots, w, connections, demo, fixed) {
   if (!w.days || w.invalid) return null;
   const links = new Map((connections ?? []).map(link => [link.id, link]));
   const waiting = [], unknown = [], blocked = [], series = [];
@@ -47,14 +71,23 @@ export function activeComparison({ roots, w, connections = [], demo = false }) {
       continue;
     }
     const link = links.get(node.connectionId);
-    const issue = node.cards.some(c => c.fact_date >= w.before && c.fact_date <= w.end &&
-      (c.sourceIssue || c.syncHeld || c.live || ["PAUSED", "REMOVED", "DELETED", "ARCHIVED"].includes(c.liveStatus)));
-    if (issue || (!demo && staleConnection(link, w.today))) {
+    const inPeriod = c => c.fact_date >= w.before && c.fact_date <= w.end;
+    if ((!demo && staleConnection(link, w.today)) || node.cards.some(c => inPeriod(c) && stopped.has(c.liveStatus))) {
       blocked.push(node);
       continue;
     }
     const days = comparisonDays(node.cards, provider, w, demo);
-    if (!days.size) {
+    // Reuse the same daily units across presets. A bad day outside a shorter
+    // pair must not invalidate it. Never infer a zero from an absent date.
+    const unit = days.get(w.end);
+    if (fixed.length && unit) {
+      let run = 0;
+      while (run < 2 * WEEK_DAYS && days.get(addDays(w.end, -run)) === unit) run++;
+      for (const option of fixed) if (option.pair && run >= 2 * option.pair.days) option.count++;
+    }
+    if (node.cards.some(c => inPeriod(c) && (c.sourceIssue || c.syncHeld || c.live))) {
+      blocked.push(node);
+    } else if (!days.size) {
       const start = startDay(node.profile?.start_time);
       waiting.push({ node, reason: start && start > w.end ? "เริ่ม " + dayText(start) : "ยังไม่มีรายงานวันเต็ม" });
     } else if (![...days.values()].some(Boolean)) {
@@ -73,4 +106,27 @@ export function activeComparison({ roots, w, connections = [], demo = false }) {
     return { ...summary, current: true, pair: { from: w.start, to: w.end, before: w.before, until: w.until, days: w.days } };
   }
   return { ...summary, pair: latestPair(series, w) };
+}
+
+// A short selection must not truncate the other previews. Inspect at least two
+// weeks ending on the same completed day, even after choosing a two-day pair.
+export function comparisonPresets({ roots, w, connections = [], demo = false, selected }) {
+  if (!w.days || w.invalid) return null;
+  const earliest = addDays(w.today, -200);
+  const days = Math.min(WEEK_DAYS, Math.floor(daysInclusive(earliest, w.end) / 2));
+  const scan = adjacentPair(w.end, days);
+  const horizon = w.days < days
+    ? { ...w, start: scan.from, before: scan.before, until: scan.until, days, previousDays: days } : w;
+  const fixed = [
+    { key: "balanced", label: "สมดุลที่สุด", pair: adjacentPair(w.end, BALANCED_DAYS), count: 0 },
+    { key: "week", label: "ครบสัปดาห์", pair: adjacentPair(w.end, WEEK_DAYS), count: 0 },
+  ];
+  for (const option of fixed) if (option.pair.before < earliest) option.pair = null;
+  const common = planWindows(roots, horizon, connections, demo, fixed);
+  if (!common) return null;
+  const coverage = { key: "coverage", label: "ครอบคลุมที่สุด", pair: common.pair, count: common.pair ? common.count : 0 };
+  const options = [coverage, ...fixed];
+  // The common dates may equal a fixed preset. Highlight only the user's choice.
+  const current = [...fixed, coverage].filter(option => sameDates(option.pair, w));
+  return { ...common, options, selected: (current.find(o => o.key === selected) ?? current[0])?.key };
 }

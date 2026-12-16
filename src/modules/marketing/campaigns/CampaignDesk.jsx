@@ -26,6 +26,7 @@ import { settingChanges } from "./campaignProfiles.js";
 import { adFactRows } from "../adsOverview.js";
 import { useOptimizeTeam } from "../optimize/useOptimizeTeam.js";
 import { teamEvents } from "../optimize/changeTracking.js";
+import { optimizeDefaults } from "../optimize/activeComparison.js";
 import { DEFAULT_RULES } from "./campaignInsights.js";
 import { OptimizeView } from "../optimize/OptimizeView.jsx";
 import "./campaignWorkspace.css";
@@ -195,12 +196,25 @@ export function CampaignDesk(props) {
   const loading = v.loading || v.loadError;
   const previous = useRef(null);
   const lastAnalysis = useRef(null);
-  const scopeKey = JSON.stringify([filters.brand, filters.channel, kind, fc, fs, q, status, stamp]);
+  const tableCalendar = useRef(null);
+  const scopeKey = (state, periodStamp) => JSON.stringify([filters.brand, filters.channel, kind, fc, fs, q, state, periodStamp]);
   const switchMode = (next) => {
     if (next === screen) return;
-    if (optimizing) lastAnalysis.current = { scopeKey, route };
-    const saved = next === "optimize" && lastAnalysis.current?.scopeKey === scopeKey ? lastAnalysis.current.route : {};
-    changePage(next, saved);
+    const { period, compare, from, to, optRange } = filters;
+    const calendar = { period, compare, from, to, status, optRange };
+    if (optimizing) {
+      const restore = optRange && tableCalendar.current;
+      const key = restore ? scopeKey(restore.calendar.status, restore.stamp) : scopeKey(status, stamp);
+      lastAnalysis.current = { key, route, calendar };
+      changePage(next, {}, restore ? restore.calendar : {});
+      return;
+    }
+    tableCalendar.current = { stamp, calendar };
+    const saved = lastAnalysis.current?.key === scopeKey(status, stamp) ? lastAnalysis.current : null;
+    // Keep a custom table range and a return to an existing analysis intact.
+    const initial = period === "mtd" && (loading || snapshot.pending || scoped.some(n => n.status.on === true))
+      ? optimizeDefaults(filters, todayLocal) : {};
+    changePage(next, saved?.route, saved?.calendar ?? initial);
   };
   const todayBudget = () => {
     if (quickBudget) {

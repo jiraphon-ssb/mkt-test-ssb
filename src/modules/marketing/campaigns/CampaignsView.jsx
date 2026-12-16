@@ -9,6 +9,7 @@ import { CompareControl } from "../ui/CompareControl.jsx";
 import { useApp } from "../useMkt.jsx";
 import { addDays, bangkok } from "../optimize/optimizeAnalysis.js";
 import { reportWindow } from "../optimize/changeTracking.js";
+import { optimizeDefaults } from "../optimize/activeComparison.js";
 import { panelFields, panelFilters } from "./campaignNavigation.js";
 import { factsNeedFrom, isoDay, periodRange, rangeLabel, shiftDay } from "../adsScope.js";
 import { DataPending, isDataPending } from "../ads/DataPending.jsx";
@@ -27,6 +28,7 @@ import "./campaignDesk.css";
 
 const CAMPAIGN_FILTERS = {
   ...panelFilters,
+  optRange: { default: "", allowed: ["coverage", "balanced", "week"] },
   span: { default: "", allowed: ["7", "14", "28"] },
   c: { default: "" },
   s: { default: "" },
@@ -42,11 +44,20 @@ const CAMPAIGN_FILTERS = {
   fs: { default: "" },
 };
 const closedDetail = { c: "", s: "", a: "", open: "", view: "settings" };
+const campaignCalendar = {
+  onEntry: (filters, today, search) => filters.panel === "optimize" && !search.has("compare")
+    ? { ...filters, ...optimizeDefaults(filters, today) } : filters,
+  localPeriod: filters => !!filters.optRange,
+};
 
 export function CampaignsView() {
   const { data, inBrandScope, brandFilter, brandIds, currentUser } = useApp();
   const todayLocal = bangkok();
-  const [filters, setFilters] = useReportFilters(CAMPAIGN_FILTERS);
+  const [filters, updateFilters] = useReportFilters(CAMPAIGN_FILTERS, campaignCalendar);
+  const setFilters = useCallback((fields, options) => {
+    const manual = "period" in fields || "compare" in fields || "status" in fields;
+    updateFilters(manual ? { optRange: "", ...fields } : fields, options);
+  }, [updateFilters]);
   const { state } = useLocation();
   const observation = state?.observation;
   useEffect(() => {
@@ -173,6 +184,7 @@ export function CampaignsView() {
         <CompareControl period={filters.period} value={filters.compare} onChange={(compare) => setFilters({ compare })} />
         <DateRangePicker
           period={filters.period}
+          customLabel={fullDays && filters.optRange && w.days ? "ช่วงละ " + w.days + " วัน" : undefined}
           from={fullDays ? w.from : shownFrom}
           to={fullDays && filters.period === "custom" ? w.to : reportTo}
           displayTo={reportTo}

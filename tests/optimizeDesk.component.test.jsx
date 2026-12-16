@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
 import { addDays, bangkok, windowOf } from "../src/modules/marketing/optimize/optimizeAnalysis.js";
 import { CampaignsView } from "../src/modules/marketing/campaigns/CampaignsView.jsx";
+import { readSession, saveSession } from "../src/modules/marketing/ui/useReportFilters.js";
 vi.mock("../src/modules/marketing/ads/AdsSourceControl.jsx", () => ({ AdsSourceNotice: () => null }));
 vi.mock("../src/modules/marketing/creatives/CreativeMedia.jsx", () => ({ CreativeMedia: () => null }));
 const { googleReports, syncCoverage, settingSnapshots } = vi.hoisted(() => ({
@@ -134,17 +135,104 @@ function Controls() {
   const navigate = useNavigate();
   return <><output data-testid="query">{useLocation().search}</output><button onClick={() => navigate(-1)}>Back</button></>;
 }
+const presetButton = (name) => within(screen.getByRole("group", {name:"เลือกช่วงเทียบ"})).getByRole("button", { name });
+const snap = (id, name, status = "ACTIVE") => ({
+  connection_id:"m", campaign_id:id, level:"campaign", object_id:id, object_name:name,
+  observed_at:w.today+"T02:00Z", settings:{ status },
+});
+const copy = (id, name, length) => cards.slice(-length).map(c =>
+  ({ ...c, id:id + c.id, campaign_id:id, campaign:name }));
+
+it("opens a fresh Optimize on 4+4 days, updates counts on search and restores the explicit window on reload", async () => {
+  ads.cards = [...cards, ...copy("b","Short",5), ...copy("d","Summer II",9), ...copy("c","Off",14)];
+  settingSnapshots.mockResolvedValue([
+    snap("a","Summer"),snap("b","Short"),snap("c","Off","PAUSED"),snap("d","Summer II"),snap("e","Today"),
+  ]);
+  saveSession({ period:"30d", compare:"lastMonth", channel:"Meta Ads", brand:"b_td" });
+  const open = search => render(<MemoryRouter initialEntries={["/mkt/campaigns?"+search]}>
+    <CampaignsView /><Controls />
+  </MemoryRouter>);
+  const page = open("panel=optimize");
+  await screen.findByText("เทียบเต็มช่วง 2/4 แคมเปญที่เปิดอยู่");
+  expect(Object.fromEntries(location())).toMatchObject({
+    period:"custom", from:day(10), to:w.end, optRange:"balanced",status:"active",channel:"Meta Ads",brand:"b_td",
+  });
+  expect(location().has("compare")).toBe(false);
+  expect(readSession()).toMatchObject({period:"30d",compare:"lastMonth"});
+  expect(document.querySelector(".drp-trigger").textContent).toContain("ช่วงละ 4 วัน");
+  expect(presetButton(/สมดุลที่สุด.*4 วัน.*2 แคมเปญ/).getAttribute("aria-pressed")).toBe("true");
+  expect(presetButton(/ครอบคลุมที่สุด.*2 วัน.*3 แคมเปญ/)).toBeTruthy();
+  fireEvent.click(presetButton(/ครบสัปดาห์.*7 วัน.*1 แคมเปญ/));
+  await screen.findByText("เทียบเต็มช่วง 1/4 แคมเปญที่เปิดอยู่");
+  expect(location().get("from")).toBe(w.start);
+  expect(presetButton(/ครบสัปดาห์/).getAttribute("aria-pressed")).toBe("true");
+  const weekLink = location().toString();
+  fireEvent.change(screen.getByLabelText("ค้นหาในตาราง"), {target:{value:"Summer"}});
+  expect(presetButton(/สมดุลที่สุด.*2 แคมเปญ/)).toBeTruthy();
+  expect(presetButton(/ครอบคลุมที่สุด.*4 วัน.*2 แคมเปญ/)).toBeTruthy();
+  expect(screen.getByText("เทียบเต็มช่วง 1/2 แคมเปญที่เปิดอยู่")).toBeTruthy();
+  fireEvent.click(presetButton(/สมดุลที่สุด/));
+  expect(location().get("q")).toBe("Summer");
+  expect(location().get("from")).toBe(day(10));
+  expect(screen.getByText("เทียบเต็มช่วง 2/2 แคมเปญที่เปิดอยู่")).toBeTruthy();
+  page.unmount();
+  open(weekLink);
+  await screen.findByText("เทียบเต็มช่วง 1/4 แคมเปญที่เปิดอยู่");
+  expect(presetButton(/ครบสัปดาห์/).getAttribute("aria-pressed")).toBe("true");
+});
+
+it("switches the monthly table to the balanced preset without changing the table or an explicit monthly link", async () => {
+  ads.cards = cards;
+  settingSnapshots.mockResolvedValue([snap("a","Summer")]);
+  const entry = render(<MemoryRouter initialEntries={["/mkt/campaigns?period=mtd&channel=Meta%20Ads"]}>
+    <CampaignsView /><Controls />
+  </MemoryRouter>);
+  await screen.findByRole("tab", { name: "แคมเปญ 1" });
+  click("Optimize แอด");
+  await screen.findByText("เทียบเต็มช่วง 1/1 แคมเปญที่เปิดอยู่");
+  expect(location().get("from")).toBe(day(10));
+  fireEvent.click(presetButton(/ครบสัปดาห์/));
+  click("ตาราง");
+  expect(location().get("period")).toBe("mtd");
+  expect(location().has("status")).toBe(false);
+  click("Optimize แอด");
+  expect(location().get("from")).toBe(w.start);
+  entry.unmount();
+  render(<MemoryRouter initialEntries={["/mkt/campaigns?panel=optimize&period=mtd&channel=Meta%20Ads"]}>
+    <CampaignsView /><Controls />
+  </MemoryRouter>);
+  await screen.findByRole("button", {name:"Optimize แอด"});
+  expect(location().get("period")).toBe("mtd");
+});
+
+it("distinguishes the chosen shortcut on a tie and clears it on a manual change", async () => {
+  ads.cards = cards;
+  settingSnapshots.mockResolvedValue([snap("a","Summer")]);
+  render(<MemoryRouter initialEntries={["/mkt/campaigns?panel=optimize&channel=Meta%20Ads"]}>
+    <CampaignsView /><Controls />
+  </MemoryRouter>);
+  await screen.findByText("เทียบเต็มช่วง 1/1 แคมเปญที่เปิดอยู่");
+  fireEvent.click(presetButton(/ครอบคลุมที่สุด/));
+  expect(location().get("from")).toBe(w.start);
+  expect(presetButton(/ครอบคลุมที่สุด/).getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(presetButton(/ครบสัปดาห์/));
+  expect(presetButton(/ครบสัปดาห์/).getAttribute("aria-pressed")).toBe("true");
+  expect(presetButton(/ครอบคลุมที่สุด/).getAttribute("aria-pressed")).toBe("false");
+  click("Back");
+  expect(presetButton(/ครอบคลุมที่สุด/).getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(document.querySelector(".drp-trigger"));
+  fireEvent.click(screen.getByRole("radio",{name:"เมื่อวาน"}));
+  fireEvent.click(screen.getByRole("button",{name:"ใช้ช่วงนี้"}));
+  expect(location().get("period")).toBe("yesterday");
+  expect(location().has("optRange")).toBe(false);
+  expect(screen.getByRole("group",{name:"เลือกช่วงเทียบ"}).querySelector('[aria-pressed="true"]')).toBeNull();
+});
+
 it("applies one shared range across queue buckets and preserves brand, channel, search and the original view on Back", async () => {
-  const copy = (id, name, length) => cards.slice(-length).map(c =>
-    ({ ...c, id:id + c.id, campaign_id:id, campaign:name }));
   ads.cards = [
     ...cards, ...copy("b","Summer II",5), ...copy("c","Summer paused",2),
     ...copy("d","Summer unknown",3), ...copy("other","Winter",2),
   ];
-  const snap = (id, name, status = "ACTIVE") => ({
-    connection_id:"m", campaign_id:id, level:"campaign", object_id:id, object_name:name,
-    observed_at:w.today+"T02:00Z", settings:{ status },
-  });
   settingSnapshots.mockResolvedValue([
     snap("a","Summer"), snap("b","Summer II"), snap("c","Summer paused","PAUSED"),
     snap("new","Summer new"), snap("other","Winter"),
@@ -152,7 +240,7 @@ it("applies one shared range across queue buckets and preserves brand, channel, 
   render(<MemoryRouter initialEntries={["/mkt/campaigns?panel=optimize&period=7d&brand=b_td&channel=Meta%20Ads&q=Summer"]}>
     <CampaignsView /><Controls />
   </MemoryRouter>);
-  await screen.findByRole("button", { name:"เทียบพร้อมกัน 2 แคมเปญ" });
+  await screen.findByRole("button", { name:/ครอบคลุมที่สุด.*2 แคมเปญ/ });
   const region = screen.getByRole("region", { name:"ช่วงเปรียบเทียบแคมเปญที่เปิดอยู่" });
   expect(region.textContent).toMatch(/เปิดอยู่ 3 แคมเปญ.*ช่วงละ 2 วัน.*รอข้อมูล 1.*ไม่ทราบสถานะ 1/);
   fireEvent.click(within(region).getByText("รอข้อมูล 1"));
@@ -161,20 +249,22 @@ it("applies one shared range across queue buckets and preserves brand, channel, 
   click(/ดู .*ที่ยังเทียบไม่ได้/);
   const original = location().get("context");
   expect(original).toContain("gaps");
-  click("เทียบพร้อมกัน 2 แคมเปญ");
+  click(/ครอบคลุมที่สุด.*2 แคมเปญ/);
   expect(Object.fromEntries(location())).toMatchObject({
     period:"custom",from:day(12),to:day(13),brand:"b_td",channel:"Meta Ads",q:"Summer",panel:"optimize",status:"active",
   });
   expect(location().has("context")).toBe(false);
   await screen.findByText("เทียบเต็มช่วง 2/3 แคมเปญที่เปิดอยู่");
   expect([...document.querySelectorAll(".ox-item b")].map(el => el.textContent).sort()).toEqual(["Summer", "Summer II"]);
-  expect(screen.getByText("ใช้ช่วงร่วมแล้ว")).toBeTruthy();
+  expect(presetButton(/ครอบคลุมที่สุด.*2 แคมเปญ/).getAttribute("aria-pressed")).toBe("true");
+  expect(presetButton(/สมดุลที่สุด.*1 แคมเปญ/)).toBeTruthy();
+  expect(presetButton(/ครบสัปดาห์.*1 แคมเปญ/)).toBeTruthy();
   expect(screen.getByText("รอข้อมูล 1")).toBeTruthy();
   click("Back");
   expect(location().get("period")).toBe("7d");
   expect(location().has("status")).toBe(false);
   expect(location().get("context")).toBe(original);
-  await screen.findByRole("button", { name:"เทียบพร้อมกัน 2 แคมเปญ" });
+  await screen.findByRole("button", { name:/ครอบคลุมที่สุด.*2 แคมเปญ/ });
 });
 it("cannot drop an enabled Google campaign available only in the live report", async () => {
   ads.cards = cards;
@@ -188,9 +278,9 @@ it("cannot drop an enabled Google campaign available only in the live report", a
   });
   view();
   await screen.findByText(/รอซิงก์แคมเปญ Google ที่เปิดอยู่/);
-  expect(screen.queryByRole("button", {name:/เทียบพร้อมกัน/})).toBeNull();
+  expect(screen.queryByRole("group", {name:"เลือกช่วงเทียบ"})).toBeNull();
   click("Meta Ads");
-  await screen.findByRole("button", { name:"เทียบพร้อมกัน 1 แคมเปญ" });
+  await screen.findByRole("button", { name:/ครอบคลุมที่สุด.*1 แคมเปญ/ });
 });
 it("filters incomplete campaigns and only applies the chosen complete pair on click, keeping focus and Back", async () => {
   ads.cards = [

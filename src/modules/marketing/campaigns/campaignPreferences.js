@@ -48,7 +48,7 @@ export function cleanView(value) {
     if (typeof r[k] === "string") route[k] = r[k];
   }
   const filters = Object.fromEntries(
-    ["period", "compare", "from", "to", "brand", "channel", "q", "status", "tab", "fc", "fs", "columns"].map((k) => [k, text(f[k])]),
+    ["period", "compare", "from", "to", "brand", "channel", "q", "status", "tab", "fc", "fs", "columns", "optRange"].map((k) => [k, text(f[k])]),
   );
   const table = {
     sort: text(value.table?.sort) || "spend",

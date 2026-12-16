@@ -18,7 +18,7 @@ const watchSize = (fn) => {
 const monthIndex = ({ y, m }) => y * 12 + m;
 
 // ปุ่มแสดงวันสุดท้ายที่ใช้คำนวณได้ โดยปฏิทินยังเก็บวันสิ้นสุดที่ผู้ใช้เลือกเอง
-export function DateRangePicker({ period, from, to, displayTo = to, onChange, max = isoDay(new Date()), presets = PERIOD_PRESETS, size = "compact", className = "", through = null, rollingThrough = through }) {
+export function DateRangePicker({ period, from, to, displayTo = to, onChange, max = isoDay(new Date()), presets = PERIOD_PRESETS, size = "compact", className = "", through = null, rollingThrough = through, customLabel = "กำหนดเอง" }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState({ period, from, to });
   const [pending, setPending] = useState(null);
@@ -74,7 +74,7 @@ export function DateRangePicker({ period, from, to, displayTo = to, onChange, ma
     return watchSize(place);
   }, [open, compact]);
 
-  const presetLabel = presets.find((p) => p[0] === period)?.[1] ?? "กำหนดเอง";
+  const presetLabel = presets.find((p) => p[0] === period)?.[1] ?? customLabel;
   // through = วันสุดท้ายที่มีข้อมูล — ช่วง "ล่าสุด/นี้" ในตัวเลือกต้องตรงกับที่หน้าคิดจริง (ตรวจรอบ 28 ก.ย.)
   const pickPreset = (key) => { const s = toShown(periodRange(key, null, null, new Date(), ["7d", "14d", "30d"].includes(key) ? rollingThrough : through)); setDraft({ period: key, ...s }); setPending(null); setHover(null); setView(monthOf(s.to)); };
   const clickDay = (iso) => {

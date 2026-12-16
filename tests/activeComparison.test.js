@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { activeComparison } from "../src/modules/marketing/optimize/activeComparison.js";
+import { activeComparison, comparisonPresets, optimizeDefaults, presetFilters } from "../src/modules/marketing/optimize/activeComparison.js";
 import { addDays, analyze, channels } from "../src/modules/marketing/optimize/optimizeAnalysis.js";
 import { reportWindow } from "../src/modules/marketing/optimize/changeTracking.js";
 
@@ -18,6 +18,66 @@ function campaign(account, days, on = true, source = "meta") {
   return { id: account, name: "Shared name", connectionId: account, platform: channels[source], status: { on }, cards };
 }
 const plan = (roots, w = week) => activeComparison({roots,w});
+const previews = (roots, w = week, selected) => comparisonPresets({ roots: roots.values(), w, selected });
+const counts = result => result.options.map(o => [o.key, o.pair?.days, o.count]);
+
+it("computes all three previews from the same active inventory even after a shorter selection", () => {
+  const roots = [
+    campaign("full", all), campaign("restarted", all.slice(-5)), campaign("recent", all.slice(-8), true, "google"),
+    campaign("holiday", all.filter((_, i) => i !== 3)), campaign("new", []),
+    campaign("off", all, false), campaign("unknown", all, null, "openai"),
+  ];
+  const expected = [["coverage", 2, 4], ["balanced", 4, 3], ["week", 7, 1]];
+  const first = previews(roots);
+  expect(counts(first)).toEqual(expected);
+  expect(first.total).toBe(5);
+  for (const option of first.options) {
+    const w = reportWindow(presetFilters(option.key, option.pair), today);
+    const next = previews(roots, w, option.key);
+    expect(counts(next)).toEqual(expected);
+    expect(next.selected).toBe(option.key);
+    const cards = roots.filter(r => r.status.on).flatMap(r => r.cards);
+    const report = analyze({ w, brands: [{id:"brand"}], cards });
+    expect(report.rows.filter(r => r.comparable)).toHaveLength(option.count);
+  }
+  expect(counts(previews(roots.slice(2)))).toEqual([["coverage",4,2],["balanced",4,2],["week",7,0]]);
+});
+
+it("counts recorded zeros once and rejects invalid days only in the windows they affect", () => {
+  const ok = campaign("full", all);
+  ok.cards.push({ ...ok.cards[12] });
+  for (const patch of [{result_verified:false}, {metrics:{spend:null,leads:1}}, {currency:"USD"},
+    {result_event:"messaging_conversation_started_7d"}, {provisional:true}, {sourceIssue:"held"}, {syncHeld:true}]) {
+    const gap = campaign("other", all);
+    gap.cards.push({...gap.cards[1], ...patch});
+    expect(counts(previews([ok,gap])).slice(1)).toEqual([["balanced",4,2],["week",7,1]]);
+    gap.cards.push({...gap.cards[13], ...patch});
+    expect(counts(previews([ok,gap])).slice(1)).toEqual([["balanced",4,1],["week",7,1]]);
+  }
+  const stale = comparisonPresets({ roots:[ok], w:week, connections:[{id:"full",status:"error"}] });
+  expect(stale.options.map(o=>o.count)).toEqual([0,0,0]);
+  expect(stale.blocked).toEqual([ok]);
+});
+
+it("uses four completed Bangkok days for new entries and keeps equal presets distinguishable", () => {
+  expect(optimizeDefaults({}, "2027-01-02")).toMatchObject({
+    from:"2026-12-29",to:"2027-01-01",status:"active",compare:"previous",optRange:"balanced",
+  });
+  const first = reportWindow(optimizeDefaults({}, today), today);
+  expect(first).toMatchObject({days:4, before:"2026-12-08", until:"2026-12-11"});
+  const roots = [campaign("a", all)];
+  expect(previews(roots,first).selected).toBe("balanced");
+  expect(previews(roots).selected).toBe("week");
+  expect(previews(roots,week,"coverage").selected).toBe("coverage");
+  expect(previews(roots,month).selected).toBeUndefined();
+  const end = addDays(today,-190);
+  const w = reportWindow({period:"custom", from:addDays(end,-1), to:end},today);
+  const result = previews([campaign("a", dates(addDays(end,-13),14))],w);
+  expect(result.options[2].pair).toBeNull();
+  expect(result.options[1].count).toBe(1);
+  expect(result.pair.before >= addDays(today,-200)).toBe(true);
+});
+
 it("chooses one exact pair for all open accounts, including campaigns already comparable, with zeros and different units", () => {
   const roots = [
     campaign("a", all), campaign("b", all.slice(-5)), campaign("c", all.slice(-9), true, "google"),

@@ -25,7 +25,7 @@ import { useReviewRows } from "./useOptimizeTeam.js";
 import { ActionLog } from "./ActionLog.jsx";
 import { accountEvidence, comparisonInfo } from "./queueGuidance.js";
 import { ActiveWindow, ComparisonSummary, QueueCoverage } from "./ComparisonCoverage.jsx";
-import { activeComparison } from "./activeComparison.js";
+import { comparisonPresets, presetFilters } from "./activeComparison.js";
 import "./workbench.css";
 
 const pendingRule = (row) => !row.done && row.signals.length > 0;
@@ -184,9 +184,9 @@ export function OptimizeView(
   const pendingGoogle = canCompareActive && ["all", "Google Ads"].includes(channel) &&
     only.some(c => ["ENABLED", "ACTIVE"].includes(c.liveStatus) && brandMap.has(c.brand_id) &&
       [brandMap.get(c.brand_id).name, c.campaign, c.campaign_id].join(" ").toLocaleLowerCase().includes(q.trim().toLocaleLowerCase()));
-  const common = useMemo(() => canCompareActive && !pendingGoogle ? activeComparison({
-    roots: selection.roots.values(), w, connections: ads.connections, demo,
-  }) : null, [canCompareActive, pendingGoogle, selection, w, ads.connections, demo]);
+  const common = useMemo(() => canCompareActive && !pendingGoogle ? comparisonPresets({
+    roots: selection.roots.values(), w, connections: ads.connections, demo, selected: filters.optRange,
+  }) : null, [canCompareActive, pendingGoogle, selection, w, ads.connections, demo, filters.optRange]);
   const { rows: base, totals } = useMemo(() => {
     const options = { connections: ads.connections, snapshots: ads.metaBudgets, brands: scope, w, demo };
     const saved = analyze({
@@ -238,10 +238,11 @@ export function OptimizeView(
     );
   const filtered = list.filter((r) => match(r, bucket));
   const activeOnly = status === "active" && !route.level && !route.reason;
-  const applyCommon = () => {
-    const { from, to } = common.pair;
-    const range = common.current ? {} : { period: "custom", compare: "previous", from, to, span: "" };
-    changeScope({ ...range, status: "active" }, "", { push: true });
+  const applyPreset = ({ key, pair }) => {
+    // A full calendar comparison can have a non-adjacent baseline (e.g. MTD).
+    const calendar = key === "coverage" && common.current && pair.before === w.before && pair.from === w.start;
+    const fields = calendar ? { status: "active", optRange: key } : presetFilters(key, pair);
+    changeScope(fields, "", { push: true });
   };
   if (route.sort === "name") filtered.sort((a, b) => a.name.localeCompare(b.name, "th"));
   if (route.sort === "spend") filtered.sort((a, b) => a.currency?.localeCompare(b.currency) || b.now.spend - a.now.spend);
@@ -363,8 +364,7 @@ export function OptimizeView(
           )}
           {pendingGoogle && <p className="cw-caption">รอซิงก์แคมเปญ Google ที่เปิดอยู่ก่อนเลือกช่วงร่วม</p>}
           {common && (
-            <ActiveWindow plan={common} applied={activeOnly && bucket === "all" && common.current}
-              onApply={applyCommon} />
+            <ActiveWindow plan={common} applied={activeOnly && bucket === "all"} onApply={applyPreset} />
           )}
           <div className="ox-ribbon">
             <div className="cw-tabs" role="group" aria-label="กรองรายการวิเคราะห์">
@@ -414,6 +414,7 @@ export function OptimizeView(
                 <Button className="cw-btn" onClick={() => changeScope({ channel: "all" })}>ดูทุกช่องทาง</Button>
               )}
               {!!q && <Button className="cw-btn" onClick={() => changeScope({ q: "" })}>ล้างคำค้น</Button>}
+              {status !== "all" && <Button className="cw-btn" onClick={() => changeScope({ status: "all" })}>ดูทุกสถานะ</Button>}
               {!w.days && (
                 <Button className="cw-btn" onClick={() => changeScope({ period: "7d", from: "", to: "" })}>
                   วิเคราะห์ 7 วันล่าสุด

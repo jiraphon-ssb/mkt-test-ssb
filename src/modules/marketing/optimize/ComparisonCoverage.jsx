@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CalendarCheck, Check } from "lucide-react";
+import { Check } from "lucide-react";
 import { Button } from "../../../foundation/design/controls.jsx";
 import { Dropdown } from "../ui/Dropdown.jsx";
 import { spanText } from "../campaigns/campaignInsights.js";
@@ -54,32 +54,37 @@ function PendingCampaigns({ plan }) {
 }
 
 export function ActiveWindow({ plan, applied, onApply }) {
-  const { pair, total, count, blocked } = plan;
+  const { total, count, blocked, options, selected } = plan;
   if (!total) return <p className="cw-caption">ยังยืนยันสถานะเปิดปิดไม่ได้ จึงยังเลือกช่วงร่วมไม่ได้</p>;
-  if (applied && !plan.waiting.length) return null;
   return (
     <section className="ox-common" aria-label="ช่วงเปรียบเทียบแคมเปญที่เปิดอยู่">
-      <div className="ox-common-main">
-        {!applied && <strong>เปิดอยู่ {total} แคมเปญ</strong>}
-        {applied ? (
-          <span className="ox-common-applied"><Check size={16} aria-hidden="true" />ใช้ช่วงร่วมแล้ว</span>
-        ) : pair ? (
-          <div className="ox-window-dates">
-            <span>{spanText(pair.from, pair.to)}</span>
-            <span>เทียบ {spanText(pair.before, pair.until)}</span>
-            <span>· ช่วงละ {pair.days} วัน</span>
-          </div>
-        ) : (
-          <span>{blocked.length ? "ตรวจข้อมูลต้นทางก่อนเลือกช่วงร่วม" : !count
-            ? "ต้องมีข้อมูลวันเต็มอย่างน้อย 2 วันต่อแคมเปญ"
-            : "ยังไม่มีช่วงที่ข้อมูลครบตรงกัน"}</span>
-        )}
-        {pair && !applied && (
-          <Button variant="primary" className="cw-btn" onClick={onApply}>
-            <CalendarCheck size={17} aria-hidden="true" />
-            เทียบพร้อมกัน {count} แคมเปญ
-          </Button>
-        )}
+      {!applied && <strong className="ox-open-count">เปิดอยู่ {total} แคมเปญ</strong>}
+      <div className="ox-presets" role="group" aria-label="เลือกช่วงเทียบ">
+        {options.map(option => {
+          const { key, label, pair } = option;
+          const pressed = applied && key === selected;
+          const reason = key !== "coverage" ? "เกินช่วงข้อมูลย้อนหลัง" : blocked.length
+            ? "ตรวจข้อมูลต้นทางก่อนเลือกช่วงร่วม" : !count ? "รอข้อมูลอย่างน้อย 2 วัน" : "ยังไม่มีช่วงที่ข้อมูลครบตรงกัน";
+          return (
+            <Button key={key} className="ox-preset" aria-pressed={pressed} disabled={!pair}
+              onClick={() => { if (!pressed) onApply(option); }}>
+              <span className="ox-preset-heading">
+                <span>{label}</span>
+                {pair && <span className="ox-length">ช่วงละ {pair.days} วัน</span>}
+              </span>
+              {pair && <span className="ox-preset-count">
+                {pressed && <Check size={16} aria-hidden="true" />}
+                <strong>{option.count}</strong> แคมเปญ
+              </span>}
+              <span className="ox-window-dates">
+                {pair ? <>
+                  <span>{spanText(pair.from, pair.to)}</span>
+                  <span>เทียบ {spanText(pair.before, pair.until)}</span>
+                </> : reason}
+              </span>
+            </Button>
+          );
+        })}
       </div>
       <PendingCampaigns plan={plan} />
     </section>
