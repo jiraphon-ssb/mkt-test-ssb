@@ -3,6 +3,7 @@ import { demoPosts } from "../src/modules/marketing/optimize/demoPosts.js";
 import { addDays, windowOf } from "../src/modules/marketing/optimize/optimizeAnalysis.js";
 import { allocation, followRecommendations, pageRecommendations, tiredAds } from "../src/modules/marketing/optimize/recommendations.js";
 import { refreshPagePosts, splitViews, pagePost } from "../supabase/functions/_shared/pagePosts.js";
+import { postText } from "../supabase/functions/_shared/postText.js";
 
 const today = "2026-12-16";
 const w = windowOf(today,4);
@@ -168,4 +169,53 @@ it("keeps a published post visible when the Page omits an optional promotion fie
   expect(requests).toHaveLength(2);
   expect(requests[1]).toContain("is_hidden");
   expect(saved[0].p_posts[0]).toMatchObject({story:"37_8",eligible:null});
+});
+
+it("does not split an emoji at the database caption limit or pass NUL or orphan surrogates to JSONB",()=>{
+  const body = "ก".repeat(499)+"🎯ท้ายโพสต์";
+  expect(body.slice(0,500).isWellFormed()).toBe(false);
+  const saved = pagePost({...post,message:body},"37",at);
+  expect(saved.caption).toBe("ก".repeat(499)+"🎯");
+  expect(Array.from(saved.caption)).toHaveLength(500);
+  expect(pagePost({...post,message:"A\u0000B\ud800C"},"37",at).caption).toBe("AB�C");
+  for (const limit of [80,150,180,500]) {
+    const expected = "ก".repeat(limit-1)+"🎯";
+    expect(postText(expected+"ท้ายโพสต์",limit)).toBe(expected);
+  }
+});
+it("retries only the rejected database operation once and never upgrades credentials",async()=>{
+  const { pageDbRequest } = await import("../supabase/functions/_shared/pagePosts.js");
+  const attempt = async codes=>{
+    let calls = 0;
+    const response = await pageDbRequest(async ()=>{
+      const code = codes[calls++];
+      return code ? {error:{code}} : {data:"ready"};
+    },async()=>{});
+    return [calls,response];
+  };
+  expect(await attempt(["PGRST303"])).toEqual([2,{data:"ready"}]);
+  expect(await attempt(["PGRST303","PGRST303"])).toEqual([2,{error:{code:"PGRST303"}}]);
+  for (const code of ["42501","PGRST102","P0001"]) expect(await attempt([code])).toEqual([1,{error:{code}}]);
+});
+
+it("counts only saved pages, and reports invalid JSON without returning provider or database details",async()=>{
+  const writes = [];
+  const summary = await refreshPagePosts({
+    db:{rpc:async (name,input)=>{
+      if (name==="ads_page_targets") return {data:[{page_id:"37",brand_id:"td"},{page_id:"44",brand_id:"td"}]};
+      writes.push(input);
+      return input.p_page==="37" ? {error:{code:"PGRST102",message:"DB_SECRET"}} : {};
+    }},
+    connectionId:"a",token:"USER_SECRET",version:"v26.0",deadline:at+25000,now:()=>at,
+    scopes:["pages_show_list","pages_read_engagement"],
+    fetch:async url=>{
+      const id = url.includes("/37") ? "37" : "44";
+      if (url.includes("/published_posts?")) return Response.json({data:[{...post,id:id+"_8"}]});
+      return Response.json({id,name:"ก".repeat(149)+"🎯ชื่อ",access_token:"PAGE_SECRET"});
+    },
+  });
+  expect(writes).toHaveLength(2);
+  expect(writes.every(w=>w.p_name==="ก".repeat(149)+"🎯")).toBe(true);
+  expect(summary).toEqual({total:2,checked:1,posts:1,reason:"PAGE_INVALID_PAYLOAD"});
+  expect(JSON.stringify({summary,writes})).not.toContain("SECRET");
 });

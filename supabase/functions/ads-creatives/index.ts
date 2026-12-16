@@ -9,7 +9,7 @@ import { publicSyncCode } from "../_shared/adsSyncJob.js";
 import { syncError, todayInTimeZone } from "../_shared/metaInsights.js";
 import { applyImageHashUrls, creativeRowFromAd, enrichRowsWithPosts, fetchAccountCreatives, fetchImageUrls, hashesNeedingUrl, OAUTH_SCOPES, rankAdIdsBySpend } from "../_shared/metaCreative.js";
 
-import { discoverPages, refreshPagePosts } from "../_shared/pagePosts.js";
+import { discoverPages, pageDbRequest, refreshPagePosts } from "../_shared/pagePosts.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_ADS = 400;
@@ -39,13 +39,15 @@ Deno.serve(async (request) => {
     const read: typeof fetch = signal ? (url, opts) => fetch(url, { ...opts, signal }) : fetch;
     const after = typeof body.after === "string" && body.after ? body.after : null;   // รูปแบบตรวจอีกชั้นใน buildAccountAdsUrl
 
-    const { data: connection } = await db.from("ad_connections")
-      .select("id,provider,brand_id,external_account_id,timezone,status,authorization_id").eq("id", connectionId).maybeSingle();
+    const { data: connection, error: connectionError } = await pageDbRequest(() => auth.db.from("ad_connections")
+      .select("id,provider,brand_id,external_account_id,timezone,status,authorization_id").eq("id", connectionId).maybeSingle());
+    if (connectionError) throw syncError("CREATIVE_SYNC_FAILED");
     if (!connection) throw syncError("CONNECTION_NOT_FOUND");
     if (connection.provider !== "meta") throw syncError("PROVIDER_NOT_SUPPORTED");
     if (connection.status === "disabled" || !connection.authorization_id) throw syncError("CONNECTION_NOT_READY");
-    const { data: authorization } = await db.from("ad_provider_authorizations")
-      .select("id,provider,user_id,token_ciphertext,token_iv,status,expires_at,scopes").eq("id", connection.authorization_id).maybeSingle();
+    const { data: authorization, error: authError } = await pageDbRequest(() => auth.db.from("ad_provider_authorizations")
+      .select("id,provider,user_id,token_ciphertext,token_iv,status,expires_at,scopes").eq("id", connection.authorization_id).maybeSingle());
+    if (authError) throw syncError("CREATIVE_SYNC_FAILED");
     if (!authorization || authorization.status !== "connected" || !(await activeMemberUserIds(db)).has(authorization.user_id)) throw syncError("AUTHORIZATION_NOT_READY");
     if (authorization.expires_at && new Date(authorization.expires_at).getTime() <= Date.now()) throw syncError("META_TOKEN_INVALID");
     const scopes: string[] = authorization.scopes ?? [];
@@ -77,7 +79,11 @@ Deno.serve(async (request) => {
       return await refreshPagePosts({ db, connectionId, token, version:graphVersion(), scopes,
         fetch:(url: string, opts: RequestInit) => fetch(url, { ...opts, signal:stop }), deadline });
     };
-    if (scanOnly) return json(request, { pagePosts: await scan() });
+    if (scanOnly) {
+      const pagePosts = await scan();
+      const complete = pagePosts?.total && pagePosts.checked === pagePosts.total;
+      return json(request, { pagePosts }, complete ? 200 : 502);
+    }
 
     // บันทึกรอบ (หน้า Sync) — หน้าต่อ (after) ไม่เปิดรอบใหม่ นับรวมเป็นรอบเดียวของการกดครั้งนั้น
     if (!after) runId = await startRun(db, { pipeline: "creatives", trigger: runTriggerOf(auth.user, body), userId: auth.user?.id ?? null, connectionId: connection.id });

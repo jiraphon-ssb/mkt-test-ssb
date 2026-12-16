@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ArrowUpRight, ArrowRight, Check, Copy, ImageIcon } from "lucide-react";
 import { Button } from "../../../foundation/design/controls.jsx";
+import { postText } from "../../../../supabase/functions/_shared/postText.js";
 import { WorkDialog } from "../campaigns/CampaignControls.jsx";
 import { BrandMark } from "../ads/BrandMark.jsx";
 import { PlatformIcon } from "../ads/PlatformIcon.jsx";
@@ -66,7 +67,7 @@ function PostTrial({ post, rows, team, today, close }) {
   const save = async () => {
     if (!row || !validDate || team.saving) return;
     if (await team.refresh("log",{connection:row.account,campaign:row.id,kind:"creative",day,
-      detail:("Optimize · "+post.label+" · ทดลอง "+caption(post)).slice(0,180)})) close();
+      detail:postText("Optimize · "+post.label+" · ทดลอง "+caption(post),180)})) close();
   };
   return <details className="ox-trial">
     <summary>บันทึกเมื่อเริ่มทดลองแล้ว</summary>
@@ -132,7 +133,7 @@ function Identity({ row, brands }) {
 
 function Record({ row, team, go, today, kind, detail }) {
   if (!team?.ready || !team.canWrite || !row.node || row.liveOnly) return null;
-  return <ActionLog r={row} {...{team,go,today}} suggestion={{kind,detail:("Optimize · "+detail).slice(0,180)}}/>;
+  return <ActionLog r={row} {...{team,go,today}} suggestion={{kind,detail:postText("Optimize · "+detail,180)}}/>;
 }
 
 function Fatigue({ data, brands, inspect, team, go, today }) {

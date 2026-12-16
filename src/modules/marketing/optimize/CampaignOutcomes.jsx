@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "../../../foundation/design/controls.jsx";
+import { postText } from "../../../../supabase/functions/_shared/postText.js";
 import { apiClient } from "../../../foundation/data/apiClient.js";
 import { WorkDialog } from "../campaigns/CampaignControls.jsx";
 import { dayText } from "../campaigns/campaignInsights.js";
@@ -57,7 +58,7 @@ function AssignPost({ version }) {
   };
   const selected = data?.choices.find(c=>c.story===data.selected);
   const title = c => dayText(new Date(Date.parse(c.published)+7*3600000).toISOString().slice(0,10))+
-    " · "+(c.caption || "ไม่มีข้อความ").slice(0,80);
+    " · "+postText(c.caption || "ไม่มีข้อความ",80);
   return <div className="ox-assign">
     {!data ? <button className="cw-link" disabled={busy} onClick={()=>request()}>ตรวจโพสต์ที่รับยอดขาย</button>
       : data.selected ? <p>{selected ? "ยืนยันแล้ว · "+title(selected) : "ตรวจสอบโพสต์เดิมไม่ได้"} · แก้การผูกโดยยืนยันผลรายวันใหม่</p>

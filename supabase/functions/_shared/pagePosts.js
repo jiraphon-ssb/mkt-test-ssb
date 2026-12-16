@@ -1,5 +1,6 @@
 import { fetchAllPages, fetchGraphJson } from "./metaInsights.js";
 import { buildBusinessPagesUrl, buildBusinessesUrl, buildPageTokensUrl, postMediaFrom } from "./metaCreative.js";
+import { postText } from "./postText.js";
 
 const DAY = 86_400_000;
 const known = n => Number.isSafeInteger(n) && n >= 0;
@@ -15,8 +16,9 @@ export async function discoverPages({ version, fetch, token, scopes }) {
     const url = new URL(endpoint);
     url.searchParams.set("fields","id,name");
     const { rows } = await fetchAllPages(url.toString(),opts);
-    for (const p of rows) if (/^\d+$/.test(p?.id) && typeof p.name==="string" && p.name.trim()) {
-      found.set(String(p.id),p.name.trim().slice(0,150));
+    for (const p of rows) if (/^\d+$/.test(p?.id) && typeof p.name==="string") {
+      const name = postText(p.name,150);
+      if (name) found.set(String(p.id),name);
     }
   };
   await collect(buildPageTokensUrl({version}));
@@ -66,12 +68,22 @@ function safeMedia(input, sites) {
   } catch { return null; }
 }
 
+// A transient PostgREST rejection must not look like a missing ad account.
+// Retry the same read or timestamp-idempotent RPC once with the same credentials.
+// Never retry a permission denial or a Meta request here.
+export async function pageDbRequest(request, pause = ms => new Promise(resolve=>setTimeout(resolve,ms))) {
+  const result = await request();
+  if (result.error?.code !== "PGRST303") return result;
+  await pause(1200);
+  return await request();
+}
+
 export function pagePost(raw, page, at) {
   const story = String(raw?.id ?? ""), time = Date.parse(raw?.created_time);
   if (!/^\d+_\d+$/.test(story) || story.split("_")[0] !== page || !Number.isFinite(time) ||
       time > at || at-time > 180*DAY || raw.is_published === false || raw.is_expired || raw.is_hidden) return null;
   const media = postMediaFrom(raw);
-  return { story, published:new Date(time).toISOString(), caption:String(raw.message ?? "").trim().slice(0,500),
+  return { story, published:new Date(time).toISOString(), caption:postText(raw.message,500),
     format:raw.attachments?.data?.length || raw.full_picture ? media.format : "text",
     eligible:typeof raw.is_eligible_for_promotion === "boolean" ? raw.is_eligible_for_promotion : null,
     picture:safeMedia(raw.full_picture ?? media.media[0]?.imageUrl, ["fbcdn.net","facebook.com","fbsbx.com"]),
@@ -114,7 +126,7 @@ async function scanPage(target, { version, token, at, fetch, scopes }) {
       if (error?.code === "META_RATE_LIMIT") break;
     }
   }
-  return { name:payload.name, posts, state };
+  return { name:postText(payload.name,150) || null, posts, state };
 }
 
 // Independent of paid delivery. A page error never relabels a paid creative
@@ -122,7 +134,7 @@ async function scanPage(target, { version, token, at, fetch, scopes }) {
 export async function refreshPagePosts({ db, connectionId, token, version, scopes, fetch, deadline, now = Date.now }) {
   const summary = { total:0, checked:0, posts:0, reason:null };
   try {
-    const { data, error } = await db.rpc("ads_page_targets", { p_connection:connectionId });
+    const { data, error } = await pageDbRequest(() => db.rpc("ads_page_targets", { p_connection:connectionId }));
     if (error || !Array.isArray(data)) throw new Error("PAGE_TARGETS");
     summary.total = data.length;
     const queue = [...data];
@@ -135,10 +147,14 @@ export async function refreshPagePosts({ db, connectionId, token, version, scope
         } catch (err) {
           result = { state:err?.code === "META_PERMISSION" ? "permission" : "failed" };
         }
-        const { error } = await db.rpc("ads_page_snapshot", { p_connection:connectionId, p_brand:target.brand_id,
+        const input = { p_connection:connectionId, p_brand:target.brand_id,
           p_page:target.page_id, p_at:new Date(at).toISOString(), p_name:result.name ?? null,
-          p_state:result.state, p_posts:result.posts ?? [] });
-        if (error) { summary.reason = "PAGE_WRITE_FAILED"; continue; }
+          p_state:result.state, p_posts:result.posts ?? [] };
+        const { error } = await pageDbRequest(() => db.rpc("ads_page_snapshot",input));
+        if (error) {
+          summary.reason = error.code==="PGRST102" ? "PAGE_INVALID_PAYLOAD" : "PAGE_WRITE_FAILED";
+          continue;
+        }
         if (result.state !== "ready") summary.reason ??= "PAGE_" + result.state.toUpperCase();
         if (result.posts) { summary.checked++; summary.posts += result.posts.length; }
       }
