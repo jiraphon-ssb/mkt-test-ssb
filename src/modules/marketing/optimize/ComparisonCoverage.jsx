@@ -1,25 +1,32 @@
 import { useState } from "react";
-import { Check } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, TriangleAlert } from "lucide-react";
 import { Button } from "../../../foundation/design/controls.jsx";
 import { Dropdown } from "../ui/Dropdown.jsx";
 import { spanText } from "../campaigns/campaignInsights.js";
 import { adjacentPair, dateSpans } from "./queueGuidance.js";
+import { ReadyDate } from "./ComparisonGaps.jsx";
 
 const labels = { prev: "ขาดเฉพาะช่วงก่อน", now: "ขาดเฉพาะช่วงล่าสุด", both: "ขาดทั้งสองช่วง", other: "ต้องตรวจข้อมูล" };
 
-export function ComparisonSummary({ list, active, toggle, activeTotal }) {
+export function ComparisonSummary({ list, active, toggle, report }) {
   const counts = { prev: 0, now: 0, both: 0, other: 0 };
   for (const r of list) if (r.gap) counts[r.gap.kind]++;
-  const ready = list.filter(r => r.comparable).length;
+  const ready = report?.ready ?? list.filter(r => r.comparable).length;
+  const missing = report?.missing ?? list.length - ready;
+  const ending = report?.groups.ending.length ?? 0;
   return (
     <div className="ox-coverage-summary">
-      <strong>เทียบเต็มช่วง {ready}/{activeTotal ?? list.length} แคมเปญ{activeTotal ? "ที่เปิดอยู่" : ""}</strong>
-      {(ready < list.length || active) && (
-        <button className="cw-link" aria-pressed={active} onClick={toggle}>
-          {active ? "กลับไปดูทั้งหมด" : "ดู " + (list.length - ready) + " ที่ยังเทียบไม่ได้"}
+      <strong>เทียบเต็มช่วง {ready}/{report?.total ?? list.length} แคมเปญ{report?.activeOnly ? "ที่เปิดอยู่" : ""}</strong>
+      {(missing > 0 || active) && (
+        <button className="cw-link ox-gap-toggle" aria-expanded={active} onClick={toggle}>
+          {active ? "กลับไปดูทั้งหมด" : "ดู " + missing + " ที่ยังเทียบไม่ได้"}
+          {active ? <ChevronUp size={16} aria-hidden /> : <ChevronDown size={16} aria-hidden />}
         </button>
       )}
-      {active && <div>{Object.entries(counts).filter(([, n]) => n > 0).map(([key, n]) => (
+      {ending > 0 && !active && <button className="ox-limit" onClick={toggle}>
+        <TriangleAlert size={15} aria-hidden />จบก่อนข้อมูลครบ {ending}
+      </button>}
+      {active && !report && <div>{Object.entries(counts).filter(([, n]) => n > 0).map(([key, n]) => (
         <span key={key}>{labels[key]} <b>{n}</b></span>
       ))}</div>}
     </div>
@@ -53,7 +60,7 @@ function PendingCampaigns({ plan }) {
   );
 }
 
-export function ActiveWindow({ plan, applied, onApply }) {
+export function ActiveWindow({ plan, applied, onApply, showPending }) {
   const { total, count, blocked, options, selected } = plan;
   if (!total) return <p className="cw-caption">ยังยืนยันสถานะเปิดปิดไม่ได้ จึงยังเลือกช่วงร่วมไม่ได้</p>;
   return (
@@ -86,7 +93,7 @@ export function ActiveWindow({ plan, applied, onApply }) {
           );
         })}
       </div>
-      <PendingCampaigns plan={plan} />
+      {showPending && <PendingCampaigns plan={plan} />}
     </section>
   );
 }
@@ -157,6 +164,7 @@ export function ComparisonCoverage({ row, changeScope }) {
       </div>
       {reasons.filter(reason => reason !== row.title).map(reason => <p key={reason}>{reason}</p>)}
       {gap.kind !== "other" && <small>วันที่ขาดไม่นับเป็นศูนย์</small>}
+      {gap.forecast && <ReadyDate forecast={gap.forecast} />}
       {pair && changeScope && <WindowPicker
         key={[pair.to, pair.days].join("/")}
         pair={pair}

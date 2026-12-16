@@ -62,7 +62,7 @@ export function activeComparison({ roots, w, connections = [], demo = false }) {
 function planWindows(roots, w, connections, demo, fixed) {
   if (!w.days || w.invalid) return null;
   const links = new Map((connections ?? []).map(link => [link.id, link]));
-  const waiting = [], unknown = [], blocked = [], series = [];
+  const active = [], waiting = [], unknown = [], blocked = [], series = [];
   for (const node of roots) {
     const provider = providers.get(node.platform);
     if (!provider || node.status.on === false) continue;
@@ -70,9 +70,12 @@ function planWindows(roots, w, connections, demo, fixed) {
       if (node.cards.some(c => c.fact_date >= w.start && c.fact_date <= w.end)) unknown.push(node);
       continue;
     }
-    const link = links.get(node.connectionId);
+    const stale = !demo && staleConnection(links.get(node.connectionId), w.today);
+    // Keep the identities behind the denominator, including settings-only
+    // campaigns. They are not review jobs and must never get synthetic facts.
+    active.push({ node, provider, stale });
     const inPeriod = c => c.fact_date >= w.before && c.fact_date <= w.end;
-    if ((!demo && staleConnection(link, w.today)) || node.cards.some(c => inPeriod(c) && stopped.has(c.liveStatus))) {
+    if (stale || node.cards.some(c => inPeriod(c) && stopped.has(c.liveStatus))) {
       blocked.push(node);
       continue;
     }
@@ -98,9 +101,9 @@ function planWindows(roots, w, connections, demo, fixed) {
       series.push(days);
     }
   }
-  const total = series.length + waiting.length + blocked.length;
+  const total = active.length;
   if (!total && !unknown.length) return null;
-  const summary = { total, waiting, unknown, blocked, count: series.length };
+  const summary = { total, active, waiting, unknown, blocked, count: series.length };
   if (blocked.length || !series.length) return { ...summary, pair: null };
   if (coversSelection(series, w)) {
     return { ...summary, current: true, pair: { from: w.start, to: w.end, before: w.before, until: w.until, days: w.days } };

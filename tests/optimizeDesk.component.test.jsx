@@ -125,6 +125,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   ads.cards = defaultCards;
   sessionStorage.clear();
   localStorage.clear();
@@ -142,6 +143,69 @@ const snap = (id, name, status = "ACTIVE") => ({
 });
 const copy = (id, name, length) => cards.slice(-length).map(c =>
   ({ ...c, id:id + c.id, campaign_id:id, campaign:name }));
+
+it("shows all nine gaps from the 44 active campaigns and keeps forecasts scoped to the selected pair", async () => {
+  vi.stubGlobal("scrollTo", vi.fn());
+  const daily = Array.from({length:35}, (_, i) => ["f"+i, "Full "+i, i < 23 ? 14 : 10]);
+  const short = [["one","One more",7], ...Array.from({length:3}, (_, i) => ["r"+i,"Again "+i,5])];
+  const newOnes = Array.from({length:5}, (_, i) => ({
+    ...snap("t"+i,"New "+i),
+    settings:{ status:"ACTIVE",start_time:w.today,end_time:addDays(w.today,6)+"T21:00:00+0700" },
+  }));
+  ads.cards = [...daily,...short].flatMap(([id,name,n]) => copy(id,name,n));
+  settingSnapshots.mockResolvedValue([
+    ...[...daily,...short].map(([id,name]) => snap(id,name)),...newOnes, snap("off","Paused","PAUSED"),
+  ]);
+  render(<MemoryRouter initialEntries={["/mkt/campaigns?panel=optimize&channel=Meta%20Ads"]}>
+    <CampaignsView /><Controls />
+  </MemoryRouter>);
+  await screen.findByText("เทียบเต็มช่วง 35/44 แคมเปญที่เปิดอยู่");
+  expect(document.querySelectorAll(".ox-item")).toHaveLength(39);
+  click("ดู 9 ที่ยังเทียบไม่ได้");
+  const board = () => within(screen.getByRole("region",{ name:"แคมเปญที่ยังเทียบไม่ได้" }));
+  expect(board().getAllByRole("listitem")).toHaveLength(9);
+  expect(board().getAllByText(/จบ .*ขาด 1 วัน/)).toHaveLength(5);
+  expect(board().getAllByText("อีก 1 วัน")).toHaveLength(1);
+  expect(board().getAllByText("อีก 3 วัน")).toHaveLength(3);
+  expect(board().queryByText("Paused")).toBeNull();
+  click(/New 1.*ดูการตั้งค่า/);
+  expect(screen.getByRole("dialog",{name:/New 1/})).toBeTruthy();
+  click(/ปิดรายละเอียด กลับ Optimize/);
+  await screen.findByRole("region",{ name:"แคมเปญที่ยังเทียบไม่ได้" });
+  click(/One more.*ดูผล/);
+  expect(screen.getByRole("article").textContent).toContain("อีก 1 วัน");
+  click("กลับรายการ");
+  await new Promise(resolve => requestAnimationFrame(resolve));
+  expect(window.scrollTo).toHaveBeenCalledWith(0, 0);
+  expect(board().getAllByRole("listitem")).toHaveLength(9);
+  fireEvent.click(presetButton(/ครอบคลุมที่สุด/));
+  expect(board().getAllByRole("listitem")).toHaveLength(5);
+  expect(board().getAllByText("อีก 4 วัน")).toHaveLength(5);
+  expect(board().queryByText(/จบก่อนข้อมูลครบ/)).toBeNull();
+  fireEvent.click(presetButton(/ครบสัปดาห์/));
+  expect(board().getAllByRole("listitem")).toHaveLength(21);
+  expect(board().getAllByText(/จบ .*ขาด 7 วัน/)).toHaveLength(5);
+  click("กลับไปดูทั้งหมด");
+  click("จบก่อนข้อมูลครบ 5");
+  expect(board().getAllByRole("listitem")).toHaveLength(21);
+}, 12000);
+
+it("keeps a settings-only search result inspectable with no job, spend or review control", async () => {
+  ads.cards = cards;
+  settingSnapshots.mockResolvedValue([snap("a","Summer"), {
+    ...snap("z","Fresh"), settings:{status:"ACTIVE",start_time:w.today},
+  }]);
+  render(<MemoryRouter initialEntries={["/mkt/campaigns?panel=optimize&channel=Meta%20Ads&q=Fresh"]}>
+    <CampaignsView /><Controls />
+  </MemoryRouter>);
+  await screen.findByText("เทียบเต็มช่วง 0/1 แคมเปญที่เปิดอยู่");
+  click("ดู 1 ที่ยังเทียบไม่ได้");
+  const region = screen.getByRole("region",{ name:"แคมเปญที่ยังเทียบไม่ได้" });
+  expect(region.textContent).toContain("อีก 8 วัน");
+  expect(region.textContent).not.toMatch(/Summer|฿|ตรวจแล้ว/);
+  expect(screen.queryByText("ไม่มีรายการในกลุ่มนี้")).toBeNull();
+  expect(screen.queryByRole("article")).toBeNull();
+});
 
 it("opens a fresh Optimize on 4+4 days, updates counts on search and restores the explicit window on reload", async () => {
   ads.cards = [...cards, ...copy("b","Short",5), ...copy("d","Summer II",9), ...copy("c","Off",14)];
@@ -259,7 +323,8 @@ it("applies one shared range across queue buckets and preserves brand, channel, 
   expect(presetButton(/ครอบคลุมที่สุด.*2 แคมเปญ/).getAttribute("aria-pressed")).toBe("true");
   expect(presetButton(/สมดุลที่สุด.*1 แคมเปญ/)).toBeTruthy();
   expect(presetButton(/ครบสัปดาห์.*1 แคมเปญ/)).toBeTruthy();
-  expect(screen.getByText("รอข้อมูล 1")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "ดู 1 ที่ยังเทียบไม่ได้" })).toBeTruthy();
+  expect(screen.queryByText("รอข้อมูล 1")).toBeNull();
   click("Back");
   expect(location().get("period")).toBe("7d");
   expect(location().has("status")).toBe(false);

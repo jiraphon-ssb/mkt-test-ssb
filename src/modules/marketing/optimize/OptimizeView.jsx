@@ -25,6 +25,8 @@ import { useReviewRows } from "./useOptimizeTeam.js";
 import { ActionLog } from "./ActionLog.jsx";
 import { accountEvidence, comparisonInfo } from "./queueGuidance.js";
 import { ActiveWindow, ComparisonSummary, QueueCoverage } from "./ComparisonCoverage.jsx";
+import { ComparisonGaps } from "./ComparisonGaps.jsx";
+import { comparisonGapReport, comparisonReadiness } from "./comparisonReadiness.js";
 import { comparisonPresets, presetFilters } from "./activeComparison.js";
 import "./workbench.css";
 
@@ -225,9 +227,11 @@ export function OptimizeView(
   const rows = applyChanges(base, events, campaigns, brandMap, w);
   const queue = { rows, scope: selection, pairs, filters, route, w };
   const accounts = useMemo(() => accountEvidence(cards), [cards]);
-  const list = useReviewRows(queueRows({ ...queue, rules, seen }), team, stamp).map(r => ({
-    ...r, gap: comparisonInfo(r, w, restrict ? selection.cards : null, accounts),
-  }));
+  const list = useReviewRows(queueRows({ ...queue, rules, seen }), team, stamp).map(r => {
+    const gap = comparisonInfo(r, w, restrict ? selection.cards : null, accounts);
+    if (gap && canCompareActive && !pendingGoogle) gap.forecast = comparisonReadiness(r, gap, w, demo);
+    return { ...r, gap };
+  });
   if (team) list.sort((a,b) => Number(a.done) - Number(b.done));
   const bucket = ["done", "rules", "gaps", ...Object.keys(groups)].includes(route.bucket) ? route.bucket : "all";
   const match = (r, k) =>
@@ -237,27 +241,33 @@ export function OptimizeView(
       n || k === bucket || k === "all"
     );
   const filtered = list.filter((r) => match(r, bucket));
-  const activeOnly = status === "active" && !route.level && !route.reason;
-  const applyPreset = ({ key, pair }) => {
+  const fullScope = !route.level && !route.reason;
+  const activeOnly = status === "active" && fullScope;
+  const reportGaps = fullScope && common?.total && list.every(r => r.node)
+    ? comparisonGapReport({ plan: common, list, w, accounts, demo, activeOnly }) : null;
+  const gapView = bucket === "gaps" && !!reportGaps?.missing;
+  const separateDetail = narrow || gapView;
+  const reading = separateDetail && route.detail && !!route.item;
+  const showGaps = gapView && !reading;
+  const applyPreset = ({ key, pair, count }) => {
     // A full calendar comparison can have a non-adjacent baseline (e.g. MTD).
     const calendar = key === "coverage" && common.current && pair.before === w.before && pair.from === w.start;
     const fields = calendar ? { status: "active", optRange: key } : presetFilters(key, pair);
-    changeScope(fields, "", { push: true });
+    changeScope(fields, "", { push: true, bucket: showGaps && activeOnly && count < common.total ? "gaps" : "" });
   };
   if (route.sort === "name") filtered.sort((a, b) => a.name.localeCompare(b.name, "th"));
   if (route.sort === "spend") filtered.sort((a, b) => a.currency?.localeCompare(b.currency) || b.now.spend - a.now.spend);
-  const selected = route.item ? filtered.find((r) => rowId(r) === route.item) : !narrow && filtered[0];
+  const selected = route.item ? filtered.find((r) => rowId(r) === route.item) : !separateDetail && filtered[0];
   const index = filtered.indexOf(selected);
-  const reading = narrow && route.detail && !!route.item;
   const reset = (fields) => update({ item: "", detail: false, stage: "", ...fields });
   const open = (r) => {
-    if (narrow && !reading) scroll.current = window.scrollY;
+    if (separateDetail && !reading) scroll.current = window.scrollY;
     update({ item: rowId(r), detail: true, stage: "" });
-    if (narrow) window.scrollTo(0, 0);
+    if (separateDetail) window.scrollTo(0, 0);
   };
   const back = () => {
     reset({});
-    if (narrow) requestAnimationFrame(() => window.scrollTo(0, scroll.current));
+    if (separateDetail) requestAnimationFrame(() => window.scrollTo(0, scroll.current));
   };
   const reviewed = last && last.stamp === stamp && list.find((r) =>
     r.done && r.reviewId === last.reviewId && r.signature === last.signature
@@ -358,15 +368,18 @@ export function OptimizeView(
                 {channels[t.provider]} · ยอดรวม {cash(t.spend, t.currency)} · บางวันมีเฉพาะยอดบัญชี
               </p>
             ))}
-          {w.days > 0 && list.length > 0 && !(loading && list.some(r => r.provider === "google")) && (
-            <ComparisonSummary list={list} active={bucket === "gaps"} activeTotal={activeOnly ? common?.total : undefined}
+          {w.days > 0 && (list.length > 0 || reportGaps) && !(loading && list.some(r => r.provider === "google")) && (
+            <ComparisonSummary list={list} active={bucket === "gaps"} report={reportGaps}
               toggle={() => reset({ bucket: bucket === "gaps" ? "all" : "gaps" })} />
           )}
           {pendingGoogle && <p className="cw-caption">รอซิงก์แคมเปญ Google ที่เปิดอยู่ก่อนเลือกช่วงร่วม</p>}
           {common && (
-            <ActiveWindow plan={common} applied={activeOnly && bucket === "all"} onApply={applyPreset} />
+            <ActiveWindow plan={common} applied={activeOnly && (bucket === "all" || gapView)}
+              showPending={!reportGaps || (!activeOnly && !showGaps)} onApply={applyPreset} />
           )}
-          <div className="ox-ribbon">
+          {showGaps ? (
+            <ComparisonGaps report={reportGaps} days={w.days} brands={brandMap} open={open} onOpen={onOpen} />
+          ) : <div className="ox-ribbon">
             <div className="cw-tabs" role="group" aria-label="กรองรายการวิเคราะห์">
               {buckets.map(([k, label, count]) => (
                 <button
@@ -378,7 +391,7 @@ export function OptimizeView(
                 </button>
               ))}
             </div>
-          </div>
+          </div>}
         </>
       )}
       {reviewed && (!team || reviewed.reviewer?.canUndo) && (
@@ -389,11 +402,13 @@ export function OptimizeView(
           </button>
         </div>
       )}
-      {(!filtered.length || (route.item && !selected)) && (
+      {!showGaps && (!filtered.length || (route.item && !selected)) && (
         <div className="cx-empty">
           <h3>
             {route.item
               ? "แคมเปญนี้ไม่อยู่ในรายการที่เลือก"
+              : reportGaps?.missing && !list.length
+              ? "ยังไม่มีรายงานวันเต็มในช่วงนี้"
               : !w.days
               ? snapshot.failed ? "ยังยืนยันการเปลี่ยนแปลงไม่ได้" : snapshot.pending ? "กำลังตรวจสอบ" : "ยังไม่พบแคมเปญที่ปรับวันนี้"
               : bucket !== "all"
@@ -424,7 +439,7 @@ export function OptimizeView(
           )}
         </div>
       )}
-      {filtered.length > 0 && (!route.item || selected) && (
+      {!showGaps && filtered.length > 0 && (!route.item || selected) && (
         <div className={"cw-split" + (reading ? " is-reading" : "")}>
           {!reading && (
             <Queue list={filtered} selected={selected} open={open} brands={brandMap} single={scope.length === 1} />
@@ -432,7 +447,7 @@ export function OptimizeView(
           {selected && (!narrow || reading) && (
             <article className="ox-pane">
               <div className="ox-pager">
-                {narrow
+                {reading
                   ? (
                     <button className="cw-link" onClick={back}>
                       <ArrowLeft size={16} />กลับรายการ

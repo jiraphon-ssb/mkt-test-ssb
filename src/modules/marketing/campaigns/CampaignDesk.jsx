@@ -115,13 +115,13 @@ export function CampaignDesk(props) {
   const scoped = useMemo(() => filtered.filter((n) => n.kind === kind), [filtered, kind]);
   const campaign = inventory.roots.find((n) => n.c === fc);
   const subgroup = campaign?.children.find((n) => n.kind === "adset" && n.s === fs);
-  const changeScope = (fields, focusItem = "", { push = !!focusItem } = {}) => {
+  const changeScope = (fields, focusItem = "", { push = !!focusItem, bucket } = {}) => {
     const accountChange = "channel" in fields || "brand" in fields;
     setFilters({
       ...fields,
       ...(accountChange ? { fc: "", fs: "" } : {}),
       ...closedDetail,
-      ...panelFields({ page: screen, sort: route.sort, ...(quickBudget ? { budget: true } : {}),
+      ...panelFields({ page: screen, sort: route.sort, bucket, ...(quickBudget ? { budget: true } : {}),
         ...(focusItem ? { item:focusItem, detail:true } : {}) }),
     }, { push });
     changeTable({ ...desk, picks: [] });

@@ -91,10 +91,10 @@ export function comparisonInfo(row, w, selection, accounts) {
   const start = launch && ![...observed].some(d => d < launch) ? launch : null;
   const reasons = [];
   const issue = row.sourceIssue || calendarIssue(w) || (row.stale && "ต้องตรวจสถานะการซิงก์") ||
-    (row.mixed && row.title) || row.previousEventIssue || (row.now.provisional || row.prev.provisional ? "มีข้อมูลที่ยังไม่เต็มวัน" : null);
+    (row.mixed && row.title) || row.previousEventIssue || (row.now?.provisional || row.prev?.provisional ? "มีข้อมูลที่ยังไม่เต็มวัน" : null);
   if (issue) reasons.push(issue);
   if (start && missing.some(d => d < start)) {
-    reasons.push("แคมเปญเริ่ม " + dayText(start) + (start > w.until ? " หลังจบช่วงก่อน" : " ระหว่างช่วงก่อน"));
+    reasons.push("แคมเปญเริ่ม " + dayText(start) + (start > w.end ? " หลังช่วงที่เลือก" : start > w.until ? " หลังจบช่วงก่อน" : " ระหว่างช่วงก่อน"));
   }
   const account = accounts?.get(accountKey(row.provider, row.brandId, row.account));
   const afterStart = missing.filter(d => !start || d >= start);
@@ -111,7 +111,7 @@ export function comparisonInfo(row, w, selection, accounts) {
     } else if (!missing.length) reasons.push("มีรายงานครบวัน แต่ยังยืนยันชนิดผล จำนวนผล หรือค่าแอดได้ไม่ครบ");
     else reasons.push("ไม่พบรายงานรายวันของรายการนี้ ตรวจประวัติการส่งโฆษณาและการซิงก์");
   }
-  return { now, prev, kind, reasons, pair: availableWindow(row, w, cards) };
+  return { now, prev, kind, reasons, start, fileDays, pair: availableWindow(row, w, cards) };
 }
 
 // Explain a fall in units without attributing causality or double-counting the parent.
