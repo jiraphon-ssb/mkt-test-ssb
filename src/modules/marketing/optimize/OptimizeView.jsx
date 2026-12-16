@@ -24,7 +24,8 @@ import { LEVELS, lowVolumeSignal, SIGNALS } from "../campaigns/campaignInsights.
 import { useReviewRows } from "./useOptimizeTeam.js";
 import { ActionLog } from "./ActionLog.jsx";
 import { accountEvidence, comparisonInfo } from "./queueGuidance.js";
-import { ComparisonSummary, QueueCoverage } from "./ComparisonCoverage.jsx";
+import { ActiveWindow, ComparisonSummary, QueueCoverage } from "./ComparisonCoverage.jsx";
+import { activeComparison } from "./activeComparison.js";
 import "./workbench.css";
 
 const pendingRule = (row) => !row.done && row.signals.length > 0;
@@ -174,6 +175,18 @@ export function OptimizeView(
   const scope = useMemo(() => brands.filter((b) => brand === "all" || b.id === brand), [brands, brand]);
   const brandMap = useMemo(() => new Map(scope.map((b) => [b.id, b])), [scope]);
   const { report, loading, google, linked, matched, retry, cards, only, available, conflicts } = sources;
+  // Campaign status and ad/ad-set status are different filters. Only offer the
+  // shortcut at campaign level, before queue buckets and review rules are applied.
+  const canCompareActive = !tab && !fc && !fs && status !== "paused" && !snapshot.failed &&
+    !(loading && ["all", "Google Ads"].includes(channel));
+  // Live-only Google rows do not survive the active inventory filter. Do not
+  // offer a shortcut that would silently lose a campaign known to be running.
+  const pendingGoogle = canCompareActive && ["all", "Google Ads"].includes(channel) &&
+    only.some(c => ["ENABLED", "ACTIVE"].includes(c.liveStatus) && brandMap.has(c.brand_id) &&
+      [brandMap.get(c.brand_id).name, c.campaign, c.campaign_id].join(" ").toLocaleLowerCase().includes(q.trim().toLocaleLowerCase()));
+  const common = useMemo(() => canCompareActive && !pendingGoogle ? activeComparison({
+    roots: selection.roots.values(), w, connections: ads.connections, demo,
+  }) : null, [canCompareActive, pendingGoogle, selection, w, ads.connections, demo]);
   const { rows: base, totals } = useMemo(() => {
     const options = { connections: ads.connections, snapshots: ads.metaBudgets, brands: scope, w, demo };
     const saved = analyze({
@@ -224,6 +237,12 @@ export function OptimizeView(
       n || k === bucket || k === "all"
     );
   const filtered = list.filter((r) => match(r, bucket));
+  const activeOnly = status === "active" && !route.level && !route.reason;
+  const applyCommon = () => {
+    const { from, to } = common.pair;
+    const range = common.current ? {} : { period: "custom", compare: "previous", from, to, span: "" };
+    changeScope({ ...range, status: "active" }, "", { push: true });
+  };
   if (route.sort === "name") filtered.sort((a, b) => a.name.localeCompare(b.name, "th"));
   if (route.sort === "spend") filtered.sort((a, b) => a.currency?.localeCompare(b.currency) || b.now.spend - a.now.spend);
   const selected = route.item ? filtered.find((r) => rowId(r) === route.item) : !narrow && filtered[0];
@@ -339,8 +358,13 @@ export function OptimizeView(
               </p>
             ))}
           {w.days > 0 && list.length > 0 && !(loading && list.some(r => r.provider === "google")) && (
-            <ComparisonSummary list={list} active={bucket === "gaps"}
+            <ComparisonSummary list={list} active={bucket === "gaps"} activeTotal={activeOnly ? common?.total : undefined}
               toggle={() => reset({ bucket: bucket === "gaps" ? "all" : "gaps" })} />
+          )}
+          {pendingGoogle && <p className="cw-caption">รอซิงก์แคมเปญ Google ที่เปิดอยู่ก่อนเลือกช่วงร่วม</p>}
+          {common && (
+            <ActiveWindow plan={common} applied={activeOnly && bucket === "all" && common.current}
+              onApply={applyCommon} />
           )}
           <div className="ox-ribbon">
             <div className="cw-tabs" role="group" aria-label="กรองรายการวิเคราะห์">

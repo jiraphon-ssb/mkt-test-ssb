@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { CalendarCheck, Check } from "lucide-react";
 import { Button } from "../../../foundation/design/controls.jsx";
 import { Dropdown } from "../ui/Dropdown.jsx";
 import { spanText } from "../campaigns/campaignInsights.js";
@@ -6,13 +7,13 @@ import { adjacentPair, dateSpans } from "./queueGuidance.js";
 
 const labels = { prev: "ขาดเฉพาะช่วงก่อน", now: "ขาดเฉพาะช่วงล่าสุด", both: "ขาดทั้งสองช่วง", other: "ต้องตรวจข้อมูล" };
 
-export function ComparisonSummary({ list, active, toggle }) {
+export function ComparisonSummary({ list, active, toggle, activeTotal }) {
   const counts = { prev: 0, now: 0, both: 0, other: 0 };
   for (const r of list) if (r.gap) counts[r.gap.kind]++;
   const ready = list.filter(r => r.comparable).length;
   return (
     <div className="ox-coverage-summary">
-      <strong>เทียบเต็มช่วง {ready}/{list.length} แคมเปญ</strong>
+      <strong>เทียบเต็มช่วง {ready}/{activeTotal ?? list.length} แคมเปญ{activeTotal ? "ที่เปิดอยู่" : ""}</strong>
       {(ready < list.length || active) && (
         <button className="cw-link" aria-pressed={active} onClick={toggle}>
           {active ? "กลับไปดูทั้งหมด" : "ดู " + (list.length - ready) + " ที่ยังเทียบไม่ได้"}
@@ -22,6 +23,66 @@ export function ComparisonSummary({ list, active, toggle }) {
         <span key={key}>{labels[key]} <b>{n}</b></span>
       ))}</div>}
     </div>
+  );
+}
+
+function PendingCampaigns({ plan }) {
+  const { waiting, blocked, unknown } = plan;
+  const issues = [
+    ...waiting,
+    ...blocked.map(node => ({ node, reason: "ต้องตรวจข้อมูลต้นทาง" })),
+    ...unknown.map(node => ({ node, reason: "ยังไม่ทราบสถานะเปิดปิด" })),
+  ];
+  if (!issues.length) return null;
+  return (
+    <details className="ox-pending">
+      <summary>
+        {waiting.length > 0 && <span>รอข้อมูล {waiting.length}</span>}
+        {blocked.length > 0 && <span>ต้องตรวจข้อมูล {blocked.length}</span>}
+        {unknown.length > 0 && <span>ไม่นับกลุ่มที่ไม่ทราบสถานะ {unknown.length}</span>}
+      </summary>
+      <ul>
+        {issues.map(({ node, reason }) => (
+          <li key={node.id}>
+            <span>{[node.brand, node.platform, node.accountLabel, node.name].filter(Boolean).join(" · ")}</span>
+            <strong>{reason}</strong>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+export function ActiveWindow({ plan, applied, onApply }) {
+  const { pair, total, count, blocked } = plan;
+  if (!total) return <p className="cw-caption">ยังยืนยันสถานะเปิดปิดไม่ได้ จึงยังเลือกช่วงร่วมไม่ได้</p>;
+  if (applied && !plan.waiting.length) return null;
+  return (
+    <section className="ox-common" aria-label="ช่วงเปรียบเทียบแคมเปญที่เปิดอยู่">
+      <div className="ox-common-main">
+        {!applied && <strong>เปิดอยู่ {total} แคมเปญ</strong>}
+        {applied ? (
+          <span className="ox-common-applied"><Check size={16} aria-hidden="true" />ใช้ช่วงร่วมแล้ว</span>
+        ) : pair ? (
+          <div className="ox-window-dates">
+            <span>{spanText(pair.from, pair.to)}</span>
+            <span>เทียบ {spanText(pair.before, pair.until)}</span>
+            <span>· ช่วงละ {pair.days} วัน</span>
+          </div>
+        ) : (
+          <span>{blocked.length ? "ตรวจข้อมูลต้นทางก่อนเลือกช่วงร่วม" : !count
+            ? "ต้องมีข้อมูลวันเต็มอย่างน้อย 2 วันต่อแคมเปญ"
+            : "ยังไม่มีช่วงที่ข้อมูลครบตรงกัน"}</span>
+        )}
+        {pair && !applied && (
+          <Button variant="primary" className="cw-btn" onClick={onApply}>
+            <CalendarCheck size={17} aria-hidden="true" />
+            เทียบพร้อมกัน {count} แคมเปญ
+          </Button>
+        )}
+      </div>
+      <PendingCampaigns plan={plan} />
+    </section>
   );
 }
 

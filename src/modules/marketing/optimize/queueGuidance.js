@@ -6,23 +6,30 @@ export function adjacentPair(to, days) {
   return { from: addDays(to, 1 - days), to, before: addDays(to, 1 - 2 * days), until: addDays(to, -days), days };
 }
 
+// One entry per campaign day. Keep unusable days in the map so another ad on
+// the same day cannot turn an incomplete measurement into a complete one.
+export function comparisonDays(cards, provider, w, demo = false) {
+  const byDay = new Map();
+  for (const c of cards) {
+    const day = demo ? factDay(c) : c.fact_date;
+    if (!day || c.account_level || day > w.end || day < w.before || day >= w.today) continue;
+    const unit = provider === "google" ? "conversions" : c.result_event ?? c.metrics?.result_event ?? (demo ? "demo" : null);
+    const valid = unit && (!provider || demo || eventOf(provider, unit)) && !c.provisional && !c.sourceIssue && !c.live &&
+      c.result_verified !== false && (provider !== "openai" || demo || c.result_verified === true) && !c.syncHeld &&
+      [c.metrics?.spend, c.metrics?.leads].every(n => Number.isFinite(n) && n >= 0);
+    const key = valid ? JSON.stringify([unit, c.currency ?? "THB"]) : null;
+    const prev = byDay.get(day);
+    byDay.set(day, prev === undefined || prev === key ? key : null);
+  }
+  return byDay;
+}
+
 // Candidate only. The normal report rechecks Google, the date windows and source status.
 export function availableWindow(row, w, cards = row.node?.cards) {
   if (!cards || !w.days || w.invalid || row.comparable || row.stale || row.syncHeld || row.sourceIssue || row.liveOnly) return null;
-  const byDay = new Map();
-  let end = "";
-  for (const c of cards) {
-    if (!c.fact_date || c.account_level || c.fact_date > w.end || c.fact_date < w.before) continue;
-    const unit = row.provider === "google" ? "conversions" : c.result_event ?? c.metrics?.result_event;
-    const valid = unit && (!row.provider || eventOf(row.provider, unit)) && !c.provisional && !c.sourceIssue &&
-      c.result_verified !== false && (row.provider !== "openai" || c.result_verified === true) && !c.syncHeld &&
-      [c.metrics?.spend, c.metrics?.leads].every(n => Number.isFinite(n) && n >= 0);
-    const key = valid ? JSON.stringify([unit, c.currency ?? "THB"]) : null;
-    const prev = byDay.get(c.fact_date);
-    byDay.set(c.fact_date, prev === undefined || prev === key ? key : null);
-    // A paused campaign can end before the report. Never skip a failed check on its last recorded day.
-    if (c.fact_date > end) end = c.fact_date;
-  }
+  const byDay = comparisonDays(cards, row.provider, w);
+  // A paused campaign can end before the report. Never skip a failed check on its last recorded day.
+  const end = [...byDay.keys()].sort().at(-1);
   if (!end || end < w.start) return null;
   let length = 0;
   const last = byDay.get(end);
@@ -49,7 +56,7 @@ function side(start, days, observed) {
   return { start, end: addDays(start, days - 1), days, count: days - missing.length, missing };
 }
 
-function startDay(value) {
+export function startDay(value) {
   if (typeof value !== "string") return null;
   if (/(?:Z|[+-]\d\d:?\d\d)$/.test(value) && Number.isFinite(Date.parse(value))) return bangkok(new Date(value));
   const day = value.slice(0, 10);

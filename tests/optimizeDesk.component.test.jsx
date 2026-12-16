@@ -129,16 +129,74 @@ afterEach(() => {
   localStorage.clear();
   vi.clearAllMocks();
 });
+const location = () => new URLSearchParams(screen.getByTestId("query").textContent);
+function Controls() {
+  const navigate = useNavigate();
+  return <><output data-testid="query">{useLocation().search}</output><button onClick={() => navigate(-1)}>Back</button></>;
+}
+it("applies one shared range across queue buckets and preserves brand, channel, search and the original view on Back", async () => {
+  const copy = (id, name, length) => cards.slice(-length).map(c =>
+    ({ ...c, id:id + c.id, campaign_id:id, campaign:name }));
+  ads.cards = [
+    ...cards, ...copy("b","Summer II",5), ...copy("c","Summer paused",2),
+    ...copy("d","Summer unknown",3), ...copy("other","Winter",2),
+  ];
+  const snap = (id, name, status = "ACTIVE") => ({
+    connection_id:"m", campaign_id:id, level:"campaign", object_id:id, object_name:name,
+    observed_at:w.today+"T02:00Z", settings:{ status },
+  });
+  settingSnapshots.mockResolvedValue([
+    snap("a","Summer"), snap("b","Summer II"), snap("c","Summer paused","PAUSED"),
+    snap("new","Summer new"), snap("other","Winter"),
+  ]);
+  render(<MemoryRouter initialEntries={["/mkt/campaigns?panel=optimize&period=7d&brand=b_td&channel=Meta%20Ads&q=Summer"]}>
+    <CampaignsView /><Controls />
+  </MemoryRouter>);
+  await screen.findByRole("button", { name:"เทียบพร้อมกัน 2 แคมเปญ" });
+  const region = screen.getByRole("region", { name:"ช่วงเปรียบเทียบแคมเปญที่เปิดอยู่" });
+  expect(region.textContent).toMatch(/เปิดอยู่ 3 แคมเปญ.*ช่วงละ 2 วัน.*รอข้อมูล 1.*ไม่ทราบสถานะ 1/);
+  fireEvent.click(within(region).getByText("รอข้อมูล 1"));
+  expect(region.textContent).toContain("Summer new");
+  expect(location().get("period")).toBe("7d");
+  click(/ดู .*ที่ยังเทียบไม่ได้/);
+  const original = location().get("context");
+  expect(original).toContain("gaps");
+  click("เทียบพร้อมกัน 2 แคมเปญ");
+  expect(Object.fromEntries(location())).toMatchObject({
+    period:"custom",from:day(12),to:day(13),brand:"b_td",channel:"Meta Ads",q:"Summer",panel:"optimize",status:"active",
+  });
+  expect(location().has("context")).toBe(false);
+  await screen.findByText("เทียบเต็มช่วง 2/3 แคมเปญที่เปิดอยู่");
+  expect([...document.querySelectorAll(".ox-item b")].map(el => el.textContent).sort()).toEqual(["Summer", "Summer II"]);
+  expect(screen.getByText("ใช้ช่วงร่วมแล้ว")).toBeTruthy();
+  expect(screen.getByText("รอข้อมูล 1")).toBeTruthy();
+  click("Back");
+  expect(location().get("period")).toBe("7d");
+  expect(location().has("status")).toBe(false);
+  expect(location().get("context")).toBe(original);
+  await screen.findByRole("button", { name:"เทียบพร้อมกัน 2 แคมเปญ" });
+});
+it("cannot drop an enabled Google campaign available only in the live report", async () => {
+  ads.cards = cards;
+  settingSnapshots.mockResolvedValue([{
+    connection_id:"m", campaign_id:"a", level:"campaign", object_id:"a", object_name:"Summer",
+    observed_at:w.today + "T00:00Z", settings:{status:"ACTIVE"},
+  }]);
+  googleReports.mockResolvedValue({
+    connected:true, connection, range:{ startDate:w.start, endDate:w.end },
+    result:{daily:{rows:[{ id:"live", name:"Search", status:"ENABLED", day:w.end, spend:90, conversions:2 }]}},
+  });
+  view();
+  await screen.findByText(/รอซิงก์แคมเปญ Google ที่เปิดอยู่/);
+  expect(screen.queryByRole("button", {name:/เทียบพร้อมกัน/})).toBeNull();
+  click("Meta Ads");
+  await screen.findByRole("button", { name:"เทียบพร้อมกัน 1 แคมเปญ" });
+});
 it("filters incomplete campaigns and only applies the chosen complete pair on click, keeping focus and Back", async () => {
   ads.cards = [
     ...cards,
     ...cards.slice(5).map(c => ({ ...c, id:"short-" + c.id, campaign_id:"short", campaign:"Short" })),
   ];
-  const location = () => new URLSearchParams(screen.getByTestId("query").textContent);
-  function Controls() {
-    const navigate = useNavigate();
-    return <><output data-testid="query">{useLocation().search}</output><button onClick={() => navigate(-1)}>Back</button></>;
-  }
   render(<MemoryRouter initialEntries={["/mkt/campaigns?panel=optimize&period=7d&brand=b_td&channel=Meta%20Ads"]}>
     <CampaignsView /><Controls />
   </MemoryRouter>);
