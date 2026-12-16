@@ -25,7 +25,7 @@ const changePct = (c) => {
   return p == null ? "" : signedPct(p);
 };
 const related = (a, b) => a && b && (a === b || a.parent === b || b.parent === a || a.campaign === b || b.campaign === a);
-export function CampaignHistory({ events, inventory, route, update, go, onOpen, through, today, connections, scoped }) {
+export function CampaignHistory({ events, inventory, route, update, go, onOpen, through, today, connections, scoped, team }) {
   const scope = route.scoped
     ? scoped
     : (route.ids?.length ? route.ids : (route.item ? [route.item] : [])).map((id) => inventory.index.get(id)).filter(
@@ -114,6 +114,7 @@ export function CampaignHistory({ events, inventory, route, update, go, onOpen, 
           options={DAYS.map((n) => [n, "ก่อนและหลัง " + n + " วัน"])}
         />
       </div>
+      {events.length > 0 && <p className="cw-caption">เปลี่ยนค่าที่ติดตามได้ {list.filter(e => e.changes.some(isIntervention)).length} รายการ · ข้อมูลอ้างอิง {list.filter(e => !e.changes.some(isIntervention)).length} รายการ</p>}
       {!event
         ? (
           <Empty title={targeted ? "ไม่พบเหตุการณ์ที่เลือกในขอบเขตนี้" : "ยังไม่มีประวัติการเปลี่ยนแปลงในขอบเขตนี้"}>
@@ -147,7 +148,7 @@ export function CampaignHistory({ events, inventory, route, update, go, onOpen, 
                         {e.node.name}
                       </span>
                       {e.changes.length === 1 && <small>{e.changes[0].a} → {e.changes[0].b}</small>}
-                      <small>{nodeWord(e.node)} · {e.node.platform}{e.node.accountId && " · บัญชี " + e.node.accountId}</small>
+                      <small>{nodeWord(e.node)} · {e.node.platform} · {e.node.brand}{e.node.accountLabel && " · " + e.node.accountLabel}</small>
                     </span>
                   </button>
                 ))}
@@ -156,7 +157,10 @@ export function CampaignHistory({ events, inventory, route, update, go, onOpen, 
             <article>
               <NodeHead node={event.node} onOpen={onOpen} back={() => update({ detail: false })} />
               <p className="cw-detected">
-                <Clock size={14} aria-hidden="true" />ตรวจพบเมื่อ {settingTime(event.at)}
+                <Clock size={14} aria-hidden="true" />{event.manual ? <>{event.manual.name} · ปรับ {dayText(event.day)}
+                  {event.manual.canUndo && <button className="cw-link" disabled={team?.saving} onClick={async () => {
+                    if (window.confirm("ยกเลิกบันทึกการปรับนี้ของทีม?") && await team.refresh("void", { id:event.manual.id })) clear();
+                  }}>ยกเลิกบันทึก</button>}</> : <>ตรวจพบเมื่อ {settingTime(event.at)}</>}
                 {event.note && <>· {event.note}</>}
               </p>
               <dl className="cw-change">

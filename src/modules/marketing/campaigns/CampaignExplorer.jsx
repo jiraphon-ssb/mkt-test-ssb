@@ -25,7 +25,7 @@ function Branch({ node, selectedId, expanded, filtering, toggle, onSelect }) {
         {open ? <ChevronDown size={13} aria-hidden="true" /> : <ChevronRight size={13} aria-hidden="true" />}
       </button> : <span className="cx-leaf-space" />}
       <button type="button" className="cx-tree-label" aria-label={`ดูการตั้งค่า${nodeWord(node)} ${node.name}`} aria-current={node.id === selectedId ? "page" : undefined} onClick={() => onSelect(node)}>
-        <NodeIcon node={node} /><span><b>{node.name}</b>{node.kind === "campaign" && <small>{[node.accountId, node.brand, node.platform].filter(Boolean).join(" · ")}</small>}</span>
+        <NodeIcon node={node} /><span><b>{node.name}</b>{node.kind === "campaign" && <small>{[node.brand, node.platform, node.accountLabel].filter(Boolean).join(" · ")}</small>}</span>
         {node.children.length > 0 && <small className="cx-child-count">{node.children.length}</small>}
       </button>
     </div>
@@ -115,7 +115,7 @@ export function CampaignExplorer({ inventory, selected, filters, onSelect, onLis
       {selected ? <>
         <nav className="cx-crumbs" aria-label="ต้นทาง">
           <span>{selected.brand}</span>
-          {selected.accountId && <span>· บัญชี {selected.accountId}</span>}
+          {selected.accountLabel && <span>· {selected.accountLabel}</span>}
           {ancestors.map((n) => <span key={n.id}><ChevronRight size={12} aria-hidden="true" /><button type="button" onClick={() => select(n)}>{n.name}</button></span>)}
         </nav>
         <div className="cx-kind"><span>{nodeWord(selected)}</span><span aria-hidden="true">·</span><Status status={selected.status} /></div>

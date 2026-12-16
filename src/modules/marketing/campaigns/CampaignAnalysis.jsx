@@ -130,7 +130,7 @@ export function NodeHead({ node, onOpen, back }) {
       </div>
       <h2>{node.name}</h2>
       <small>
-          {[node.brand, node.accountId && "บัญชี " + node.accountId, node.parent && node.campaign.name, node.parent?.kind === "adset" && node.parent.name].filter(Boolean).join(
+          {[node.brand, node.accountLabel, node.parent && node.campaign.name, node.parent?.kind === "adset" && node.parent.name].filter(Boolean).join(
           "  /  ",
         )}
       </small>

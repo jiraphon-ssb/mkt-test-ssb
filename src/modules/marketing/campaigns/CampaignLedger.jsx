@@ -114,6 +114,7 @@ export function CampaignLedger(
   const nameBlock = (node, incomplete, coverage) => {
     const path = [
       node.brand,
+      node.accountLabel,
       node.kind === "campaign" ? node.platform : node.campaign.name,
       node.parent?.kind === "adset" && node.parent.name,
     ].filter(Boolean).join(" · ");
@@ -140,7 +141,7 @@ export function CampaignLedger(
           <span className="cg-meta">
             {phone && node.kind !== "campaign" ? (
               <small className="cg-path" title={path}>
-                <span>{!filters.brand || filters.brand === "all" ? `${node.brand} · ` : ""}<UnitText>{node.campaign.name}</UnitText></span>
+                <span>{!filters.brand || filters.brand === "all" ? `${node.brand} · ` : ""}{node.accountLabel && node.accountLabel + " · "}<UnitText>{node.campaign.name}</UnitText></span>
                 {node.parent?.kind === "adset" && <span><ArrowRight size={12} aria-hidden="true" /><UnitText>{node.parent.name}</UnitText></span>}
               </small>
             ) : <small title={path}>{path}</small>}

@@ -37,10 +37,12 @@ export function inventoryStatus(node) {
 
 export function buildCampaignInventory(
   cards,
-  { brands = [], selectedBrand = "all", campaignBudgets = null, snapshots = [], connections = [], channel = "all", demoDay = null } =
+  { brands = [], selectedBrand = "all", campaignBudgets = null, snapshots = [], connections = [], channel = "all", demoDay = null, resultRange = null } =
     {},
 ) {
   const profiles = profileIndex(snapshots);
+  // Keep inventory across dates, but label only the period on screen.
+  const reportCards = resultRange ? new Set(adFactRows(cards, resultRange)) : null;
   const names = new Map(brands.map((b) => [b.id, b.name]));
   const accounts = new Map(
     (connections ?? []).filter((c) =>
@@ -86,7 +88,7 @@ export function buildCampaignInventory(
     };
     node.campaign = campaign ?? node;
     node.currency = currencyOf(rows.length ? rows : [basis]);
-    const labels = new Set(rows.map((r) => r.result_label ?? r.metrics?.result_label).filter(Boolean));
+    const labels = new Set(rows.filter((r) => !reportCards || reportCards.has(r)).map((r) => r.result_label ?? r.metrics?.result_label).filter(Boolean));
     node.resultLabel = labels.size > 1 ? "ผลลัพธ์หลายประเภท" : [...labels][0];
     node.snapshots = node.externalId ? profiles.get(snapshotKey(node.connectionId, kind, node.externalId)) ?? [] : [];
     if (demoDay && !node.snapshots.length) {
@@ -154,6 +156,26 @@ export function buildCampaignInventory(
       };
       const node = make(path, kind, row.object_name || row.object_id, [], parent, parent?.campaign, basis);
       (parent ? parent.children : roots).push(node);
+    }
+  }
+  // Disambiguate sibling accounts without displaying the provider's account number.
+  const scopeKey = n => JSON.stringify([n.brandId, n.platform]);
+  const accountsByBrand = new Map();
+  const collect = (scope, id) => {
+    if (!id) return;
+    if (!accountsByBrand.has(scope)) accountsByBrand.set(scope, new Set());
+    accountsByBrand.get(scope).add(id);
+  };
+  for (const link of accounts.values()) {
+    const platform = ADS_PROVIDERS.find(p => p.id === link.provider)?.name;
+    collect(scopeKey({ brandId:link.brand_id, platform }), link.id);
+  }
+  for (const root of roots) collect(scopeKey(root), root.connectionId || root.accountId);
+  for (const node of index.values()) {
+    const ids = accountsByBrand.get(scopeKey(node));
+    if (ids?.size > 1) {
+      const i = [...ids].sort().indexOf(node.connectionId || node.accountId);
+      if (i >= 0) node.accountLabel = "บัญชี " + (i < 26 ? String.fromCharCode(65 + i) : String(i + 1));
     }
   }
   roots.sort((a, b) =>

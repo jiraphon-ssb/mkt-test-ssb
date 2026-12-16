@@ -70,7 +70,18 @@ export function changeRestriction({ changes, overlap }, { incompatible, pending,
 
 // The sync already stores distinct versions. Derive the log from those durable records,
 // including objects with no spend. Never use a missing field or a first sighting as a change.
-export function trackChanges({ snapshots, connections, brands, budgets = [] }) {
+export const actionNames = { budget:"งบ", creative:"ชิ้นงาน", target:"กลุ่มเป้าหมาย", delivery:"การส่งโฆษณา", offer:"ข้อเสนอ" };
+export function teamEvents(inventory, actions = []) {
+  const roots = new Map(inventory.roots.map(n => [campaignKey(n.connectionId, n.externalId), n]));
+  return actions.flatMap(a => {
+    const node = roots.get(campaignKey(a.account,a.campaign));
+    if (!node || !actionNames[a.kind]) return [];
+    return [{ id:"team-" + a.id, node, at:a.at, day:a.day, manual:a,
+      changes:[{ key:"team_" + a.kind, label:actionNames[a.kind], a:"ทีมบันทึก", b:a.detail }] }];
+  });
+}
+
+export function trackChanges({ snapshots, connections, brands, budgets = [], manual = [] }) {
   const links = new Map(
     connections.filter((c) =>
       c.status !== "disabled" && Object.hasOwn(channels, c.provider) &&
@@ -126,14 +137,23 @@ export function trackChanges({ snapshots, connections, brands, budgets = [] }) {
       batches.get(id).changes.push({ key: field.key, label: field.label, level: node.kind, objectId: node.externalId });
     }
   }
-  for (const item of batches.values()) {
+  for (const event of manual) {
+    const link = links.get(event.node.connectionId);
+    if (!link) continue;
+    const a = event.manual;
+    batches.set(event.id, { id:event.id, at:event.at, day:event.day, provider:link.provider,
+      account:a.account, campaign:a.campaign, brandId:link.brand_id, name:event.node.name, manual:a,
+      changes:event.changes.map(c => ({ ...c, level:"campaign", objectId:a.campaign })), overlap:false });
+  }
+  const events = [...batches.values()].sort((a,b) => b.day.localeCompare(a.day) || b.at.localeCompare(a.at));
+  for (const item of events) {
     if (!item.changes.some(isIntervention)) continue;
     const key = campaignKey(item.account, item.campaign);
     const adjacent = last.get(key);
     if (adjacent && adjacent.day <= addDays(item.day, 7)) adjacent.overlap = item.overlap = true;
     last.set(key, item);
   }
-  return { events: [...batches.values()], coverage };
+  return { events, coverage };
 }
 
 export function followUp(item, campaigns, today) {

@@ -139,6 +139,7 @@ it("keeps live-only campaigns separate, filters by platform, matches web evidenc
   expect(screen.queryByText("Summer", { selector: ".ox-item b" })).toBeNull();
   click(/^2.*ตรวจเส้นทาง/);
   expect(screen.getByText("Keyword")).toBeTruthy();
+  expect(screen.getByText(/เฉพาะรายงาน Google · ยังไม่มีข้อมูลซิงก์สำหรับตรวจเทียบ/)).toBeTruthy();
   expect(screen.queryByText("Wrong")).toBeNull();
   expect(screen.getByText(/134 เซสชัน/)).toBeTruthy();
   click(/ดูจุดคุ้มทุน/);
@@ -197,6 +198,8 @@ it("shows spend and labels the daily results when Meta switches from chats to le
     ...c, result_verified: true, result_event: i < 10 ? c.result_event : "lead", result_label: i < 10 ? "เริ่มแชท" : "Lead",
   }));
   view();
+  // The independent Google report may arrive before or after Meta settings.
+  click("Meta Ads");
   await screen.findByText(/มีผลลัพธ์หลายประเภทในช่วงนี้/);
   expect(screen.getByRole("article").textContent).toContain("ค่าแอดช่วงล่าสุด ฿210");
   expect(document.querySelectorAll(".ox-item")).toHaveLength(1);
@@ -296,7 +299,7 @@ it("steps through the filtered queue and keeps the selection in sync with the ke
 it("changes daily measures and retains the raw breakdown", async () => {
   view();
   click("Meta Ads");
-  const cost = screen.getByRole("slider", { name: "ต้นทุนต่อผลรายวัน" });
+  const cost = await screen.findByRole("slider", { name: "ต้นทุนต่อผลรายวัน" });
   expect(cost.getAttribute("aria-valuetext")).toContain("฿15");
   click(/^ค่าแอด.*฿210/);
   const spend = screen.getByRole("slider", { name: "ค่าแอดรายวัน" });

@@ -5,6 +5,7 @@ import { authorizationTokenPatch, tokenCheckDue } from "../_shared/metaTokenDebu
 import { API_SYNC_PROVIDERS, authorizationFailureStatus, collectGoogleFacts, collectMetaFacts, collectOpenAiFacts, emptyResultFilter, pickSyncMode, publicSyncCode, syncFailureStatus, syncWriteCode } from "../_shared/adsSyncJob.js";
 import { refreshGoogleAccessToken } from "../_shared/googleOAuth.js";
 import { syncError, syncRange, todayInTimeZone } from "../_shared/metaInsights.js";
+import { confirmMetaEvents } from "../_shared/adsHistory.js";
 import { validateExplicitRange } from "../_shared/adsBackfill.js";
 import { shouldSyncBudgets, syncCampaignBudgets } from "../_shared/adsBudgetSync.js";
 import { syncAdSettings } from "../_shared/adSettings.js";
@@ -28,11 +29,14 @@ Deno.serve(async (request) => {
   let authorizationId: string | null = null;
   const settingsDeadline = Date.now() + 95_000; // allow time for the RPC and reply inside the 110 s cron request
   let settingsOnly = false;
+  let historyOnly = false;
   try {
     // คนกดเอง = team_lead · pg_cron เรียกผ่าน ads-cron = service role (ไม่มี user ผูกกับ run)
     const auth = isServiceRole(request) ? { db: adminClient(), user: null } : await requireTeamLead(request);
     db = auth.db;
     const body = await request.json().catch(() => ({}));
+    historyOnly = body.mode === "history_check" || body.mode === "history_repair";
+    if (historyOnly && auth.user) return json(request, { error: "SYNC_MODE_INVALID" }, 403);
     settingsOnly = body.mode === "settings_check" || body.mode === "settings_repair";
     if (settingsOnly && auth.user) return json(request, { error: "SYNC_MODE_INVALID" }, 403);
     connectionId = typeof body.connectionId === "string" && UUID.test(body.connectionId) ? body.connectionId : null;
@@ -68,11 +72,60 @@ Deno.serve(async (request) => {
       return json(request, { mode: body.mode, ...settings }, settings.error ? 502 : 200);
     }
 
-    const mode = pickSyncMode(body.mode, connection);
+    const mode = historyOnly ? "backfill" : pickSyncMode(body.mode, connection);
     const config = connection.config ?? {};
     const today = todayInTimeZone(new Date(), connection.timezone);
     // client สั่งเป็นก้อน ≤14 วัน (planSyncJobs) → ไม่ชนเพดาน 546 · ไม่ส่งช่วงมา = โหมดเดิม
     const range = validateExplicitRange(body, today) ?? syncRange(mode, today, config.backfillDays ?? 30);
+
+    if (historyOnly) {
+      // No generic sync side effects, no writes before day-by-day reconciliation.
+      if (!body.from || !body.to || range.from < "2026-11-01" || range.to > "2026-12-15" || range.to >= today ||
+        !["meta", "google"].includes(connection.provider)) throw syncError("SYNC_RANGE_INVALID");
+      const token = await decryptTokenFor(authorization, connection.provider);
+      let history;
+      if (connection.provider === "meta") {
+        history = await collectMetaFacts({ accountId: connection.external_account_id, ...range, config,
+          version: graphVersion(), token, fetch, sleep });
+      } else {
+        const { data: account, error } = await db.from("ad_authorized_accounts")
+          .select("login_customer_id,is_manager").eq("authorization_id", authorization.id)
+          .eq("external_account_id", connection.external_account_id).maybeSingle();
+        if (error || !account || account.is_manager) throw syncError("GOOGLE_MANAGER_ACCOUNT");
+        const fresh = await refreshGoogleAccessToken({ clientId: env("GOOGLE_OAUTH_CLIENT_ID"),
+          clientSecret: env("GOOGLE_OAUTH_CLIENT_SECRET"), refreshToken: token, fetch });
+        history = await collectGoogleFacts({ customerId: connection.external_account_id, ...range, config,
+          accessToken: fresh.accessToken, loginCustomerId: account.login_customer_id ?? null, fetch, sleep });
+      }
+      const days: Record<string, string> = {};
+      const evidence: Record<string, ReturnType<typeof confirmMetaEvents>> = {};
+      for (let date = range.from; date <= range.to; date = new Date(Date.parse(date) + 86400000).toISOString().slice(0, 10)) {
+        const rows = history.facts.filter((r: { fact_date: string }) => r.fact_date === date);
+        const event = history.summary.leadEvent ?? null;
+        const verifyOnly = body.verifyEventOnly === true && connection.provider === "meta";
+        const args = {
+          p_connection: connection.id, p_day: date, p_rows: rows, p_event: event,
+          p_apply: !verifyOnly && body.mode === "history_repair",
+        };
+        const result = await db.rpc("mkt_repair_ad_day", args);
+        if (result.error) return json(request, { error: syncWriteCode(result.error), days, date }, 409);
+        days[date] = result.data;
+        if (verifyOnly && ["cost_conflict","key_conflict","ready"].includes(result.data)) {
+          const old = await db.from("ad_daily_facts").select("*", { count:"exact" })
+            .eq("connection_id", connection.id).eq("level","ad").eq("fact_date",date);
+          if (old.error || !old.data || old.count !== old.data.length) { days[date] = "incomplete"; continue; }
+          const proof = confirmMetaEvents(old.data,rows,event);
+          evidence[date] = proof;
+          if (proof.state !== "events_match") { days[date] = proof.state; continue; }
+          // Keep the old amounts intact. The RPC locks and rechecks the keys, date
+          // and amounts before backing up and attaching the verified result type.
+          const verified = await db.rpc("mkt_repair_ad_day", { ...args, p_rows:old.data, p_apply:body.mode === "history_repair" });
+          if (verified.error) return json(request, { error: syncWriteCode(verified.error), days, date }, 409);
+          days[date] = verified.data;
+        }
+      }
+      return json(request, { mode: body.mode, days, evidence });
+    }
 
     // run ที่ค้าง (function ตายกลางทาง) ปิดเป็น failed ก่อน ไม่งั้น unique index กันรันใหม่ตลอดไป
     await db.from("ad_sync_runs").update({ status: "failed", error_code: "STALE_RUN", finished_at: new Date().toISOString() })
@@ -170,7 +223,7 @@ Deno.serve(async (request) => {
     return json(request, { runId, mode, from: range.from, to: range.to, rowsWritten: written, summary, budgets, settings });
   } catch (error) {
     const code = publicSyncCode(error);
-    if (settingsOnly) return json(request, { error: code }, statusFor(code));
+    if (settingsOnly || historyOnly) return json(request, { error: code }, statusFor(code));
     console.error("[ads-sync]", code, error instanceof Error ? error.message : error, (error as { detail?: string })?.detail ?? "");
     if (db && runId) {
       // A lost RPC response must not turn a committed success or a closed stale run into a new failure.

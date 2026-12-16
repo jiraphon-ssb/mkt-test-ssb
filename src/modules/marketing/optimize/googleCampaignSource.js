@@ -76,7 +76,9 @@ export function googleCampaignSource(cards, report, connection, w) {
     const overlap = synced.filter((c) => c.fact_date >= from);
     const live = latest.get(campaign);
     const reason = discrepancy(overlap, live, w, connection.currency);
-    if (reason) issues.set(campaign, "ยอด Google ไม่ตรงกันระดับแคมเปญ · " + reason);
+    if (reason) issues.set(campaign, reason.startsWith("วันที่มีข้อมูล")
+      ? "ช่วงข้อมูล Google ต่างกัน · " + reason
+      : "ยอด Google ไม่ตรงกันระดับแคมเปญ · " + reason);
   }
   const only = [];
   for (const [campaign, rows] of latest) {
@@ -91,5 +93,6 @@ export function googleCampaignSource(cards, report, connection, w) {
     const liveStatus = latest.get(id(c))?.[0]?.liveStatus;
     return sourceIssue || liveStatus ? { ...c, sourceIssue, liveStatus } : c;
   });
-  return { cards: checked, only, conflicts: issues.size, available: true };
+  const dateGaps = [...issues.values()].filter((issue) => issue.startsWith("ช่วงข้อมูล Google")).length;
+  return { cards: checked, only, conflicts: issues.size, dateGaps, available: true };
 }

@@ -24,7 +24,7 @@ import { rangeDays } from "./comparisonCoverage.js";
 
 function accountLabel(node) {
   if (!node.campaign.externalId && node.cards.some((card) => card.account_id !== node.accountId)) return "หลายบัญชี";
-  return node.accountId ? "บัญชี " + node.accountId : "ไม่ระบุบัญชี";
+  return node.accountLabel || node.brand;
 }
 
 const choiceLabel = (node) => [node.name, node.platform, accountLabel(node)].join(" · ");
@@ -129,7 +129,7 @@ function ComparePicker({ inventory, filtered, route, update, close }) {
             <PlatformIcon channel={n.platform} size={16} />
             <span>
               {n.name}
-              <small>{[n.brand, n.platform, accountLabel(n), n.parent?.name, n.externalId].filter(Boolean).join(" · ")}</small>
+              <small>{[n.brand, n.platform, n.accountLabel, n.parent?.name, n.externalId].filter(Boolean).join(" · ")}</small>
             </span>
           </label>
         ))}

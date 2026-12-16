@@ -113,6 +113,7 @@ export function CampaignsView() {
   const inventory = useMemo(
     () =>
       buildCampaignInventory(sources.cards, {
+        resultRange: v.range,
         brands: v.brands,
         selectedBrand: v.selectedBrand,
         campaignBudgets: budgets,
@@ -123,6 +124,7 @@ export function CampaignsView() {
       }),
     [
       sources.cards,
+      v.range,
       v.brands,
       v.selectedBrand,
       budgets,

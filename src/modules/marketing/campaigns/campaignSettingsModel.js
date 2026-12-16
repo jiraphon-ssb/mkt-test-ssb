@@ -34,7 +34,7 @@ function baseSettings(node, budget, campaignMeta = null) {
     };
     return {
       missing: "ยังไม่มีข้อมูล",
-      reference: [["แบรนด์", node.brand], ["ช่องทาง", node.platform], ["รหัสรายการ", node.externalId], ["รหัสบัญชี", node.accountId]],
+      reference: [["แบรนด์", node.brand], ["ช่องทาง", node.platform], ["รหัสรายการ", node.externalId], ...(node.accountLabel ? [["บัญชีโฆษณา",node.accountLabel]] : [])],
       groups: profileGroups(node).map(([title, keys]) =>
         group(title, keys.map((k) => [PROFILE_FIELDS[k], printable(k, fields[k], node.currency)]))
       ),
@@ -45,14 +45,13 @@ function baseSettings(node, budget, campaignMeta = null) {
   const reference = [
     ["แบรนด์", node.brand],
     ["ช่องทาง", node.platform],
-    ["รหัสบัญชี", node.accountId],
+    ...(node.accountLabel ? [["บัญชีโฆษณา",node.accountLabel]] : []),
     [node.kind === "campaign" ? "Campaign ID" : node.kind === "adset" ? "Ad group ID" : "Ad ID", node.externalId],
   ];
   if (node.kind === "campaign") {
-    const labels = new Set(node.cards.map((c) => c.result_label ?? c.metrics?.result_label).filter(Boolean));
     const values = new Map(
       campaignSettings(
-        { ...campaignMeta, key: node.c, name: node.name, resultLabel: labels.size === 1 ? [...labels][0] : null },
+        { ...campaignMeta, key: node.c, name: node.name, resultLabel: node.resultLabel ?? null },
         budget,
         node.cards,
       ),

@@ -32,10 +32,11 @@ it("ฐานที่มีบิล งบ และประวัติจ�
   const previous = migrations.map((file) => file.slice(0, 14)).filter((v) => v <= "20261008160000" && v !== "20260928120000");
   await withDatabase(existing, async (db) => {
     const report = { ...await inspectSchema(db), read_only: "on", versions: previous };
+    const optimize = ["20261216090000","20261216091000","20261216092000"];
     const plan = reviewMigrations(report, reference);
     expect(plan).toEqual({
       status: "pending", recordExisting: ["20261210090000", "20261210120000", "20261211090000", "20261211120000"],
-      install: ["20260928120000", "20261214090000", "20261214100000", "20261215090000"],
+      install: ["20260928120000", "20261214090000", "20261214100000", "20261215090000", ...optimize],
     });
     // No actions should be suggested when any prerequisite is inconsistent.
     for (const drift of [
@@ -87,17 +88,21 @@ it("ฐานที่มีบิล งบ และประวัติจ�
       await apply(db, root + "20261214100000_mkt_save_ads_control.sql");
       const migration = "20261215090000_customer_segment_goals.sql";
       expect(readFileSync(root + migration, "utf8")).toBe(readFileSync(legacy + "0024_customer_segment_goals.sql", "utf8"));
-      const prior = { ...await inspectSchema(db), read_only: "on", versions: [...previous, ...plan.recordExisting, ...plan.install.slice(0, -1)] };
-      expect(reviewMigrations(prior, reference)).toEqual({ status: "pending", recordExisting: [], install: ["20261215090000"] });
+      const prior = { ...await inspectSchema(db), read_only: "on", versions: [...previous, ...plan.recordExisting, ...plan.install.slice(0, -4)] };
+      expect(reviewMigrations(prior, reference)).toEqual({ status: "pending", recordExisting: [], install: ["20261215090000", ...optimize] });
       await apply(db, root + migration);
       expect((await db.query("select leads_new_target, orders_old_target, deposits_old_target from ad_sales_goals")).rows[0])
         .toEqual({ leads_new_target: null, orders_old_target: null, deposits_old_target: null });
       expect(await state()).toEqual({ anonymous: false, control: true, guarded: true });
+      const ready = { ...await inspectSchema(db), read_only:"on", versions:[...prior.versions, "20261215090000"] };
+      expect(reviewMigrations(ready,reference)).toEqual({status:"pending",recordExisting:[],install:optimize});
+      for (const v of optimize) await apply(db,root + migrations.find(f => f.startsWith(v)));
       const installed = { ...await inspectSchema(db), read_only: "on", versions: [...previous, ...plan.recordExisting, ...plan.install] };
       expect(reviewMigrations(installed, reference)).toEqual({ status: "aligned", recordExisting: [], install: [] });
       expect(await snapshot()).toEqual(before);
     };
     await upgrade();
+    for (const n of ["0027","0026","0025"]) await apply(db,legacy + "rollback/" + n + "_down.sql");
     await apply(db, legacy + "rollback/0024_down.sql");
     await apply(db, legacy + "rollback/0023_down.sql");
     await apply(db, legacy + "rollback/0022_down.sql");

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { webcrypto } from "node:crypto";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
 import { readSession } from "../src/modules/marketing/ui/useReportFilters.js";
 import { readContext } from "../src/modules/marketing/campaigns/campaignNavigation.js";
@@ -50,6 +51,7 @@ vi.mock(
 vi.mock("../src/modules/marketing/ads/useAdsData.js", () => ({ useAdsData: () => ads }));
 vi.mock("../src/modules/marketing/ads/AdsSourceControl.jsx", () => ({ AdsSourceNotice: () => null }));
 vi.mock("../src/modules/marketing/creatives/CreativeMedia.jsx", () => ({ CreativeMedia: () => null }));
+const { apiClient } = await import("../src/foundation/data/apiClient.js");
 const { CampaignsView } = await import("../src/modules/marketing/campaigns/CampaignsView.jsx");
 function NavigationProbe() {
   const { search } = useLocation();
@@ -714,13 +716,14 @@ it.each([false, true])("distinguishes same-name campaigns by platform, account a
       : ".cw-matrix thead th:not(:first-child)")].map((el) => el.textContent);
     const [base, peer] = headers();
     expect([base, peer]).toEqual(expect.arrayContaining([
-      expect.stringMatching(/Meta Ads.*บัญชี 111|บัญชี 111.*Meta Ads/),
-      expect.stringMatching(/Google Ads.*บัญชี 222|บัญชี 222.*Google Ads/),
+      expect.stringContaining("Meta Ads"),
+      expect.stringContaining("Google Ads"),
     ]));
-    expect(headers().find((s) => s.includes("111"))).toContain("แชท");
-    expect(headers().find((s) => s.includes("222"))).toContain("คอนเวอร์ชัน");
+    expect(headers().join(" ")).not.toMatch(/111|222/);
+    expect(headers().find((s) => s.includes("Meta Ads"))).toContain("แชท");
+    expect(headers().find((s) => s.includes("Google Ads"))).toContain("คอนเวอร์ชัน");
     click("ใช้เป็นฐาน");
-    expect(headers()[0]).toContain(peer.includes("111") ? "บัญชี 111" : "บัญชี 222");
+    expect(headers()[0]).toContain(peer.includes("Meta Ads") ? "Meta Ads" : "Google Ads");
   } finally {
     window.matchMedia = original;
   }
@@ -757,6 +760,50 @@ it("opens the existing history for the exact Optimize account and observation", 
 const historyAccounts = ["A", "B"].map((id) => ({
   id, brand_id: "b_td", provider: "meta", currency: "THB", external_account_id: "acct-" + id,
 }));
+it("uses shared review state and a confirmed campaign-day, and logs an edit without touching ads", async () => {
+  vi.stubGlobal("crypto",webcrypto);
+  const state = { canWrite:true,lead:true,version:"v",rules:{min:10,cpl:20,leads:20,linkCpc:15},checks:[],actions:[] };
+  apiClient.ads.optimizeBoard = vi.fn(async (_,action,input) => {
+    if (action==="review") state.checks = [{ ...input, canUndo:true,name:"สมาชิก",at:"2026-12-11T03:00:00Z" }];
+    if (action==="undo") state.checks = [];
+    if (action==="log") state.actions = [{ ...input,id:"id",account:input.connection,canUndo:true,name:"สมาชิก",at:"2026-12-11T03:00:00Z" }];
+    return {...state};
+  });
+  apiClient.ads.campaignOutcomes = vi.fn(async () => [{day:"2026-12-10",valid:true,source:"crm",quality:true,split:true,spend:200,
+    record:{ version:"a",reference:"CRM-1",orders:2,new_orders:1,gross:500,new_gross:300,refunds:20,costs:125,qualified:3 }}]);
+  try {
+    ads = { source:"meta_pilot",pilot:{status:"ready"},connections:[{...historyAccounts[0],status:"connected",last_success_at:"2026-12-11T02:00:00Z"}],
+      cards:cards.filter(c=>c.campaign==="North").map(c=>({...c,connection_id:"A",account_id:"acct-A",
+        result_verified:true,result_event:"messaging_conversation_started_7d"})) };
+    fetchSettings.mockResolvedValue([]);
+    view("yesterday&panel=optimize");
+    await screen.findByText("บันทึกร่วมกับทีม");
+    await waitFor(()=>expect(btn("ตรวจแล้ว").disabled).toBe(false));
+    click("ตรวจแล้ว");
+    await screen.findByText(/ตรวจโดย สมาชิก/);
+    expect(state.checks[0].key).toMatch(/^[a-f0-9]{64}$/);
+    expect(state.checks[0]).toMatchObject({ connection:"A",campaign:"North" });
+    click("เลิกทำ");
+    await screen.findByText("บันทึกร่วมกับทีม");
+    expect(state.checks).toHaveLength(0);
+    click(/คุ้มทุน/);
+    await screen.findByText("฿155");
+    expect(apiClient.ads.campaignOutcomes).toHaveBeenCalledWith("A","North","2026-12-10","2026-12-10",null);
+    click("แก้ผลรายวัน");
+    expect(inDialog().getByDisplayValue("CRM-1")).toBeTruthy();
+    fireEvent.click(inDialog().getByRole("button",{name:"ยกเลิก"}));
+    expect(apiClient.ads.campaignOutcomes).toHaveBeenCalledTimes(1);
+    click("บันทึกการปรับ");
+    fireEvent.change(inDialog().getByLabelText("สิ่งที่เปลี่ยน"),{target:{value:"ภาพใหม่"}});
+    fireEvent.click(inDialog().getByRole("button",{name:"บันทึกให้ทีม"}));
+    await screen.findByText("ดูบันทึกในประวัติ");
+    expect(state.actions[0]).toMatchObject({account:"A",campaign:"North",kind:"creative",detail:"ภาพใหม่"});
+  } finally {
+    delete apiClient.ads.optimizeBoard;
+    delete apiClient.ads.campaignOutcomes;
+    vi.unstubAllGlobals();
+  }
+});
 const version = (connection_id, day, daily_budget) => ({
   connection_id, campaign_id: "11", object_id: "11", object_name: "Same", level: "campaign",
   observed_at: "2026-12-" + day + "T02:00:00Z", settings: { daily_budget },
@@ -877,8 +924,8 @@ it("reopens a saved Optimize observation on the same account and date, even with
   ads = { cards: [], source: "meta_pilot", pilot: { status: "ready" }, connections: historyAccounts };
   fetchSettings.mockResolvedValue(histories);
   const first = viewWithHistory("period=mtd&panel=optimize");
-  fireEvent.click(await screen.findByRole("button", { name: /บัญชี acct-A.*ปรับ 6 ธ.ค./ }));
-  expect(screen.getByRole("article").textContent).toContain("บัญชี acct-A");
+  fireEvent.click(await screen.findByRole("button", { name: /บัญชี A.*ปรับ 6 ธ.ค./ }));
+  expect(screen.getByRole("article").textContent).toContain("บัญชี A");
   click("ดูประวัติ");
   await screen.findByText("฿50.00");
   const target = { account: "A", campaign: "11", at: histories[1].observed_at };
@@ -896,7 +943,7 @@ it("reopens a saved Optimize observation on the same account and date, even with
   expect(JSON.parse(currentParams().get("context")).observation).toEqual(target);
   expect(screen.getByText(/ประวัติที่พบ · 1/)).toBeTruthy();
   expect(screen.getByRole("article").textContent).toContain("฿60.00");
-  expect(screen.getByRole("article").textContent).toContain("บัญชี acct-A");
+  expect(screen.getByRole("article").textContent).toContain("บัญชี A");
   expect(screen.getByRole("article").textContent).not.toContain("฿310");
   reopened.unmount();
 

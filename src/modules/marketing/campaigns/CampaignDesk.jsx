@@ -24,6 +24,9 @@ import { panelFields, useCampaignNavigation } from "./campaignNavigation.js";
 import { isAsset, periodPair, spanText, summarize } from "./campaignInsights.js";
 import { settingChanges } from "./campaignProfiles.js";
 import { adFactRows } from "../adsOverview.js";
+import { useOptimizeTeam } from "../optimize/useOptimizeTeam.js";
+import { teamEvents } from "../optimize/changeTracking.js";
+import { DEFAULT_RULES } from "./campaignInsights.js";
 import { OptimizeView } from "../optimize/OptimizeView.jsx";
 import "./campaignWorkspace.css";
 
@@ -111,13 +114,14 @@ export function CampaignDesk(props) {
   const scoped = useMemo(() => filtered.filter((n) => n.kind === kind), [filtered, kind]);
   const campaign = inventory.roots.find((n) => n.c === fc);
   const subgroup = campaign?.children.find((n) => n.kind === "adset" && n.s === fs);
-  const changeScope = (fields) => {
+  const changeScope = (fields, focusItem = "") => {
     const accountChange = "channel" in fields || "brand" in fields;
     setFilters({
       ...fields,
       ...(accountChange ? { fc: "", fs: "" } : {}),
       ...closedDetail,
-      ...panelFields({ page: screen, sort: route.sort, ...(quickBudget ? { budget: true } : {}) }),
+      ...panelFields({ page: screen, sort: route.sort, ...(quickBudget ? { budget: true } : {}),
+        ...(focusItem ? { item:focusItem, detail:true } : {}) }),
     });
     changeTable({ ...desk, picks: [] });
     setActive("");
@@ -138,7 +142,11 @@ export function CampaignDesk(props) {
     if ((!optimizing && screen !== "breakdown") || !w.days || w.invalid) return new Map();
     return new Map([...inventory.index.values()].filter((n) => !isAsset(n)).map((n) => [n.id, periodPair(n, periods)]));
   }, [inventory, periods, optimizing, screen, w]);
-  const events = useMemo(() => screen === "history" ? settingChanges(inventory, ads.metaBudgets) : [], [
+  const team = useOptimizeTeam(ads.source === "meta_pilot", w, optimizing || screen === "history");
+  const manual = useMemo(() => teamEvents(inventory, team?.actions), [inventory, team?.actions]);
+  const events = useMemo(() => screen === "history" ? [...manual, ...settingChanges(inventory, ads.metaBudgets)]
+    .sort((a,b) => b.day.localeCompare(a.day) || b.at.localeCompare(a.at)) : [], [
+    manual,
     screen,
     inventory,
     ads.metaBudgets,
@@ -153,8 +161,9 @@ export function CampaignDesk(props) {
     rules.linkCpc,
     rules.min,
   ].join(":");
-  const stamp = stampFor(book.rules);
-  const seen = book.seen[stamp] ?? {};
+  const rulesNow = team ? team.rules ?? DEFAULT_RULES : book.rules;
+  const stamp = stampFor(rulesNow);
+  const seen = team ? {} : book.seen[stamp] ?? {};
   const setSeen = (value) => {
     const recent = Object.entries(book.seen).filter(([k]) => k !== stamp).slice(-27);
     patch({ seen: { ...Object.fromEntries(recent), [stamp]: value } });
@@ -217,15 +226,18 @@ export function CampaignDesk(props) {
   // ใช้คิวเดียวกับหน้า Optimize สำหรับตัวอย่างเกณฑ์ แต่เปิดกล่องนอกส่วนที่เป็น inert
   const renderRules = (preview) => createPortal(
     <ReviewRules
-      rules={book.rules}
+      team={team}
+      rules={rulesNow}
       preview={preview && ((draft) => preview({
         rules: draft,
-        seen: book.seen[stampFor(draft)] ?? {},
+        seen: team ? {} : book.seen[stampFor(draft)] ?? {},
         route: { ...route, reason: selectedReason(draft) },
       }))}
       close={() => editRules(null)}
-      onSave={(rules) => {
-        patch({ rules });
+      onSave={async (rules, version) => {
+        if (team) {
+          if (!await team.refresh("rules", { rules, version })) return;
+        } else patch({ rules });
         editRules(null);
         update({ item: "", detail: false, reason: selectedReason(rules) });
       }}
@@ -389,6 +401,7 @@ export function CampaignDesk(props) {
             )}
             {snapshot.pending && <p className="cw-caption" role="status">กำลังโหลดการตั้งค่า…</p>}
             {failed && <p role="alert">บันทึกไม่ได้ ใช้ได้จนกว่าจะปิดหน้า</p>}
+            {team?.problem && <p className="cw-caption" role="alert">{team.problem} <button className="cw-link" onClick={() => team.refresh()}>โหลดข้อมูลทีมใหม่</button></p>}
             {table && pendingReport}
           </>
         )}
@@ -400,7 +413,7 @@ export function CampaignDesk(props) {
               <button className="cx-action" onClick={ads.reload}>ลองใหม่</button>
             </div>
           )
-          : v.loading || (snapshot.pending && (!inventory.roots.length || targetedHistory))
+          : v.loading || (snapshot.pending && (!inventory.roots.length || screen === "history" || optimizing))
           ? <div className="cx-empty" role="status">กำลังโหลดแคมเปญ…</div>
           : noScope
           ? (
@@ -445,8 +458,10 @@ export function CampaignDesk(props) {
                   {...shared}
                   {...{ w, filters, ads, sources, snapshot, examples, scoped, stamp, seen, setSeen, changeScope, showTools }}
                   key={v.selectedBrand + periods.from + periods.to}
+                  team={team}
+                  manual={manual}
                   brands={v.brands}
-                  rules={book.rules}
+                  rules={rulesNow}
                   renderRules={rulesOpen ? renderRules : null}
                 />
               )}
@@ -462,6 +477,7 @@ export function CampaignDesk(props) {
               {screen === "history" && (
                 <CampaignHistory
                   {...shared}
+                  team={team}
                   events={events}
                   scoped={scoped}
                   connections={ads.source === "meta_pilot" ? ads.connections : undefined}

@@ -3,14 +3,16 @@ import { useState } from "react";
 import { DEFAULT_RULES, SIGNALS, validRules } from "./campaignInsights.js";
 import { WorkDialog } from "./CampaignControls.jsx";
 
-export function ReviewRules({ rules, preview, onSave, close }) {
+export function ReviewRules({ rules, preview, onSave, close, team }) {
   const [draft, set] = useState(rules);
+  const [version] = useState(team?.version);
+  const changed = team && team.version !== version;
   const valid = validRules(draft);
   const update = (key, value) => set({ ...draft, [key]: value });
   return (
     <WorkDialog
       title="ตั้งเกณฑ์การตรวจ"
-      subtitle="เฉพาะคุณในเบราว์เซอร์นี้ · รวมสัญญาณต่อแคมเปญ"
+      subtitle={team ? "ใช้ร่วมกันทั้งทีม · หัวหน้าทีมแก้เกณฑ์ได้" : "เฉพาะคุณในเบราว์เซอร์นี้ · รวมสัญญาณต่อแคมเปญ"}
       onClose={close}
       footer={
         <>
@@ -19,14 +21,16 @@ export function ReviewRules({ rules, preview, onSave, close }) {
           <Button className="cw-btn" onClick={close}>ยกเลิก</Button>
           <Button
             variant="primary" className="cw-btn"
-            disabled={!valid}
-            onClick={() => onSave(draft)}
+            disabled={!valid || changed || !!team && (!team.lead || !team.ready || team.saving)}
+            onClick={() => onSave(draft,version)}
           >
             ใช้เกณฑ์
           </Button>
         </>
       }
     >
+      {changed && <p role="alert">เกณฑ์ทีมเปลี่ยนแล้ว กรุณาปิดแล้วเปิดใหม่</p>}
+      {team?.problem && <p role="alert">{team.problem}</p>}
       {Object.entries({ ...SIGNALS, min: "ผลลัพธ์ขั้นต่ำในช่วงก่อน" }).map(([k, name]) => (
         <div className="cw-between cw-rule" key={k}>
           <label className="cw-check">
@@ -68,7 +72,7 @@ export function ReviewRules({ rules, preview, onSave, close }) {
           {preview ? "เข้าเกณฑ์ทีม " + preview(draft) + " ที่ยังไม่ได้ตรวจ" : "ยังไม่มีข้อมูลสำหรับนับสัญญาณ"}
         </p>
         : <p role="alert">เปิดอย่างน้อย 1 เกณฑ์ และระบุจำนวนเต็มบวกไม่เกิน 100 สำหรับผลลัพธ์ หรือ 500 สำหรับต้นทุน</p>}
-      <small>แนะนำเมื่อข้อมูลครบเท่านั้น ไม่มีการแก้ไขโฆษณา</small>
+      <small>เกณฑ์นี้ใช้กรองสัญญาณ ส่วนการแนะนำตามต้นทุนต้องมีอย่างน้อย 10 ผลทั้งสองช่วง ยกเว้นจ่ายแล้วได้ 0 ผล</small>
     </WorkDialog>
   );
 }

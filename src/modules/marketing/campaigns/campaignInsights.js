@@ -6,7 +6,7 @@ import { factDay, rangeCoverage } from "./comparisonCoverage.js";
 
 export const LEVELS = { campaign: "แคมเปญ", adset: "กลุ่มโฆษณา", ad: "โฆษณา" };
 export const DAYS = [1, 3, 7, 14];
-export const DEFAULT_RULES = { cpl: 20, leads: 20, linkCpc: 15, min: 5 };
+export const DEFAULT_RULES = { cpl: 20, leads: 20, linkCpc: 15, min: 10 };
 export const SIGNALS = { cpl: "ต้นทุนต่อผลลัพธ์สูงขึ้น", leads: "ผลลัพธ์ลดลง", linkCpc: "ต้นทุนต่อคลิกลิงก์สูงขึ้น" };
 export const ADDITIVE = ["leads", "linkClicks", "clicks", "impressions", "spend"];
 export const METRICS = [

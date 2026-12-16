@@ -73,11 +73,13 @@ export function queueRows({ rows, scope, pairs, rules, seen, filters, route, w }
       // A single campaign with multiple event definitions/currencies is not two jobs.
       const item = source.get(id);
       const sameMoney = item.currency && item.currency === r.currency;
+      const unknown = [...item.rows, ...r.rows].some((f) => f.unverified);
       const rows = sameMoney ? [...item.rows, ...r.rows].map((f) => ({ ...f, results: null })) : [];
       Object.assign(item, {
         group: "limited",
-        title: sameMoney ? "มีผลลัพธ์หลายประเภทในช่วงนี้" : "ชนิดผลหรือสกุลเงินต่างกัน",
-        action: "ตรวจนิยามผลและสกุลเงินในรายงานก่อนเทียบยอด",
+        unverified: unknown,
+        title: sameMoney && unknown ? "ยืนยันชนิดผลได้เพียงบางวัน" : sameMoney ? "มีผลลัพธ์หลายประเภทในช่วงนี้" : "ชนิดผลหรือสกุลเงินต่างกัน",
+        action: unknown ? "เลือกช่วงที่ยืนยันผลได้ครบ หรือดึงประวัติจากต้นทางใหม่" : "ตรวจนิยามผลและสกุลเงินในรายงานก่อนเทียบยอด",
         mixed: true,
         blocked: true,
         rows,
@@ -113,7 +115,7 @@ export function queueRows({ rows, scope, pairs, rules, seen, filters, route, w }
       !item.intervention && item.comparable && item.group === "watch" && drop > 0 &&
       Math.min(item.prev.results, item.now.results) < 10
     ) {
-      item.title = (item.unit || "ผล") + "ลด " + num(drop) + " จาก " + num(item.prev.results) + " · ฐานยังน้อย";
+      item.title = (item.unit || "ผล") + " ลด " + num(drop) + " จาก " + num(item.prev.results) + " · ฐานยังน้อย";
     }
     source.set(id, item);
   }

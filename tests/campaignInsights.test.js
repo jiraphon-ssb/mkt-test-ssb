@@ -83,7 +83,8 @@ describe("settings inventory and history", () => {
     expect(ledgerRow(ad, periods.range, null).values.spend).toBeNull();
     expect(ledgerRow(root, periods.range, null).values).toMatchObject({ daily: 99, currency: "USD" });
     expect(explorerSettings(group).groups[0].items[0][1]).toBe("เสื้อ");
-    expect(explorerSettings(ad).reference).toContainEqual(["รหัสบัญชี", "cust"]);
+    expect(ad.accountId).toBe("cust");
+    expect(explorerSettings(ad).reference.flat()).not.toContain("cust");
     for (
       const filter of [{ selectedBrand: "b2" }, { brands: [] }, { channel: "Meta Ads" }, {
         connections: [{ ...connections[0], status: "disabled" }],

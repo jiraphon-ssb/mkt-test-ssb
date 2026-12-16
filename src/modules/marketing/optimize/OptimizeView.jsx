@@ -21,6 +21,8 @@ import { BrandMark } from "../ads/BrandMark.jsx";
 import { Dropdown } from "../ui/Dropdown.jsx";
 import { campaignScope, inChannel, queueRows } from "./campaignQueue.js";
 import { LEVELS, lowVolumeSignal, SIGNALS } from "../campaigns/campaignInsights.js";
+import { useReviewRows } from "./useOptimizeTeam.js";
+import { ActionLog } from "./ActionLog.jsx";
 import "./workbench.css";
 
 const pendingRule = (row) => !row.done && row.signals.length > 0;
@@ -90,9 +92,9 @@ function Queue({ list, selected, open, brands, single }) {
                 <b className="cw-entry-what" title={r.name}>{r.name}</b>
                 {single && <QueueBadge row={r}/>}
               </span>
-              {r.accountId && <small className="ox-account">บัญชี {r.accountId}</small>}
+              {r.node?.accountLabel && <small className="ox-account">{r.node.accountLabel}</small>}
               <small className="cw-entry-top">
-                <span>{r.mixed ? (r.currency ? cash(r.now.spend, r.currency) + " · " : "") + "คนละหน่วยวัด"
+                <span>{r.mixed ? (r.currency ? cash(r.now.spend, r.currency) + " · " : "") + (r.unverified ? "ขาดชนิดผลบางวัน" : "คนละหน่วยวัด")
                   : r.noDelivery ? "ยังไม่มียอดรายวัน" : <>ค่าแอด <strong>{cash(r.now.spend, r.currency)}</strong>
                   {!r.comparable && " · " + num(r.now.results) + " " + (r.unit || "ผล")}</>}</span>
                 <span>
@@ -151,6 +153,8 @@ export function OptimizeView(
     brands,
     rules,
     renderRules,
+    team,
+    manual,
   },
 ) {
   const { currentUser } = useApp();
@@ -182,8 +186,8 @@ export function OptimizeView(
       snapshots: examples?.rows ?? snapshot.rows,
       connections: examples?.connections ?? ads.connections ?? [],
       brands: scope,
-      budgets: ads.metaBudgets,
-    }), [examples, snapshot.rows, ads.connections, ads.metaBudgets, scope]);
+      budgets: ads.metaBudgets, manual,
+    }), [examples, snapshot.rows, ads.connections, ads.metaBudgets, scope, manual]);
 
   const visible = (r) => channel === "all" || channels[r.provider] === channel;
   const notes = tests.filter((t) =>
@@ -204,7 +208,8 @@ export function OptimizeView(
     }).all, [events.length, cards, ads.connections, scope, demo, w, today]);
   const rows = applyChanges(base, events, campaigns, brandMap, w);
   const queue = { rows, scope: selection, pairs, filters, route, w };
-  const list = queueRows({ ...queue, rules, seen });
+  const list = useReviewRows(queueRows({ ...queue, rules, seen }), team, stamp);
+  if (team) list.sort((a,b) => Number(a.done) - Number(b.done));
   const bucket = ["done", "rules", ...Object.keys(groups)].includes(route.bucket) ? route.bucket : "all";
   const match = (r, k) =>
     k === "all" || (k === "done" ? r.done : k === "rules" ? pendingRule(r) : !r.done && r.group === k);
@@ -231,17 +236,23 @@ export function OptimizeView(
   const reviewed = last && last.stamp === stamp && list.find((r) =>
     r.done && r.reviewId === last.reviewId && r.signature === last.signature
   );
-  const review = (r) => {
+  const review = async (r) => {
     const next = [...filtered.slice(index + 1), ...filtered.slice(0, index)].find((x) => !x.done);
-    setSeen({ ...seen, [r.reviewId]: [r.signature] });
+    if (team) {
+      if (!r.write || !await team.refresh("review", r.write)) return;
+    } else setSeen({ ...seen, [r.reviewId]: [r.signature] });
     remember({ stamp, reviewId: r.reviewId, signature: r.signature });
     reset(next ? { item: rowId(next), detail: true } : {});
     if (narrow) requestAnimationFrame(() => window.scrollTo(0, next ? 0 : scroll.current));
   };
-  const undo = (r) => {
-    const map = { ...seen };
-    delete map[r.reviewId];
-    setSeen(map);
+  const undo = async (r) => {
+    if (team) {
+      if (!r.write || !await team.refresh("undo", r.write)) return;
+    } else {
+      const map = { ...seen };
+      delete map[r.reviewId];
+      setSeen(map);
+    }
     reset({ item: rowId(r), detail: true, bucket: match({ ...r, done: false }, bucket) ? bucket : "all" });
     remember(null);
   };
@@ -267,7 +278,7 @@ export function OptimizeView(
   }
   return (
     <>
-      {renderRules?.((draft) => ruleSummary(queueRows({ ...queue, ...draft })))}
+      {renderRules?.((draft) => ruleSummary(team && Object.keys(rules).every(k => rules[k] === draft.rules[k]) ? list : queueRows({ ...queue, ...draft })))}
       {!reading && (
         <>
           <div className="cd-summary">
@@ -277,7 +288,7 @@ export function OptimizeView(
             {linked.length > 0 && w.days > 0 && ["all", "Google Ads"].includes(channel) && (
               <span role="status" className={"ox-sync" + (!loading && (!available || conflicts) ? " ox-warn" : "")}>
                 {loading ? "กำลังตรวจ Google…" : available ? (
-                  conflicts ? "Google Ads · ยอดต่างกัน " + conflicts + " แคมเปญ · ใช้ยอดซิงก์"
+                  conflicts ? "Google Ads · " + [sources.dateGaps && "วันไม่ตรงกัน " + sources.dateGaps, conflicts > (sources.dateGaps || 0) && "ยอดต่างกัน " + (conflicts - (sources.dateGaps || 0))].filter(Boolean).join(" · ") + " แคมเปญ · ใช้ยอดซิงก์"
                     : only.length ? "Google Ads · บางแคมเปญมีเฉพาะรายงานล่าสุด" : "Google Ads · ใช้ยอดที่ซิงก์ไว้"
                 ) : (
                   <>
@@ -336,10 +347,10 @@ export function OptimizeView(
           </div>
         </>
       )}
-      {reviewed && (
+      {reviewed && (!team || reviewed.reviewer?.canUndo) && (
         <div role="status" className="cd-reviewed">
           ตรวจแล้ว · {reviewed.name}
-          <button className="cw-link" onClick={() => undo(reviewed)}>
+          <button className="cw-link" disabled={team?.saving} onClick={() => undo(reviewed)}>
             <Undo2 size={14} />เลิกทำ
           </button>
         </div>
@@ -421,18 +432,26 @@ export function OptimizeView(
               </div>
               <DetailPanel
                 key={selected.key}
-                {...{ r: selected, narrow, w, ads, loading, rows: base, go, onOpen, route, update }}
+                {...{ r: selected, narrow, w, ads, loading, rows: base, go, onOpen, route, update, changeScope, team }}
                 report={matched && selected.brandId === google.brand_id &&
                     (selected.provider !== "google" || selected.account === google.id)
                   ? report.result
                   : null}
               />
               <div className="cd-review">
-                <small>เก็บสถานะตรวจในเบราว์เซอร์นี้</small>
-                <Button variant="primary" className="cw-btn" disabled={loading && selected.provider === "google"} onClick={() => selected.done ? undo(selected) : review(selected)}>
+                <small>{!team ? "เก็บสถานะตรวจในเบราว์เซอร์นี้"
+                  : selected.liveOnly ? "รอข้อมูลซิงก์ก่อนบันทึก"
+                  : selected.hashFailed ? "ยืนยันข้อมูลไม่ได้"
+                  : selected.reviewer ? "ตรวจโดย " + selected.reviewer.name + " · " +
+                    new Date(selected.reviewer.at).toLocaleString("th-TH", { timeZone:"Asia/Bangkok", dateStyle:"short", timeStyle:"short" })
+                  : !team.ready ? team.problem || "กำลังโหลดสถานะทีม…" : team.canWrite ? "บันทึกร่วมกับทีม" : "ดูสถานะทีมได้เท่านั้น"}</small>
+                {team?.ready && team.canWrite && selected.node && !selected.liveOnly &&
+                  <ActionLog key={selected.key} r={selected} today={today} team={team} go={go} />}
+                <Button variant="primary" className="cw-btn" disabled={(loading && selected.provider === "google") ||
+                  !!team && (!team.ready || !team.canWrite || team.saving || !selected.write || selected.liveOnly || selected.done && !selected.reviewer.canUndo)} onClick={() => selected.done ? undo(selected) : review(selected)}>
                   {selected.done ? <Undo2 size={16} aria-hidden="true"/> : <Check size={16} aria-hidden="true"/>}
                   {selected.done
-                    ? "ยกเลิกตรวจแล้ว"
+                    ? team && !selected.reviewer.canUndo ? "ทีมตรวจแล้ว" : "ยกเลิกตรวจแล้ว"
                     : filtered.some((r) => r !== selected && !r.done)
                     ? "ตรวจแล้ว ดูรายการถัดไป"
                     : "ตรวจแล้ว"}

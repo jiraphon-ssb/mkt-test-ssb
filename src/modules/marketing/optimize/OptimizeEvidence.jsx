@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { CampaignOutcomes } from "./CampaignOutcomes.jsx";
 import { Dropdown } from "../ui/Dropdown.jsx";
 import { Link } from "react-router-dom";
 import { ArrowUpRight } from "lucide-react";
@@ -73,7 +74,12 @@ export function Evidence({ r, w, report, loading }) {
     .filter((p) => p.path && p.impressions > 0).sort((a, b) => b.impressions - a.impressions);
   return (
     <div className="ox-body">
-      <Breakdown r={r} w={w} report={report} />
+      {google && r.liveOnly && report && <p className="cw-callout">เฉพาะรายงาน Google · ยังไม่มีข้อมูลซิงก์สำหรับตรวจเทียบ</p>}
+      {google && (!report || !r.liveOnly && (r.sourceIssue || r.now.count !== w.days)) ? (
+        <p className="cw-callout">งดเทียบคำหลักกับค่าแอด · {r.sourceIssue || "ข้อมูลรายวันยังไม่ครบทั้งช่วง"}<br/>
+          {r.liveOnly ? "มีเฉพาะรายงาน Google" : `ยอดซิงก์ครอบคลุม ${r.now.count}/${w.days} วัน`} · เลือกช่วงที่ตรงกันก่อนตรวจคำหลัก
+        </p>
+      ) : <Breakdown r={r} w={w} report={report} />}
       {r.brandId === "b_td" && (loading ? <p role="status">กำลังตรวจข้อมูลเว็บ…</p> : report
         ? (
           <>
@@ -150,7 +156,7 @@ export function Evidence({ r, w, report, loading }) {
   );
 }
 
-export function Economics({ r, w, sales, failed, rows }) {
+export function Economics({ r, w, sales, failed, rows, team }) {
   const [value, setValue] = useState(""), [rate, setRate] = useState(""), [peer, setPeer] = useState("");
   const choices = rows.filter((x) =>
     x.key !== r.key && x.account === r.account && x.provider === r.provider &&
@@ -158,15 +164,20 @@ export function Economics({ r, w, sales, failed, rows }) {
   );
   const other = choices.find((x) => x.key === peer) ?? choices[0];
   const actual = (sales ?? []).filter((s) =>
-    s.brand_id === r.brandId && s.fact_date >= w.start && s.fact_date <= w.end
+    s.brand_id === r.brandId && ["crm","tmk"].includes(s.source) && s.fact_date >= w.start && s.fact_date <= w.end
   );
-  const haveRevenue = actual.length > 0 &&
+  const haveRevenue = actual.length > 0 && new Set(actual.map(s => s.fact_date)).size === actual.length &&
     actual.every((s) => s.gross_revenue != null && Number.isFinite(+s.gross_revenue));
+  const split = !failed && haveRevenue && actual.every(s => s.orders_split_known === true &&
+    [s.orders, s.orders_new, s.revenue_new].every(v => v != null && Number.isFinite(+v)) &&
+    +s.orders_new <= +s.orders && +s.revenue_new <= +s.gross_revenue);
+  const total = name => actual.reduce((sum, s) => sum + Number(s[name]), 0);
   const valid = +value > 0 && Number.isFinite(+value) && +rate >= 0 && +rate <= 100 && rate !== "";
   const target = valid ? +value * +rate / 100 : null;
   const cost = r.complete ? r.now.cost : null;
   return (
     <div className="ox-body">
+      <CampaignOutcomes {...{ r, w, team }} />
       <h3>ยอดขายทั้งแบรนด์ · {r.brand}</h3>
       <p>
         {failed
@@ -175,8 +186,11 @@ export function Economics({ r, w, sales, failed, rows }) {
           ? `${cash(actual.reduce((n, s) => n + Number(s.gross_revenue), 0))} จาก ${
             new Set(actual.map((s) => s.fact_date)).size
           }/${w.days} วัน`
-          : "ยังไม่มียอดขายที่ยืนยันได้ในช่วงนี้"} · ยังผูกออเดอร์กับแคมเปญไม่ได้ จึงไม่คำนวณ ROAS จากยอดรวม
+          : "ยังไม่มียอดขายที่ยืนยันได้ในช่วงนี้"} · แยกจากผลแคมเปญ
       </p>
+      {split && <p>ใหม่ {num(total("orders_new"))} ออเดอร์ {cash(total("revenue_new"))}
+        {" · "}เก่า {num(total("orders") - total("orders_new"))} ออเดอร์ {cash(total("gross_revenue") - total("revenue_new"))}</p>}
+      {haveRevenue && !failed && !split && <p>ยังแยกลูกค้าใหม่และเก่าไม่ได้ครบ</p>}
       {other && cost > 0 && (
         <>
           <h3>เทียบผลชนิดเดียวกันในบัญชี</h3>

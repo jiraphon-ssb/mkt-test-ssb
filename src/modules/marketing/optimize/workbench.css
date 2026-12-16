@@ -42,6 +42,20 @@
 .ox .ox-body .dd-menu { max-width:min(100%,80vw); }
 .ox .ox-inputs { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:16px 0; }
 .ox .ox-inputs label { min-width:0; }
+.ox .ox-check-next { display:flex; align-items:center; flex-wrap:wrap; gap:6px 14px; margin:10px 0; padding:10px 14px; border-left:2px solid var(--plan-ink); background:var(--surface); }
+.ox .ox-check-next span { margin-right:auto; }
+.ox .ox-check-next .cw-link { white-space:normal; text-align:start; overflow-wrap:anywhere; }
+.ox .ox-outcomes { padding-bottom:14px; margin-block:12px; border-bottom:1px solid var(--line); }
+.ox .ox-outcomes h3 { margin:0; }
+.ox .ox-form, .ox .ox-results { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); gap:12px; margin:14px 0; align-items:end; }
+.ox .ox-form label { min-width:0; display:grid; gap:6px; color:var(--ink-soft); font-size:var(--text-body); }
+.ox .ox-form input { width:100%; min-width:0; min-height:44px; padding:8px 12px; box-sizing:border-box; background:var(--surface); color:var(--ink); font:inherit; border:1px solid var(--line); border-radius:8px; }
+.ox .ox-form .ox-wide { grid-column:1 / -1; }
+.ox .ox-results { padding:14px; background:var(--surface); border-radius:10px; }
+.ox .ox-results dt { font-size:var(--text-caption); color:var(--ink-soft); }
+.ox .ox-results dd { margin:4px 0 0; font-size:var(--text-section); color:var(--ink); font-weight:var(--font-weight-semibold); font-variant-numeric:tabular-nums; }
+.ox .ox-outcomes .cw-row { flex-wrap:wrap; }
+.ox .ox-outcomes .cw-row .dd { min-width:0; max-width:100%; }
 .mkt-root .ox .ox-inputs input,.mkt-root .ox textarea {
   width:100%; margin:5px 0 0; padding:8px 10px; border:1px solid var(--line); border-radius:7px;
   font:inherit; color:var(--ink); background:var(--surface);

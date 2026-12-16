@@ -58,6 +58,7 @@ const status = async (id) => (await query("select status, rows_written, summary 
 beforeAll(async () => {
   await bootstrap();
   await db.exec(guarded);
+  await setupOptimize();
 }, 20000);
 afterAll(() => db.close());
 
@@ -197,4 +198,112 @@ it("can restore the previous RPC and reapply the guard without rewriting the dat
   await db.exec(guarded);
   await expect(write(id, await begin(id), partial)).rejects.toThrow("SYNC_PARTIAL_RESULT");
   expect(await saved(id)).toEqual(prior);
+});
+
+// Pin the business clock for the authorized one-off date window. No external services.
+const fixtureClock = sql => sql.replaceAll("(now() at time zone 'Asia/Bangkok')::date","date '2026-12-16'");
+const event = "messaging_conversation_started_7d";
+async function setupOptimize() {
+  await db.exec(`
+    alter table mkt_profile add column role text, add column active boolean, add column display_name text, add column auth_user_id uuid;
+    insert into mkt_profile values ('u','team_lead',true,'Team lead',gen_random_uuid());
+    create function auth.uid() returns uuid language sql as 'select auth_user_id from public.mkt_profile limit 1';
+    create table public.ad_setting_snapshots(connection_id uuid, campaign_id text);
+    create table public.business_daily_facts (brand_id text,source text,fact_date date,orders integer,
+      orders_new integer,qualified_leads integer,gross_revenue numeric,revenue_new numeric,orders_split_known boolean);
+    insert into public.business_daily_facts values ('test','crm','2026-12-05',3,2,4,500,300,true),
+      ('test','tmk','2026-12-06',1,null,0,500,null,null);
+  `);
+  for (const [stamp,seq,name] of [["090000","0025","history"],["091000","0026","team"],["092000","0027","outcomes"]]) {
+    const sql = read("supabase/migrations/20261216" + stamp + "_optimize_" + name + ".sql");
+    expect(migration(seq + "_optimize_" + name)).toBe(sql);
+    await db.exec(fixtureClock(sql));
+  }
+}
+const repair = async (id, rows, apply, day=start) => (await query(
+  "select public.mkt_repair_ad_day($1,$2,$3,$4,$5) as state", [id,day,JSON.stringify(rows),event,apply]))[0].state;
+async function activeAds() {
+  const id = await account();
+  await write(id, await begin(id), original);
+  return id;
+}
+it("guards the dated service repair, archives the previous ad and does not mark today's sync fresh", async () => {
+  const [access] = await query(`select has_function_privilege('authenticated',oid,'execute') as member,
+    has_function_privilege('service_role',oid,'execute') as worker from pg_proc where proname='mkt_repair_ad_day'`);
+  expect(access).toEqual({ member:false, worker:true });
+  const id = await activeAds();
+  const before = await saved(id);
+  const rows = [{ ...original[0], leads:8 }];
+  await expect(repair(id, rows, true, "2026-10-31")).rejects.toThrow("INVALID_REPAIR_SCOPE");
+  expect(await repair(id, [{ ...rows[0], ad_id:"b" }], true)).toBe("key_conflict");
+  expect(await repair(id, rows, false)).toBe("ready");
+  expect(await saved(id)).toEqual(before);
+  expect(await repair(id, rows, true)).toBe("repaired");
+  expect(await repair(id, rows, true)).toBe("saved");
+  const [proof] = await query(`select h.rows_before->0->>'id' as original,r.summary->>'leadEvent' as event,
+    f.source_updated_at=r.finished_at as paired, f.leads::int, c.last_success_at<f.source_updated_at as preserved
+    from ads_ops.history_originals h join public.ad_sync_runs r on r.id=h.repair_run
+    join public.ad_daily_facts f on f.connection_id=h.connection_id join public.ad_connections c on c.id=h.connection_id
+    where h.connection_id=$1 and f.fact_date=h.fact_date`,[id]);
+  expect(proof).toEqual({ original:before[0].id, event, paired:true, leads:8, preserved:true });
+  expect((await saved(id)).slice(1)).toEqual(before.slice(1));
+});
+it("keeps both higher and lower conflicting Google file totals and rolls back a failed repair", async () => {
+  const id = await account("google");
+  await query("update ad_connections set status='connected' where id=$1",[id]);
+  await importDay(id,start,100);
+  for (const spend of [90,110]) expect(await repair(id,[{ ...original[0], spend }],true)).toBe("cost_conflict");
+  const half = { ...original[0], spend:50 };
+  await expect(repair(id,[half,half],true)).rejects.toThrow();
+  expect((await saved(id))[0].level).toBe("account");
+  expect(await repair(id,[original[0]],true)).toBe("repaired");
+  expect((await saved(id)).map(x=>x.level)).toEqual(["ad"]);
+});
+const board = async (action="read",input={},period=start) => (await query(
+  "select mkt_optimize_board($1,$2,$3) as board",[period,action,JSON.stringify(input)]))[0].board;
+it("persists scoped team review, rejects stale undo, enforces role and withdraws logged interventions", async () => {
+  const id = await activeAds();
+  const identity = { connection:id, campaign:"c" };
+  const request = { ...identity, key:"a".repeat(64), signature:"b".repeat(64) };
+  const review = await board("review",request);
+  expect(review.checks[0].name).toBe("Team lead");
+  expect((await board("read",{},end)).checks).toHaveLength(0);
+  await expect(board("review",request)).rejects.toThrow("BOARD_CHANGED");
+  await expect(board("undo",request)).rejects.toThrow("BOARD_CHANGED");
+  expect((await board("undo",{...request,version:review.checks[0].at})).checks).toHaveLength(0);
+  const logged = await board("log",{...identity,day:start,kind:"creative",detail:"new image"});
+  expect(logged.actions[0]).toMatchObject({ day:start,account:id,kind:"creative" });
+  expect((await board("void",{id:logged.actions[0].id})).actions).toHaveLength(0);
+  await expect(board("log",{...identity,day:"2026-12-17",kind:"target",detail:"test"})).rejects.toThrow("BAD_DAY");
+  const rules = {...review.rules,min:15};
+  expect((await board("rules",{rules,version:review.version})).rules.min).toBe(15);
+  await expect(board("rules",{rules,version:review.version})).rejects.toThrow("BOARD_CHANGED");
+  try {
+    await db.exec("update mkt_profile set role='viewer'");
+    await expect(board("review",request)).rejects.toThrow("READ_ONLY");
+    await db.exec("update mkt_profile set active=false");
+    await expect(board()).rejects.toThrow("MEMBER_REQUIRED");
+  } finally { await db.exec("update mkt_profile set active=true,role='team_lead'"); }
+});
+it("limits confirmed sales across accounts by day, new and existing, rejects duplicates and flags corrections", async () => {
+  const id = await activeAds(), other = await activeAds();
+  const outcomes = async (account, input=null) => (await query(
+    "select mkt_campaign_outcomes($1,'c',$2,$3,$4) as dates",[account,start,end,input && JSON.stringify(input)]))[0].dates;
+  const record = { action:"confirm",day:start,orders:2,new_orders:1,gross:300,new_gross:100,costs:50,refunds:0,qualified:2,reference:"CRM-1" };
+  try {
+    await db.exec("update mkt_profile set role='performance_marketer'");
+    await expect(outcomes(id,record)).rejects.toThrow("TEAM_LEAD_REQUIRED");
+  } finally { await db.exec("update mkt_profile set role='team_lead'"); }
+  const rows = await outcomes(id,record);
+  const day = rows.find(d=>d.day===start);
+  expect(day).toMatchObject({spend:100,valid:true,record:{orders:2}});
+  expect(rows.find(d=>d.source==="tmk")).toMatchObject({ quality:false,split:false,record:null });
+  await expect(outcomes(id,record)).rejects.toThrow("OUTCOME_CHANGED");
+  await expect(outcomes(other,record)).rejects.toThrow();
+  await expect(outcomes(other,{...record,reference:"CRM-2",orders:1,new_orders:0,gross:100,new_gross:0})).rejects.toThrow("OVER_SOURCE_TOTAL");
+  await expect(outcomes(other,{...record,reference:"CRM-3",orders:1,new_orders:1,gross:50,new_gross:50,qualified:3})).rejects.toThrow("OVER_SOURCE_TOTAL");
+  expect((await outcomes(other)).every(d=>!d.record)).toBe(true);
+  await db.exec("update business_daily_facts set orders=1 where source='crm'");
+  expect((await outcomes(id)).find(d=>d.day===start).valid).toBe(false);
+  expect((await outcomes(id,{action:"withdraw",day:start,version:day.record.version})).every(d=>!d.record)).toBe(true);
 });

@@ -8,6 +8,9 @@ import { isIntervention } from "./changeTracking.js";
 import { useState } from "react";
 import { Check, ChevronRight, Copy, Search } from "lucide-react";
 import { cash, channels, delta, groups, num, percent } from "./optimizeAnalysis.js";
+import { availableWindow, firstCreative } from "./queueGuidance.js";
+import { spanText } from "../campaigns/campaignInsights.js";
+import { CampaignOutcomes } from "./CampaignOutcomes.jsx";
 import { CampaignTrend } from "./CampaignTrend.jsx";
 import { Economics, Evidence } from "./OptimizeEvidence.jsx";
 
@@ -32,7 +35,7 @@ function Decision({ r, go }) {
       <div>
         {field && (
           <small className="ox-observed">
-            ตรวจพบ {dayOf(item.day)} · {field.label}
+            {item.manual ? "ทีมปรับ" : "ตรวจพบ"} {dayOf(item.day)} · {field.label}
             {edits.length > 1 && " และอีก " + (edits.length - 1) + " จุด"}{" "}
             <button
               className="cw-link"
@@ -84,7 +87,25 @@ function TeamSignals({ r, onOpen }) {
   );
 }
 
-function Diagnosis({ r, w, go, onOpen }) {
+function CheckNext({ r, w, onOpen, changeScope }) {
+  const pair = availableWindow(r, w);
+  const ad = firstCreative(r);
+  if (pair && changeScope) return (
+    <div className="ox-check-next">
+      <span>มีข้อมูลต่อเนื่อง · เทียบ {spanText(pair.from, pair.to)} กับ {spanText(pair.before, pair.until)}</span>
+      <Button className="cw-btn" onClick={() => changeScope({
+        period: "custom", compare: "previous", from: pair.from, to: pair.to,
+      }, r.node.id)}>เปิดช่วงนี้</Button>
+    </div>
+  );
+  if (!ad) return null;
+  return <div className="ox-check-next">
+    <span>เริ่มตรวจชิ้นงานที่เข้าเกณฑ์ · {num(ad.before.leads)} → {num(ad.now.leads)} {r.unit}</span>
+    <button className="cw-link" onClick={() => onOpen(ad.node)}>{ad.node.name}</button>
+  </div>;
+}
+
+function Diagnosis({ r, w, go, onOpen, changeScope }) {
   const money = (n) => cash(n, r.currency);
   const lines = [
     ["spend", "ค่าแอด", money],
@@ -100,6 +121,7 @@ function Diagnosis({ r, w, go, onOpen }) {
   return (
     <div className="ox-body">
       <Decision r={r} go={go} />
+      <CheckNext {...{ r, w, onOpen, changeScope }} />
       <CampaignTrend r={r} w={w} />
       <TeamSignals r={r} onOpen={onOpen} />
       {r.node && (
@@ -141,7 +163,7 @@ function Diagnosis({ r, w, go, onOpen }) {
       </details>
       <details>
         <summary>เกณฑ์และที่มาของตัวเลข</summary>
-        <p>{r.accountId ? "บัญชี " + r.accountId : "ไม่ระบุบัญชี"} · รหัส {r.id} · {r.currency}</p>
+        <p>{r.brand} · {channels[r.provider]} · {r.currency}</p>
         <p>
           ตรวจเมื่อจ่ายแล้วได้ศูนย์ผล หรือเมื่อมีอย่างน้อย 10 ผลทั้งสองช่วงและต้นทุนต่อผลสูงขึ้นตั้งแต่ 20% ถ้าลดตั้งแต่ 20% และจำนวนผลไม่ลดจึงเสนอให้ทดลอง
           ดูการเปลี่ยนแปลงของอัตราคลิก ต้นทุนคลิก และผลต่อ 100 คลิกที่ 15% เพื่อเลือกจุดตรวจ
@@ -152,12 +174,12 @@ function Diagnosis({ r, w, go, onOpen }) {
   );
 }
 
-export function DetailPanel({ r, narrow, w, ads, report, loading, rows, go, onOpen, route, update }) {
+export function DetailPanel({ r, narrow, w, ads, report, loading, rows, go, onOpen, route, update, changeScope, team }) {
   const [copied, setCopied] = useState("");
   const step = ["1", "2"].includes(route.stage) ? Number(route.stage) : 0;
   const setStep = (value) => update({ stage: String(value), item: r.node?.id ?? r.key, detail: true });
   const brief = [
-    [...(ads.source === "mock" ? ["ข้อมูลจำลอง"] : []), r.brand, channels[r.provider], r.accountId && "บัญชี " + r.accountId, r.name].filter(Boolean).join(" · "),
+    [...(ads.source === "mock" ? ["ข้อมูลจำลอง"] : []), r.brand, channels[r.provider], r.node?.accountLabel, r.name].filter(Boolean).join(" · "),
     w.start + " – " + w.end,
     ...(r.intervention ? ["ตรวจพบการปรับ " + r.intervention.day + " · วัด 7 วันก่อนและหลัง เว้นวันที่ตรวจพบ"] : []),
     r.title,
@@ -166,7 +188,7 @@ export function DetailPanel({ r, narrow, w, ads, report, loading, rows, go, onOp
     }/ผล · มีข้อมูล ${r.now.count}/${w.days} วัน`,
     r.change != null ? `เทียบช่วงก่อน ${percent(r.change)}` : "ยังเทียบต้นทุนต่อผลไม่ได้",
     r.action,
-    "ผลที่แพลตฟอร์มนับ ยังไม่ยืนยันยอดขาย",
+    "ผลที่แพลตฟอร์มนับ แยกจากยอดขายที่ทีมยืนยัน",
   ].join("\n");
   const copy = async () => {
     try {
@@ -181,10 +203,11 @@ export function DetailPanel({ r, narrow, w, ads, report, loading, rows, go, onOp
       <div className="ox-detail ox-body">
         <div className="ox-identity">
           {narrow && <small>{r.brand} · {channels[r.provider]}</small>}
-          {r.accountId && <small>บัญชี {r.accountId}</small>}
+          {r.node?.accountLabel && <small>{r.node.accountLabel}</small>}
           <h2>{r.name}</h2>
         </div>
         <Decision r={r} go={go} />
+        <CheckNext {...{ r, w, onOpen, changeScope }} />
         {r.noDelivery && <p>ไม่มีผลรายวันในช่วงนี้</p>}
         {r.mixed && r.now.spend != null && <p>ค่าแอดช่วงล่าสุด {cash(r.now.spend, r.currency)} · แยกดูชนิดผลตามวัน</p>}
         {r.mixed && r.node && (
@@ -192,6 +215,7 @@ export function DetailPanel({ r, narrow, w, ads, report, loading, rows, go, onOp
             แยกผลต่างทั้งแคมเปญ
           </button>
         )}
+        {r.mixed && <CampaignOutcomes {...{ r, w, team }} />}
         {r.node && <button className="cw-link" onClick={() => onOpen(r.node)}>ดูการตั้งค่า</button>}
       </div>
     );
@@ -200,7 +224,7 @@ export function DetailPanel({ r, narrow, w, ads, report, loading, rows, go, onOp
     <div className={"ox-detail ox-" + r.group}>
       <div className="ox-identity" aria-live="polite">
         {narrow && <small>{r.brand} · {channels[r.provider]}</small>}
-        {r.accountId && <small>บัญชี {r.accountId}</small>}
+        {r.node?.accountLabel && <small>{r.node.accountLabel}</small>}
         <div className="cw-row">
           <h2>{r.name}</h2>
           <QueueBadge row={r}/>
@@ -212,7 +236,7 @@ export function DetailPanel({ r, narrow, w, ads, report, loading, rows, go, onOp
             ? "Conversion ตามที่ Google Ads นับ"
             : r.unit === "เริ่มแชท"
             ? "เริ่มสนทนาตามนิยาม Meta"
-            : r.unit || "ยังไม่ยืนยันชนิดผลลัพธ์"}<span className="ui-separator"> · </span><span className="ui-line">ยังไม่ยืนยันยอดขาย</span>
+            : r.unit || "ยังไม่ยืนยันชนิดผลลัพธ์"}<span className="ui-separator"> · </span><span className="ui-line">แยกจากยอดขาย</span>
         </p>
       </div>
       <div className="cw-tabs">
@@ -227,9 +251,9 @@ export function DetailPanel({ r, narrow, w, ads, report, loading, rows, go, onOp
           </button>
         ))}
       </div>
-      {step === 0 && <Diagnosis {...{ r, w, go, onOpen }} />}
+      {step === 0 && <Diagnosis {...{ r, w, go, onOpen, changeScope }} />}
       {step === 1 && <Evidence r={r} w={w} report={report} loading={loading} />}
-      {step === 2 && <Economics r={r} w={w} sales={ads.sales} failed={ads.pilot?.salesFailed} rows={rows} />}
+      {step === 2 && <Economics r={r} w={w} team={team} sales={ads.sales} failed={ads.pilot?.salesFailed} rows={rows} />}
       {copied === "คัดลอกเอง" && <textarea aria-label="สรุป" readOnly onFocus={(e) => e.target.select()} value={brief} />}
       <footer className="cw-row">
         <button onClick={copy} className="cw-link ox-copy">

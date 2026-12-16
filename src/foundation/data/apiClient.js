@@ -2480,6 +2480,20 @@ const adsData = {
     if (error) throw await adsFunctionError(error, "KEY_CONNECT_FAILED");
     return { account: data?.account ?? null, authorizationId: data?.authorizationId ?? null };
   },
+  async campaignOutcomes(connection, campaign, from, to, input = null) {
+    const { data, error } = await requireSupabase().rpc("mkt_campaign_outcomes", {
+      p_connection: connection, p_campaign: campaign, p_from: from, p_to: to, p_input: input,
+    });
+    if (error) throw error;
+    return data;
+  },
+  async optimizeBoard(period, action = "read", input = {}) {
+    const { data, error } = await requireSupabase().rpc("mkt_optimize_board", {
+      p_period: period, p_action: action, p_input: input,
+    });
+    if (error) throw error;
+    return data;
+  },
   /** ยอดรายวันระดับ ad · PostgREST ตัดที่ 1000 แถว/ครั้ง
       21 ก.ย. ค่ำ: เลิกอ่านทีละหน้าเรียงต่อกัน (17 หน้า ≈ 7 วิ) — หน้าแรกขอ count มาด้วย
       แล้วยิงหน้าที่เหลือพร้อมกันทั้งหมด · ลำดับแถวคงเดิมเพราะต่อผลตามลำดับ offset */
