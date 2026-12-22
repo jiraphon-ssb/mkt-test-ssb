@@ -7,6 +7,7 @@ import { MemoryRouter } from "react-router-dom";
 import { AdsWorkspace } from "../src/modules/marketing/ads/AdsWorkspace.jsx";
 import { monthClock, paceOf } from "../src/modules/marketing/ads/paceEngine.js";
 import { brandAdvice } from "../src/modules/marketing/ads/overviewActions.js";
+import { goalsFor } from "../src/modules/marketing/adsTargets.js";
 
 afterEach(cleanup);
 const clock = monthClock("2026-09-21");
@@ -36,17 +37,28 @@ const show = (v, adsProp = ads()) => render(<MemoryRouter><AdsWorkspace v={v} ad
   ChannelCard={() => null} SalePipeline={() => null} settings={{}} updateAdsControl={() => {}} toast={() => {}} /></MemoryRouter>);
 
 it.each([true, false])("แยกเกณฑ์ธุรกิจออกจาก %Ads ลูกค้าเก่า · โหมดเดือน %s", monthView => {
+  const business = { basis: "mixed", roas: 8, pctAds: 0.12 };
   const v = model({ monthView, revenueBasis: "old",
     summary: { ...model().summary, pctAds: 0.25, adsBase: 100000, businessRates: { pctAds: 0.1, roas: 10 } },
-    goals: { overall: { business: { basis: "mixed", roas: 8, pctAds: 0.12 } } },
+    goals: { overall: { business: { ...business, progress: goalsFor({ roas: 10, pctAds: 0.1 }, business) } } },
     overallPipeline: { items: [{ key: "roas", value: 4, before: 5 }, { key: "pctAds", value: 0.25, before: 0.2 }] },
   });
   const { container } = show(v);
   const primary = container.querySelector(".aw-efficiency");
   expect(primary.textContent).toContain("ต่อยอดลูกค้าเก่า");
   expect(primary.textContent).toContain("25.00%");
-  expect(primary.textContent).not.toMatch(/ต้องแก้|ยังไม่ตั้งเป้า|≤|≥|10\.00%/);
-  expect(primary.querySelector(".pg")).toBeNull();
+  // ตัวเลขใหญ่เป็นยอดลูกค้าเก่า — ห้ามติด "/ ≤ เป้า" ของฐานอื่น
+  for (const num of primary.querySelectorAll(".aw-metric-num")) expect(num.textContent).not.toMatch(/≤|≥/);
+  expect(primary.textContent).not.toMatch(/ต้องแก้|ยังไม่ตั้งเป้า/);
+  /* pace คืนมาในโหมดเดือน (อาร์ตขอ 22 ธ.ค.) แต่คิดจากอัตราฐานธุรกิจ และบอกฐานบนจอทุกครั้ง
+     ROAS ฐานธุรกิจ 10× เทียบเป้า 8× = 125% · %Ads 10% เทียบเพดาน 12% */
+  expect(primary.querySelectorAll(".pg").length).toBe(monthView ? 2 : 0);
+  const paceLines = [...primary.querySelectorAll(".aw-business-pace")].map(el => el.textContent);
+  expect(paceLines.length).toBe(monthView ? 2 : 0);
+  if (monthView) {
+    expect(paceLines[0]).toMatch(/เกณฑ์ยอดลูกค้าใหม่.*10\.00×.*125\.00%.*ของเป้า/);
+    expect(paceLines[1]).toMatch(/เกณฑ์ยอดลูกค้าใหม่.*10\.00%.*ของเพดาน/);
+  }
   const benchmark = screen.getByLabelText("เกณฑ์ธุรกิจ").textContent;
   expect(benchmark).toContain("10.00%");
   expect(benchmark).toContain("JUNTAKARN ใช้ยอดรวม");

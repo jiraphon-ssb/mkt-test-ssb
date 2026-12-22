@@ -204,6 +204,15 @@ describe("ฐานของเป้าภาพรวมตรงกับฐ�
     expect(v.goals.overall.business.roas).toBeCloseTo((10 * 200000 + 5 * 100000) / 300000, 4);
     expect(v.goals.overall.business.pctAds).toBeNull();
   });
+  it("จังหวะของเกณฑ์ธุรกิจเทียบยอดฐานเดียวกับเป้า ไม่ใช่ยอดกลุ่มที่กำลังดู", () => {
+    // ฐานธุรกิจ: TEAMDEE ลูกค้าใหม่ 400,000 + JUNTAKARN ยอดรวม 200,000 ÷ ค่าแอด 150,000 = 4×
+    const target = (10 * 200000 + 5 * 100000) / 300000;
+    const roas = v.goals.overall.business.progress.roas;
+    expect(roas.pct).toBeCloseTo(4 / target, 4);
+    expect(roas.paceState).toBeTruthy();
+    expect(roas.kind).toBe("rate_higher");
+    expect(v.goals.overall.business.progress.pctAds.state).toBe("unset");   // ไม่มีเพดานลูกค้าใหม่ = ยังไม่ตั้งเป้า
+  });
   it("เป้าขั้น funnel ยังเป็นของแบรนด์ที่เก็บครบ", () => {
     expect(v.goals.overall.inquiries?.monthTarget).toBe(2000);
     expect(v.goals.overall.qualified?.monthTarget).toBe(600);

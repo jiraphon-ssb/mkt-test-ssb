@@ -80,7 +80,9 @@ function ScopeNote({ head, month = false }) {
   </section>;
 }
 
-function Metric({ name, sub, value, goal, metric, empty, item, vsLabel = null, separateGoal = false }) {
+/* separateGoal = เป้าตั้งบนฐานธุรกิจคนละฐานกับตัวเลขใหญ่ (เช่น ดู "รวม" แต่เป้า TEAMDEE เป็นลูกค้าใหม่)
+   goal ที่ส่งมาตอนนั้นเป็นจังหวะของฐานธุรกิจ — หน้าปัดกับบรรทัด pace ต้องบอกฐานเสมอ และตัวเลขใหญ่ไม่ติด "/ เป้า" */
+function Metric({ name, sub, value, goal, metric, empty, item, vsLabel = null, separateGoal = false, goalBasis = null, goalValue = null }) {
   const kind = goal?.kind ?? (metric === 'pctAds' ? 'rate_lower' : 'rate_higher');
   const tone = paceTone(goal?.paceState);
   const d = item ? change(item.value, item.before) : null;
@@ -93,15 +95,22 @@ function Metric({ name, sub, value, goal, metric, empty, item, vsLabel = null, s
     </div>
     <div className="aw-metric-body">
       {/* ค่าจริง / เป้า แบบเดียวกับ funnel (อาร์ตเคาะ 21 ก.ย. ค่ำ) — คง ≥/≤ ไว้ ไม่งั้น %Ads ที่เป็นเพดานจะอ่านกลับทาง */}
-      <b className="aw-metric-num">{value}{!empty && goal?.target != null && <small> / {kind === 'rate_lower' ? '≤' : '≥'} {fmtTarget(metric, goal.target)}</small>}</b>
+      <b className="aw-metric-num">{value}{!empty && !separateGoal && goal?.target != null && <small> / {kind === 'rate_lower' ? '≤' : '≥'} {fmtTarget(metric, goal.target)}</small>}</b>
       {!empty && goal?.paceState && <PaceGauge mini width={MINI_W} caption="" kind={kind} showValue={false} showState={false}
-        pace={{ value: goal.pct, state: goal.paceState, direction: kind }} title={`${name} เทียบเป้า`}/>}
+        pace={{ value: goal.pct, state: goal.paceState, direction: kind }} title={separateGoal ? `${name} เกณฑ์${goalBasis} เทียบ${kind === 'rate_lower' ? 'เพดาน' : 'เป้า'}` : `${name} เทียบเป้า`}/>}
     </div>
     {/* สองประโยคเต็ม มีประธานครบ (direct-labeling) — เป้าย้ายขึ้นตัวเลขใหญ่แล้ว บรรทัดนี้ไม่พูดซ้ำ */}
     <div className="aw-metric-foot">
       {empty ? <span className="ads-muted">{empty}</span> : <>
         {vsLabel ? null : separateGoal
-          ? item?.before != null && <span className="zinc">เดือนก่อน <b>{fmtTarget(metric, item.before)}</b></span>
+          ? <>
+            {item?.before != null && <span className="zinc">เดือนก่อน <b>{fmtTarget(metric, item.before)}</b></span>}
+            {goal?.pct != null && <span className="aw-business-pace">
+              <span className="zinc">เกณฑ์{goalBasis} </span><b>{fmtTarget(metric, goalValue)}</b>
+              <span className="zinc"> · {kind !== 'rate_lower' && 'ทำได้ '}</span><b className={tone}>{pace(goal.pct)}</b> <span className="zinc">{kind === 'rate_lower' ? 'ของเพดาน' : 'ของเป้า'}</span>
+              <span className="aw-verdict"><span className="zinc"> · </span><span className={tone}>{paceLabel(goal.paceState, kind, goal.pace)}</span></span>
+            </span>}
+          </>
           : goal?.pct == null
           ? <span className="zinc">{goal?.target === 0 ? 'เป้าเป็นศูนย์ จึงเทียบไม่ได้' : goal?.target != null ? 'ข้อมูลยังไม่ครบ' : 'ยังไม่ตั้งเป้า'}</span>
           : <span>
@@ -146,6 +155,7 @@ function Efficiency({ v, head, pipeline, goals, real, partialFrom }) {
     : head.foreignCurrency ? 'ค่าแอดต่างสกุลเงิน' : noSales(head);
   const month = v.monthView;
   const separate = Boolean(goals?.business);
+  const businessLabel = separate ? (goals.business.basis === 'mixed' ? 'ยอดลูกค้าใหม่' : REVENUE_LABEL[goals.business.basis]) : null;
   return <>
     <section className="aw-panel aw-efficiency">
       <h2 className="aw-section-label">{month && <ChartNoAxesCombined size={17} aria-hidden="true"/>}ประสิทธิภาพ
@@ -161,8 +171,9 @@ function Efficiency({ v, head, pipeline, goals, real, partialFrom }) {
             : !isAds && (head.includedSpend ?? head.spend) === 0 ? 'ไม่มีค่าแอด' : 'ข้อมูลยังไม่ครบ';
           return <Metric key={metric} name={isAds ? '%Ads' : 'ROAS'} sub={sub} metric={metric}
             value={fmtTarget(metric, actual)} empty={actual == null ? missing ?? reason : null}
-            item={blocked ? null : item} goal={month && !blocked && !separate ? goals?.[metric] : null}
-            separateGoal={separate} vsLabel={month ? null : v.compareLabel}/>;
+            item={blocked ? null : item} goal={month && !blocked ? (separate ? goals.business.progress?.[metric] : goals?.[metric]) ?? null : null}
+            separateGoal={separate} goalBasis={businessLabel} goalValue={head.businessRates?.[metric] ?? null}
+            vsLabel={month ? null : v.compareLabel}/>;
         })}
       </div>
     </section>

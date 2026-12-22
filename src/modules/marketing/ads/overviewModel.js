@@ -172,13 +172,18 @@ export function buildOverviewModel({ data, ads, inBrandScope, brandFilter, filte
       const targetsFor = salesTargetsForScope(ads.salesGoals, goalMonth, revenueBasis);
       const funnelTargets = targetsFor(funnelIds);
       const allTargets = targetsFor(connectedIds);
-      const progress = (pipeline, targets) => ({
+      /* เป้า ROAS/%Ads ตั้งบนฐานธุรกิจ (เช่น TEAMDEE ลูกค้าใหม่) — จังหวะต้องเทียบกับอัตราฐานเดียวกัน (businessRates)
+         ไม่ใช่อัตราของกลุ่มที่กำลังดู ไม่งั้นดู "รวม" แล้ว ROAS ยอดรวมจะผ่านเป้าลูกค้าใหม่ง่ายเกินจริง (อาร์ตขอ pace คืน 22 ธ.ค.) */
+      const progress = (pipeline, targets, rates) => ({
         ...goalsFor(pipelineValues(pipeline), targets, targetPeriod),
-        business: targets.business ?? null,
+        business: targets.business ? {
+          ...targets.business,
+          progress: goalsFor({ roas: rates?.roas ?? null, pctAds: rates?.pctAds ?? null }, { roas: targets.business.roas, pctAds: targets.business.pctAds }, targetPeriod),
+        } : null,
       });
       goals = {
-        overall: progress(overallPipeline, { ...funnelTargets, roas: allTargets.roas, pctAds: allTargets.pctAds, business: allTargets.business }),
-        byBrand: Object.fromEntries(brandTotals.map(({ id }) => [id, progress(pipelines[id], targetsFor([id]))])),
+        overall: progress(overallPipeline, { ...funnelTargets, roas: allTargets.roas, pctAds: allTargets.pctAds, business: allTargets.business }, summary.businessRates),
+        byBrand: Object.fromEntries(brandTotals.map(({ id, businessRates }) => [id, progress(pipelines[id], targetsFor([id]), businessRates)])),
       };
     } else {
       /* ข้อมูลจำลอง: เป้าจากหน้าตั้งค่าเดิม */
