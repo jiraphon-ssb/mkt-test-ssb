@@ -3,7 +3,7 @@
    กติกา: บนจอเหลือ ค่า + จังหวะ + ส่วนโค้งเปล่า · บริบทย้ายเข้าไอคอน i · "หล่นแรงสุด" ยังอยู่บนจอ */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { salesPipeline } from "../src/modules/marketing/ads/salesOverview.js";
+import { salesFactsByBrand, salesPipeline } from "../src/modules/marketing/ads/salesOverview.js";
 import { buildOverviewModel } from "../src/modules/marketing/ads/overviewModel.js";
 import { targetProgress } from "../src/modules/marketing/adsTargets.js";
 import { stageRate } from "../src/modules/marketing/ads/stageRates.js";
@@ -209,7 +209,7 @@ describe("เทียบอัตราระหว่างขั้น", () =
     fireEvent.click(screen.getByRole("button",{name:"รายละเอียด คนทัก (ทีมกรอก)"}));
     expect(screen.getByRole("tooltip").textContent).toContain("ไม่นับ 5 Lead");
   });
-  it("ข้อมูลบางวันไม่เทียบกับเดือนเต็ม ไม่ใช้คนทักทุกกลุ่มหาร Lead แยกกลุ่ม และไม่เติมค่าที่ขาด", () => {
+  it("ข้อมูลบางวันไม่เทียบกับเดือนเต็ม แยกกลุ่มใช้ Lead ของวันที่กรอกคนทัก และไม่เติมค่าที่ขาด", () => {
     const part = {...sales, inquiriesIncomplete:true, inquiryFilledDays:13, inquiryRows:14, leadsOnInquiryDays:0};
     const rateOf = (patch, basis="total") => {
       const {items:steps}=make({sales:{...part,...patch}, basis});
@@ -219,8 +219,18 @@ describe("เทียบอัตราระหว่างขั้น", () =
     expect(rateOf({inquiries:0}).current).toBeNull();
     expect(rateOf({leadsOnInquiryDays:null}).current).toBeNull();
     expect(rateOf({qualifiedIncomplete:true, leads:null}).current).toBeNull();
-    expect(rateOf({leadsNew:110}, "new").current).toBeNull();
-    expect(rateOf({leadsNew:110}, "old").current).toBeNull();
+    const split = {leadsNew:110, leadsOnInquiryDays:190, leadsOnInquiryDaysNew:104};
+    expect(rateOf(split, "new")).toMatchObject({current:104/702, matched:{leads:104, inquiries:702}, previous:null});
+    expect(rateOf(split, "old")).toMatchObject({current:86/702, matched:{leads:86, inquiries:702}, previous:null});
+    expect(rateOf({...split, leadsOnInquiryDaysNew:null}, "new").current).toBeNull();
+    expect(rateOf({...split, leadsNew:null}, "new").current).toBeNull();
+  });
+  it("Lead ลูกค้าใหม่ของวันที่กรอกคนทักมาจากข้อมูลรายวัน วันที่ไม่รู้กลุ่มไม่เดาเป็นศูนย์", () => {
+    const day = (d, inquiries, leads, fresh, known = true) => ({ brand_id:"b_ta", fact_date:"2026-12-0" + d, source:"crm",
+      inquiry_filled:inquiries !== null, inquiries:inquiries ?? 0, qualified_leads:leads, leads_new:fresh, leads_split_known:known, gross_revenue:0, revenue_new:0, orders:0, deposits:0 });
+    const of = rows => salesFactsByBrand(rows, { from:"2026-12-01", to:"2026-12-02", requireComplete:true }).get("b_ta");
+    expect(of([day(1,100,20,15), day(2,null,5,4)])).toMatchObject({ leadsNew:19, leadsOnInquiryDays:20, leadsOnInquiryDaysNew:15 });
+    expect(of([day(1,100,20,15,false), day(2,null,5,4)]).leadsOnInquiryDaysNew).toBeNull();
   });
   it("เทียบอัตราจากจำนวนสองคู่ด้วยจุดเปอร์เซ็นต์ ไม่ตัดอัตราเกินร้อยและไม่มีแผงขยาย", () => {
     draw();
@@ -233,12 +243,26 @@ describe("เทียบอัตราระหว่างขั้น", () =
     expect(screen.queryByText(/วิธีคิด|อัตราเกิน 100% ได้/)).toBeNull();
     expect(screen.queryByRole("region")).toBeNull();
   });
-  it("คนทักไม่แยกกลุ่ม ห้ามเทียบกับ Lead ลูกค้าใหม่ ส่วนมัดจำใช้เฉพาะกลุ่มเดียวกันทั้งสองช่วง", () => {
-    draw({ basis: "new", sales: { ...sales, leadsNew: 100, depositsNew: 55 }, prevSales: { ...prevSales, leadsNew: 120, depositsNew: 60 } });
-    const first = screen.getByRole("group", { name: /คนทัก → Lead/ });
-    expect(first.textContent).toContain("คนทักรวมทุกกลุ่ม");
-    expect(first.textContent).not.toContain("%");
-    expect(screen.getByRole("group", { name: /Lead → มัดจำ.*55.00%.*50.00%.*เพิ่มขึ้น 5.00 จุดเปอร์เซ็นต์/ })).toBeTruthy();
+  it.each([
+    ["new", /คนทัก → Lead.*จากคนทักทุกกลุ่ม.*14\.24%.*19\.90%.*ลดลง 5\.65 จุด/, /Lead → มัดจำ.*55\.00%.*50\.00%/],
+    ["old", /คนทัก → Lead.*จากคนทักทุกกลุ่ม.*13\.96%.*23\.88%.*ลดลง/, /Lead → มัดจำ.*41\.83%/],
+  ])("กด %s แล้วยังเห็นอัตราคนทัก → Lead พร้อมบอกว่าหารคนทักทุกกลุ่ม", (basis, first, second) => {
+    const over = { basis, sales: { ...sales, leadsNew: 100, depositsNew: 55, ordersNew: 50 }, prevSales: { ...prevSales, leadsNew: 120, depositsNew: 60, ordersNew: 55 } };
+    const { container } = draw(over);
+    expect(screen.getByRole("group", { name: first }).textContent).toContain("จากคนทักทุกกลุ่ม");
+    expect(screen.getByRole("group", { name: second })).toBeTruthy();
+    expect(container.textContent.match(/จากคนทักทุกกลุ่ม/g)).toHaveLength(1);
+    // ตัวหารคนละกลุ่ม จึงไม่ใช้ขั้นนี้ชี้คอขวด
+    expect(make(over).worstKey).not.toBe("qualified");
+  });
+  it.each([["new", 60], ["old", 37]])("ระบบสองขั้น (JUNTAKARN) กด %s เห็นอัตราคนทัก → ยืนยันออเดอร์", (basis, count) => {
+    const { items } = make({ basis, stages: ["inquiries", "closed"], sales: { ...sales, ordersNew: 60 } });
+    expect(stageRate(items[0], items[3])).toMatchObject({ current: count / 702, reason: null });
+  });
+  it("ลูกค้าใหม่บวกลูกค้าเก่าเท่ากับอัตรารวม และไม่รู้กลุ่มยังเป็นขีด", () => {
+    const rate = (basis, leadsNew = 100) => { const { items } = make({ basis, sales: { ...sales, leadsNew } }); return stageRate(items[0], items[1]).current; };
+    expect(rate("new") + rate("old")).toBeCloseTo(rate("total"), 10);
+    expect(rate("new", null)).toBeNull();
   });
   it("ระบบสองขั้นเปรียบเทียบคนทักกับยืนยันออเดอร์โดยตรง ไม่สร้างสองขั้นที่ต้นทางไม่มี", () => {
     const { container } = draw({ stages: ["inquiries", "closed"] });

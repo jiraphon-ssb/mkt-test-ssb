@@ -231,10 +231,12 @@ export function salesFactsByBrand(facts = [], { from, to, today = null, requireC
     // จับคู่ก่อนรวมแบรนด์ วันเดียวกันแบรนด์หนึ่งอาจกรอกแล้วแต่อีกแบรนด์ยังไม่กรอก
     s.inquiryRows = (s.inquiryRows ?? 0) + 1;
     s.leadsOnInquiryDays ??= 0;
+    if (s.leadsOnInquiryDaysNew === undefined) s.leadsOnInquiryDaysNew = 0;   // null = ไม่รู้กลุ่มแล้ว ห้ามเริ่มนับใหม่
     if (inquiries != null) {
       s.inquiries += inquiries;
       s.inquiryFilledDays += 1;
       s.leadsOnInquiryDays += leads ?? 0;
+      s.leadsOnInquiryDaysNew = fact.leads_split_known === false ? null : addNewCount(s.leadsOnInquiryDaysNew, fact.leads_new, leads);
     }
     // Coverage for comparing two rates. A blank day must not become a zero result.
     if (requireComplete) {
@@ -272,7 +274,7 @@ export function salesFactsByBrand(facts = [], { from, to, today = null, requireC
     for (const [id, seen] of dates) if (invalid.has(id) || seen.size !== expected) out.delete(id);
   }
   for (const s of out.values()) {
-    if (s.leadsBeforeTracked || s.qualifiedIncomplete) { s.leads = null; s.leadsNew = null; s.leadsOnInquiryDays = null; }
+    if (s.leadsBeforeTracked || s.qualifiedIncomplete) { s.leads = null; s.leadsNew = null; s.leadsOnInquiryDays = null; s.leadsOnInquiryDaysNew = null; }
     if (s.depositsIncomplete) { s.deposits = null; s.depositsNew = null; }
     if (s.closedIncomplete) { s.orders = null; s.ordersNew = null; }
   }
@@ -390,14 +392,15 @@ export function salesPipeline({ sales = null, prevSales = null, metaInquiries = 
     const order = FUNNEL_STAGE_KEYS.filter((item) => has(item));
     const at = order.indexOf(key);
     const previous = order[at - 1];
-    // คนทักไม่แยกลูกค้า จึงไม่มีอัตราผ่านระหว่างคนทักทั้งหมดและขั้นที่แยกกลุ่ม
-    return !previous || (split && previous === "inquiries") ? null : valueOf[previous];
+    /* คนทักไม่แยกลูกค้าใหม่/เก่า — กดแยกกลุ่มแล้วหารด้วยคนทักทุกกลุ่ม (อาร์ตขอ 22 ธ.ค.: ห้ามเป็นขีด)
+       ใหม่% + เก่า% = รวม% พอดี · จอบอกตัวหารด้วย allSegments · ไม่ใช้ชี้คอขวด (ดู worstKey) */
+    return previous ? valueOf[previous] : null;
   };
 
   const coverage = sales?.inquiryRows > sales?.inquiryFilledDays
     ? `กรอกแล้ว ${sales.inquiryFilledDays}/${sales.inquiryRows} รายการ` : null;
-  const leadsOnInquiryDays = !split && leads != null && inquiries > 0 && sales?.inquiriesIncomplete
-    ? sales.leadsOnInquiryDays : null;
+  const leadsOnInquiryDays = leads != null && inquiries > 0 && sales?.inquiriesIncomplete
+    ? stageCount(sales, "leadsOnInquiryDays", basis) : null;
   const omittedLeads = leadsOnInquiryDays == null ? 0 : leads - leadsOnInquiryDays;
   const inquirySub = [
     metaInquiries != null ? `จากแอด Meta ${fmtInt(metaInquiries)}` : null,
@@ -437,7 +440,8 @@ export function salesPipeline({ sales = null, prevSales = null, metaInquiries = 
   for (const [i, stage] of supported.entries()) {
     if (stage.partial || supported[i - 1]?.partial) stage.conv = null;
   }
-  const rated = supported.filter(stage => stage.conv != null);
+  // อัตราที่หารด้วยคนทักทุกกลุ่มต่ำกว่าขั้นอื่นโดยธรรมชาติ เอามาแข่งแล้วจะขึ้น "คอขวด" ผิดทุกครั้ง
+  const rated = supported.filter((stage, i) => stage.conv != null && !supported[i - 1]?.allSegments);
   // มีขั้นที่คิด % ได้แค่ขั้นเดียว (ระบบขาย 2 ขั้นอย่าง JUNTAKARN) = ไม่มี "หล่นแรงสุด" ให้เทียบ
   const worstKey = rated.length > 1 ? rated.reduce((a, b) => (b.conv < a.conv ? b : a)).key : null;
   const metaNote = "คิดจากค่าแอดทุกช่องทาง";

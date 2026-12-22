@@ -15,9 +15,11 @@ function Transition({ from, to, worstKey, previousLabel }) {
   const movement = points == null ? comparisonIssue : points === 0 ? direction : `${amount} จุด`;
   const Icon = points === 0 ? Minus : points > 0 ? ArrowUp : ArrowDown;
   const tone = !points || lowBase ? "" : points > 0 ? "sf-up" : "sf-down";
+  // กดลูกค้าใหม่/เก่า: ตัวหารยังเป็นคนทักทุกกลุ่ม ต้องบอกทุกครั้งที่มีตัวเลข
+  const base = from.allSegments && current != null ? "จากคนทักทุกกลุ่ม" : null;
   const tag = lowBase ? "ฐานน้อย" : lowest ? "คอขวด" : null;
   const description = [
-    `${stepName(from)} → ${stepName(to)}`, current != null && fmtPct(current), counts,
+    `${stepName(from)} → ${stepName(to)}`, base, current != null && fmtPct(current), counts,
     previous != null && `${previousLabel} ${fmtPct(previous)}`,
     points ? `${direction} ${amount} จุดเปอร์เซ็นต์` : movement, tag,
   ].filter(Boolean).join(" · ");
@@ -29,6 +31,7 @@ function Transition({ from, to, worstKey, previousLabel }) {
       <span className="sf-caption">
         {counts && <span className="sf-prior">{counts}</span>}
         {previous != null && <span className="sf-prior">เดิม {fmtPct(previous)}</span>}
+        {base && <span className="sf-tag sf-base">{base}</span>}
         {tag && <span className="sf-tag">{tag}</span>}
       </span>
       <span className={`sf-change ${tone}`}>{points != null && <Icon size={14} strokeWidth={2.4}/>}{movement}</span>

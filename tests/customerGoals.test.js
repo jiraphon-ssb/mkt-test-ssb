@@ -63,7 +63,7 @@ describe("CRM → เป้าและยอดจริง → กราฟแ
     const pipe = salesPipeline({ sales, prevSales: sales, basis, depositsSince: day, spend: 1000, ...range });
     expect(pipe.items.slice(1, 4).map(row => row.value)).toEqual(actual);
     expect(pipe.items.slice(1, 4).map(row => row.before)).toEqual(actual);
-    expect(pipe.items[1].conv).toBe(basis === "total" ? 0.1 : null);
+    expect(pipe.items[1].conv).toBeCloseTo(actual[0] / 100);   // หารคนทักทุกกลุ่ม: ใหม่ 8% + เก่า 2% = รวม 10%
     expect(pipe.items.find(i => i.key === "cpl").value).toBe(100);
     expect(["leads", "deposits", "orders"].map(key =>
       salesTrendValue({ key, basis, brandIds: ["b_td"], sales: rows, ...range }))).toEqual(actual);
