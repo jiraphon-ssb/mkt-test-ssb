@@ -2711,9 +2711,9 @@ const adsData = {
     const columns = "connection_id,provider,external_creative_id,external_ad_id,name,format,primary_text,headline,description,call_to_action,destination_url,permalink_url,preview_url,effective_story_id,instagram_media_id,source_updated_at,effective_status,media_refreshed_at";
     return creativePages(media ? `${columns},media_assets` : columns);
   },
-  /** ภาพของ creative (media_assets) แยกจากข้อมูลหลัก — คีย์ connection_id + external_ad_id ตรงกับ creatives() */
+  /** โฆษณาเดียวเปลี่ยน creative ได้ จึงต้องส่งคีย์ครบทั้งสามส่วนเหมือนข้อมูลหลัก */
   async creativeMedia() {
-    return creativePages("connection_id,external_ad_id,media_assets");
+    return creativePages("connection_id,external_ad_id,external_creative_id,media_assets");
   },
   /** ประวัติรอบทำงานของตัวดึงอัตโนมัติ (pg_cron → ads-cron) — อ่านอย่างเดียว เขียนได้เฉพาะ service role */
   async cronTicks(limit = 24) {

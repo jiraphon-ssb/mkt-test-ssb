@@ -9,7 +9,7 @@ import { apiClient } from "../../../foundation/data/apiClient.js";
 import { useAuth } from "../../../foundation/auth/AuthContext.jsx";
 import { useApp } from "../useMkt.jsx";
 import { factsNeedFrom, isoDay, shiftDay } from "../adsScope.js";
-import { adsCardsForSource, adsSourceAccess, factsLoadRange, factsToAdCards, pilotSummary, withCreativeMedia } from "./adsFacts.js";
+import { adsCardsForSource, adsSourceAccess, creativeMediaKey, factsLoadRange, factsToAdCards, pilotSummary, withCreativeMedia } from "./adsFacts.js";
 import { mergeGoals, mergedGoalRows } from "./goalOverrides.js";
 
 export const PILOT_CACHE_MS = 5 * 60_000;
@@ -86,7 +86,7 @@ export function loadCreativeMedia() {
     try {
       const rows = await apiClient.ads.creativeMedia();
       if (version !== generation) return cache;
-      const media = new Map(rows.filter((r) => Array.isArray(r.media_assets)).map((r) => [`${r.connection_id}|${r.external_ad_id}`, r.media_assets]));
+      const media = new Map(rows.filter((r) => Array.isArray(r.media_assets)).map((r) => [creativeMediaKey(r), r.media_assets]));
       publish({ ...cache, media, mediaStatus: "ready" });
     } catch {
       if (version === generation) publish({ ...cache, mediaStatus: "error" });   // ตัวเลขยังถูก — หน้าบอกว่าภาพโหลดไม่สำเร็จ (mediaFailed)
@@ -156,7 +156,11 @@ export async function loadPilotFacts({ force = false, from = null } = {}) {
       }
       /* ภาพโหลดแยกและอาจกำลังโหลดอยู่ → คงสถานะเดิม · โหลดใหม่หลังดึงข้อมูล (force) = ภาพเดิมคงไว้ไม่ให้กะพริบ
          แต่ตั้งให้โหลดใหม่ (โฆษณาใหม่จากรอบดึงนี้จะได้มีภาพ) · เคยพัง = ลองใหม่ */
-      const mediaStatus = !force || mediaInflight ? cache.mediaStatus : cache.media ? "stale" : "idle";
+      // รอบอัตโนมัติอาจเปลี่ยน URL แม้ creative_id เดิม หน้าเปิดค้างไว้ต้องโหลดภาพรอบใหม่ด้วย
+      const mediaChanged = cache.loadedAt && cache.media && !creativesFailed && (creatives.length !== cache.creatives.length ||
+        creatives.some((row, i) => row.media_refreshed_at !== cache.creatives[i].media_refreshed_at ||
+          creativeMediaKey(row) !== creativeMediaKey(cache.creatives[i])));
+      const mediaStatus = mediaInflight || (!force && !mediaChanged) ? cache.mediaStatus : cache.media ? "stale" : "idle";
       /* ส่ง connections ทุก provider — เดิมกรองเหลือ Meta ตรงนี้ ทำให้ค่าแอด Google/ChatGPT ถูกตัดทิ้งก่อนถึงหน้าจอ
          จุดที่ต้องใช้เฉพาะ Meta (หน้าบิล & กระทบยอด) กรองเองที่ปลายทาง */
       publish({ status: "ready", runs, facts: rows, factsFrom, firstFactDate, extendError: null, media: cache.media, mediaStatus, creatives, creativesFailed, salesFailed, goalsFailed, sales, salesGoals, goalOverrides, metaBudgets: metaBudgets ?? [], budgetsFailed, budgetsAt: latestObservedAt(metaBudgets), connections: connections ?? [], error: null, loadedAt: new Date().toISOString() });

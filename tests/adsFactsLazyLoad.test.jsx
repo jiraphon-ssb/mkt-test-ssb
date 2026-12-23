@@ -7,7 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { act, renderHook, waitFor } from "@testing-library/react";
 
 const calls = { facts: [], first: [], creatives: [], media: 0 };
-const gate = { hold: null, media: null };
+const gate = { hold: null, media: null, creatives: null, images: null };
 vi.mock("../src/foundation/data/apiClient.js", () => ({ apiClient: { ads: {
   connections: async () => [{ id: "c1", provider: "meta", brand_id: "b_td", status: "active", external_account_id: "act_1", last_success_at: "2026-12-10T00:40:00Z" }],
   facts: async (range) => {
@@ -16,11 +16,11 @@ vi.mock("../src/foundation/data/apiClient.js", () => ({ apiClient: { ads: {
     return [{ connection_id: "c1", fact_date: range.from, level: "ad", ad_id: `a_${range.from}`, spend: 10 }];
   },
   firstFactDate: async (args) => { calls.first.push(args); return "2026-06-18"; },
-  creatives: async (opts) => { calls.creatives.push(opts ?? {}); return [{ connection_id: "c1", external_ad_id: "a_2026-11-01", provider: "meta", name: "ชิ้น 1", format: "image" }]; },
+  creatives: async (opts) => { calls.creatives.push(opts ?? {}); return gate.creatives ?? [{ connection_id: "c1", external_ad_id: "a_2026-11-01", provider: "meta", name: "ชิ้น 1", format: "image" }]; },
   creativeMedia: async () => {
     calls.media += 1;
     if (gate.media) await gate.media;
-    return [{ connection_id: "c1", external_ad_id: "a_2026-11-01", media_assets: [{ type: "image", thumbnailUrl: "https://x/a.jpg" }] }];
+    return gate.images ?? [{ connection_id: "c1", external_ad_id: "a_2026-11-01", media_assets: [{ type: "image", thumbnailUrl: "https://x/a.jpg" }] }];
   },
   businessFacts: async () => [], salesGoals: async () => [], goalOverrides: async () => [],
 } } }));
@@ -32,6 +32,7 @@ afterAll(() => { vi.useRealTimers(); });
 
 let mod;
 beforeEach(async () => {
+  gate.creatives = gate.images = null;
   calls.facts = []; calls.first = []; calls.creatives = []; calls.media = 0; gate.hold = null; gate.media = null;
   vi.resetModules();
   mod = await import("../src/modules/marketing/ads/useAdsData.js");
@@ -143,6 +144,40 @@ it("โหลดใหม่หลังซิงก์ไม่รอคำข�
 
 describe("useAdsData — ภาพครีเอทีฟโหลดแยก เฉพาะหน้าที่ใช้ภาพ", () => {
   const assetOf = (result) => result.current.cards.find((c) => c.ad_id === "a_2026-11-01")?.creative_data;
+
+  it("รหัสเก่าเรียงหลังรหัสใหม่ ต้องใช้รายละเอียดและภาพชุดใหม่จากแถวเดียวกัน", async () => {
+    const ad = { connection_id: "c1", external_ad_id: "a_2026-11-01", effective_story_id: "1_2" };
+    const current = { ...ad, external_creative_id: "100", media_refreshed_at: "2026-12-10T01:00:00Z", effective_status: "ACTIVE" };
+    const old = { ...ad, external_creative_id: "900", media_refreshed_at: "2026-11-04T01:00:00Z", effective_status: "PAUSED" };
+    gate.creatives = [current, old];
+    const album = Array.from({ length: 10 }, (_, i) => ({ type: "image", imageUrl: `https://x/new-${i}.jpg` }));
+    gate.images = [{ ...current, media_assets: album }, { ...old, media_assets: [{ imageUrl: "https://x/expired.jpg" }] }];
+    const { result } = renderHook(() => mod.useAdsData({ media: true }));
+    await ready(result);
+    await waitFor(() => expect(assetOf(result)).toMatchObject({ creativeId: "100", status: "ACTIVE", media: album }));
+
+    // creative_id คงเดิม แต่ซิงก์อัตโนมัติได้ลิงก์ใหม่ ต้องไม่ใช้ภาพจาก cache รอบก่อน
+    gate.creatives = [{ ...current, media_refreshed_at: "2026-12-10T03:05:00Z" }, old];
+    const updated = [{ imageUrl: "https://x/refreshed.jpg" }];
+    gate.images = [{ ...current, media_assets: updated }];
+    const before = Date.now();
+    try {
+      vi.setSystemTime(before + mod.PILOT_CACHE_MS + 1);
+      await act(async () => { await mod.loadPilotFacts(); });
+      await waitFor(() => expect(assetOf(result).media).toEqual(updated));
+      expect(calls.media).toBe(2);
+    } finally { vi.setSystemTime(before); }
+  });
+
+  it("เมื่อภาพรุ่นใหม่ยังไม่มา ไม่สวมรูปของ creative เก่าให้โฆษณาเดียวกัน", async () => {
+    const ad = { connection_id: "c1", external_ad_id: "a_2026-11-01" };
+    const old = { ...ad, external_creative_id: "100", media_refreshed_at: null };
+    gate.creatives = [old, { ...ad, external_creative_id: "200", media_refreshed_at: "2026-12-10T01:00:00Z" }];
+    gate.images = [{ ...old, media_assets: [{ imageUrl: "https://x/expired.jpg" }] }];
+    const { result } = renderHook(() => mod.useAdsData({ media: true }));
+    await ready(result);
+    await waitFor(() => expect(assetOf(result)).toMatchObject({ creativeId: "200", mediaPending: false, media: [] }));
+  });
 
   it("หน้าที่ไม่ใช้ภาพ (ภาพรวม · แถบนำทาง) = ไม่โหลดภาพ · ข้อมูลครีเอทีฟไม่มีคอลัมน์ภาพ", async () => {
     const { result } = renderHook(() => mod.useAdsData());

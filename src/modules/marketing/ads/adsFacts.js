@@ -52,6 +52,20 @@ export function creativeAssetFromRow(row) {
   };
 }
 
+export const creativeMediaKey = row => JSON.stringify([row.connection_id, row.external_ad_id, row.external_creative_id]);
+
+// ad_creatives เก็บแถวเก่าไว้เมื่อเปลี่ยน creative_id ลำดับรหัสจึงไม่ได้บอกว่า URL ไหนสดกว่า
+function latestCreativeByAd(creatives) {
+  const result = new Map();
+  const refreshed = row => Date.parse(row.media_refreshed_at) || 0;
+  for (const row of creatives) {
+    const key = `${row.connection_id}|${row.external_ad_id}`;
+    const previous = result.get(key);
+    if (!previous || refreshed(row) >= refreshed(previous)) result.set(key, row);
+  }
+  return result;
+}
+
 /** ต่อภาพ (apiClient.ads.creativeMedia) เข้ากับแถวครีเอทีฟ — ภาพโหลดแยกเพราะเป็น ~80% ของข้อมูลครีเอทีฟ
     และใช้แค่หน้า Creative · รายละเอียดแคมเปญ · บิล · ยังไม่เสร็จ (loading/idle) = แถวที่ยังไม่มีภาพคงไม่มีคีย์ → mediaPending
     เสร็จแล้ว (ready/error) = แถวที่ไม่มีภาพได้ [] → "ยังไม่มีภาพ" ตามจริง */
@@ -59,7 +73,7 @@ export function withCreativeMedia(creatives = [], media = null, status = "idle")
   const done = status === "ready" || status === "error";
   if (!media && !done) return creatives;
   return creatives.map((row) => {
-    const found = media?.get(`${row.connection_id}|${row.external_ad_id}`);
+    const found = media?.get(creativeMediaKey(row));
     if (found) return { ...row, media_assets: found };
     return done ? { ...row, media_assets: [] } : row;
   });
@@ -67,7 +81,7 @@ export function withCreativeMedia(creatives = [], media = null, status = "idle")
 
 export function factsToAdCards(facts = [], connections = [], { today, creatives = [] } = {}) {
   const live = new Map(connections.filter((c) => c.status !== "disabled").map((c) => [c.id, c]));
-  const creativeByAd = new Map(creatives.map((row) => [`${row.connection_id}|${row.external_ad_id}`, row]));
+  const creativeByAd = latestCreativeByAd(creatives);
   // เฉพาะ API ของ Meta ที่ละฟิลด์ purchase เมื่อเป็นศูนย์ ไฟล์ระดับบัญชีมีแค่ค่าแอด
   const metaRows = facts.filter(f => f.level !== "account" && (live.get(f.connection_id)?.provider ?? "meta") === "meta");
   const tracksValue = new Set(metaRows.filter(f => num(f.attributed_value) != null).map(f => f.connection_id));

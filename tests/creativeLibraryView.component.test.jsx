@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { factsToAdCards, withCreativeMedia } from "../src/modules/marketing/ads/adsFacts.js";
+import { creativeMediaKey, factsToAdCards, withCreativeMedia } from "../src/modules/marketing/ads/adsFacts.js";
 
 const state = { settings: {}, ads: {}, user: "tester" };
 /* ข้อมูลจริงดึงวันละครั้ง ค่าแอดล่าสุดคือเมื่อวาน — เดิม fixture เป็น "วันนี้" ซึ่งหลังตัดช่วงที่วันที่มีข้อมูล (ตรวจรอบ 28 ก.ย.) จะหลุดจากเดือนนี้
@@ -357,8 +357,8 @@ it("ต่อข้อมูลแยกตารางจาก Meta รวม�
   const connections = [{ id: "acct", provider: "meta", brand_id: "b_td", currency: "THB" }];
   const ads = ["a", "b"].map(id => ({ connection_id: "acct", external_ad_id: id, format: "image", effective_story_id: "123_456", effective_status: "ACTIVE" }));
   const media = new Map([
-    ["wrong|a", [{ type: "image", imageUrl: "https://example.org/wrong.jpg" }]],
-    ["acct|a", [{ type: "image", imageUrl: "https://example.org/full.jpg", thumbnailUrl: "https://example.org/thumb.jpg" }]],
+    [creativeMediaKey({ ...ads[0], connection_id: "wrong" }), [{ type: "image", imageUrl: "https://example.org/wrong.jpg" }]],
+    [creativeMediaKey(ads[0]), [{ type: "image", imageUrl: "https://example.org/full.jpg", thumbnailUrl: "https://example.org/thumb.jpg" }]],
   ]);
   const facts = ["a", "b"].map((id, index) => ({
     connection_id: "acct", fact_date: index ? "2026-09-14" : "2026-09-02", campaign_name: "Campaign "+id,

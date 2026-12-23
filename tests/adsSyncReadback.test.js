@@ -101,6 +101,14 @@ it("includes rejected runs for planning while event evidence still reads only su
   expect(events.has("or")).toBe(false);
 });
 
+it("โหลดภาพพร้อมคีย์ครบเพื่อแยกหลาย creative ของ ad เดียวกัน", async () => {
+  const urls = mockReports(() => []);
+  await apiClient.ads.creativeMedia();
+  expect(urls[0].searchParams.get("select").split(",")).toEqual(expect.arrayContaining([
+    "connection_id", "external_ad_id", "external_creative_id", "media_assets",
+  ]));
+});
+
 it("อ่านยอด 20 แบรนด์ เป้าหลายปีและชิ้นงานเกิน 20,000 แถวครบทุกหน้า", async () => {
   const counts = { business_daily_facts: 4000, ad_sales_goals: 720, ad_sales_goal_overrides: 1200, ad_creatives: 20003 };
   const urls = mockReports((table, q) => {
