@@ -38,6 +38,7 @@ describe("CreativeLibraryView", () => {
     view();
     expect(within(card("ชิ้นแพง")).getByText("฿3,000.00")).toBeTruthy();
     fireEvent.click(card("ชิ้นแพง"));
+    fireEvent.click(screen.getByRole("tab", { name: "ตัวเลขทั้งหมด" }));
     const results = within(screen.getByRole("group", { name: "แชทและการซื้อ" }));
     expect(results.getByText("การซื้อ (Meta)").nextSibling.textContent).toBe("2");
     expect(results.getByText("ต่อการซื้อ").nextSibling.textContent).toBe("฿1,500.00");
@@ -142,7 +143,10 @@ describe("%Ads (อาร์ตขอ 21 ก.ย. ค่ำ) — ย้ายไ
   it("ไม่มีรายได้ = ขีด ไม่ใช่ศูนย์", () => {
     view();
     fireEvent.click(card("ชิ้นแพง"));
-    expect(within(screen.getByRole("group", { name: "แชทและการซื้อ" })).getByText("ROAS (Meta) · %Ads (Meta)").nextSibling.textContent).toBe("— · —");
+    fireEvent.click(screen.getByRole("tab", { name: "ตัวเลขทั้งหมด" }));
+    const sales = within(screen.getByRole("group", { name: "แชทและการซื้อ" }));
+    expect(sales.getByText("ROAS").nextSibling.textContent).toBe("—");
+    expect(sales.getByText("%Ads").nextSibling.textContent).toBe("—");
   });
 });
 
@@ -375,6 +379,7 @@ it("ต่อข้อมูลแยกตารางจาก Meta รวม�
   fireEvent.click(tile.querySelector(".cl-media-open"));
   const detail = screen.getByRole("dialog");
   expect(detail.querySelector(".cl-media-img").getAttribute("src")).toBe("https://example.org/full.jpg");
+  fireEvent.click(within(detail).getByRole("tab", { name: /แคมเปญ/ }));
   expect(within(detail).getByText("อยู่ใน 2 แคมเปญ")).toBeTruthy();
   expect(within(detail).getByRole("button", { name: "ตัวอย่างจาก Meta" })).toBeTruthy();
 });

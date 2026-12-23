@@ -21,7 +21,7 @@ function Verdict({ row }) {
   </p>;
 }
 
-export function KeyMetrics({ row, compare = false }) {
+function KeyMetrics({ row, compare = false }) {
   const values = creativeMetrics(row);
   if (compare) values.push(
     [resultNoun(row), fmtInt(row.leads)], [row.platform === "Meta Ads" ? "การซื้อ (Meta)" : "การซื้อ", fmtInt(row.purchases)],
@@ -58,25 +58,6 @@ export function LibraryCard({ row, brand, rule, reviewed, picking, selected, onT
       <KeyMetrics row={row} />
     </div>
   </article>;
-}
-
-export function FatigueReport({ row }) {
-  const reasons = fatigueReasons(row);
-  const peak = Math.max(row.ctrEarly ?? 0, row.ctrLate ?? 0);
-  const comparable = row.ctrEarly != null && row.ctrLate != null;
-  const enough = row.enoughVolume && row.ctrDrop != null;
-  return <section className="cl-report" aria-label="แนวโน้ม CTR ทั้งหมด">
-    <Verdict row={row} />
-    {reasons.length > 1 && <p>{reasons[1]}</p>}
-    {comparable && <div className="cl-chart" data-drop={row.fallingCtr}>
-      {[[ "CTR ครึ่งแรก", row.ctrEarly ], [ "CTR ครึ่งหลัง", row.ctrLate ]].map(([label, value]) =>
-        <div key={label}><span>{label}</span><i><i style={{ width: `${peak ? value / peak * 100 : 0}%` }} /></i><b>{fmtPct(value)}</b></div>)}
-    </div>}
-    {row.fatigue && row.action !== "Fix" && row.why && <p>{row.why}</p>}
-    {!enough && <p>ข้อมูลยังไม่พอวัดการลดลงของ CTR ทั้งหมด</p>}
-    {!row.highFrequency && row.frequency != null && <p>ความถี่เฉลี่ย {fmtNum(row.frequency, 2)} ครั้งต่อคนต่อวัน</p>}
-    {row.next && <strong>{row.next}</strong>}
-  </section>;
 }
 
 export function LibraryDialog({ rows, ruleOf, period, onClose }) {

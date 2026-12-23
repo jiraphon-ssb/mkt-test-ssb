@@ -8,6 +8,8 @@ vi.mock("../src/modules/marketing/creatives/CreativeMedia.jsx", () => ({ Creativ
 vi.mock("../src/modules/marketing/creatives/CreativePreview.jsx", () => ({ MetaPreviewPane: ({ initialFormat }) => <div data-testid="meta-pane" data-format={initialFormat ?? ""}>iframe</div> }));
 const { CreativeViewer } = await import("../src/modules/marketing/creatives/CreativeViewer.jsx");
 afterEach(cleanup);
+const tab = name => fireEvent.click(screen.getByRole("tab", { name }));
+
 
 const asset = (status = "ACTIVE") => ({ provider: "meta", connectionId: "c1", adId: "11", status, statusAt: "2026-09-25T05:20:00Z", media: [], storyId: "1_2",
   copy: { headline: "หัวข้อ", primaryText: "ข้อความโฆษณาเต็มๆ ยาวมาก", callToAction: "MESSAGE_PAGE" } });
@@ -30,8 +32,9 @@ describe("CreativeViewer", () => {
   });
   it("อยู่ใน N แคมเปญ: แถวละแคมเปญ · สถานะแคมเปญ + สถานะชิ้นในแคมเปญ · ตัวเลขตัดไม่ปัด · ไม่รู้ = —", () => {
     show();
+    tab(/แคมเปญ/);
     const section = screen.getByRole("region", { name: "อยู่ใน 2 แคมเปญ" });
-    const rowsIn = within(section).getAllByRole("row").slice(1);
+    const rowsIn = within(section).getAllByRole("article");
     expect(within(rowsIn[0]).getByText("C1")).toBeTruthy();
     expect(rowsIn[0].textContent).toContain("เปิดอยู่");
     expect(rowsIn[0].textContent).toContain("฿800.00");
@@ -43,11 +46,12 @@ describe("CreativeViewer", () => {
     expect(within(rowsIn[0]).getByRole("link", { name: "C1" }).getAttribute("href")).toBe("/mkt/campaigns?open=C1");
     expect(rowsIn[0].textContent).toContain("หว่าน 25-45 · INT หน่วยงาน");      // ชุดโฆษณาเป็นบรรทัดรองใต้ชื่อแคมเปญ
     expect(rowsIn[0].textContent).toContain("1.11%");                          // CTR ลิงก์รายแคมเปญ
-    expect(within(section).getByRole("columnheader", { name: "CTR ลิงก์" })).toBeTruthy();
+    expect(within(rowsIn[0]).getByText("CTR ลิงก์")).toBeTruthy();
   });
   it("แคมเปญเปิดแต่ชิ้นนี้ปิด = บอกเพิ่มว่า 'ชิ้นนี้ปิด' (กรณีเดียวที่สถานะชิ้นให้ข้อมูลเพิ่ม)", () => {
     render(<MemoryRouter><CreativeViewer rows={[row("p", { perCampaign: [{ campaign: "C1", spend: 1, impressions: 1, leads: 0, status: "PAUSED" }] })]} index={0} onIndex={() => {}} onClose={() => {}} campaignStatus={status} /></MemoryRouter>);
-    const r = within(screen.getByRole("region", { name: "อยู่ใน 1 แคมเปญ" })).getAllByRole("row")[1];
+    tab(/แคมเปญ/);
+    const r = within(screen.getByRole("region", { name: "อยู่ใน 1 แคมเปญ" })).getByRole("article");
     expect(r.textContent).toContain("เปิดอยู่");
     expect(r.textContent).toContain("ชิ้นนี้ปิด");
   });
@@ -74,6 +78,7 @@ describe("CreativeViewer", () => {
   /* อาร์ตเคาะ 25 ก.ย.: หน้าต่างต้องแสดงข้อมูลละเอียด — 3 กลุ่ม การใช้เงิน · การเข้าถึง · ผลลัพธ์ */
   it("ตัวเลขละเอียดครบ 3 กลุ่ม · ตัดทศนิยมไม่ปัด · ไม่รู้ = —", () => {
     show();
+    tab("ตัวเลขทั้งหมด");
     const group = (name) => screen.getByRole("group", { name });
     expect(group("การใช้เงิน").textContent).toMatch(/฿1,000\.55.*฿69\.27.*฿2\.27/);
     // สเปก 2026-09-26: คลิกลิงก์ · CTR ลิงก์ · CPC ลิงก์ ก่อน · CTR ทั้งหมดยังอยู่ (ฐานกฎเริ่มล้า)
@@ -84,6 +89,7 @@ describe("CreativeViewer", () => {
     expect([...group("แชทและการซื้อ").querySelectorAll("dt")].slice(0, 2).map((n) => n.textContent)).toEqual(["แชท", "ต้นทุนต่อแชท"]);
     expect(group("แชทและการซื้อ").textContent).toMatch(/แชท.*28.*฿256\.64.*7.*฿1,026\.57.*฿500\.20.*0\.50×/);
     const blank = render(<MemoryRouter><CreativeViewer rows={[row("z", { purchases: null, cpa: null, revenue: null })]} index={0} onIndex={() => {}} onClose={() => {}} /></MemoryRouter>);
+    fireEvent.click(within(blank.container).getByRole("tab", { name: "ตัวเลขทั้งหมด" }));
     expect(within(blank.container).getByRole("group", { name: "แชทและการซื้อ" }).textContent).toContain("—");
   });
   it("ไม่รู้สถานะ = ไม่โชว์เวลาที่อ่าน (เวลานั้นเป็นรอบรีเฟรชรูป ไม่ใช่สถานะ)", () => {
@@ -143,7 +149,8 @@ describe("CreativeViewer — สถานะในตารางแคมเป
   it("Meta ไม่บอก → อ่านจากท้ายชื่อ พร้อมบอกว่าตามชื่อ · ไม่มีท้ายชื่อ = ว่าง", () => {
     const r = row("n", { asset: asset(null), perCampaign: [per("JD1 | NEW | IB | VDOปัง | 29/8 | CLS"), per("Always-on")] });
     render(<MemoryRouter><CreativeViewer rows={[r]} index={0} onIndex={() => {}} onClose={() => {}} /></MemoryRouter>);
-    const [first, second] = within(screen.getByRole("region", { name: "อยู่ใน 2 แคมเปญ" })).getAllByRole("row").slice(1);
+    tab(/แคมเปญ/);
+    const [first, second] = within(screen.getByRole("region", { name: "อยู่ใน 2 แคมเปญ" })).getAllByRole("article");
     expect(first.textContent).toContain("ปิดอยู่ (ตามชื่อ)");
     expect(second.textContent).not.toContain("ไม่ทราบสถานะ");
   });
@@ -156,7 +163,7 @@ describe("CreativeViewer — focus", () => {
     const onClose = vi.fn();
     const view = render(<MemoryRouter><CreativeViewer rows={rows} index={0} onIndex={() => {}} onClose={onClose} campaignStatus={status} /></MemoryRouter>);
     const dialog = screen.getByRole("dialog");
-    const items = [...dialog.querySelectorAll("button:not([disabled]), a[href], input, [tabindex]:not([tabindex='-1'])")];
+    const items = [...dialog.querySelectorAll("button:not([disabled]):not([tabindex='-1']), a[href], input, [tabindex]:not([tabindex='-1'])")];
     items.at(-1).focus();
     fireEvent.keyDown(dialog, { key: "Tab" });
     expect(document.activeElement).toBe(items[0]);
@@ -166,13 +173,47 @@ describe("CreativeViewer — focus", () => {
   });
 });
 
-/* รื้อหน้าต่าง 9 ธ.ค. 69 (อาร์ต "ทำดีๆหน่อย ไม่เอา ui slop"): คำตัดสินขึ้นก่อนสุดของฝั่งขวา (ตอบว่า "ชิ้นนี้ทำไงต่อ" ก่อน)
-   แล้วค่อยสถานะเปิด/ปิด · ผลกฎ · ตัวเลข 3 กลุ่ม */
-it("ฝั่งขวาเรียง: คำตัดสิน → สถานะ → ตัวเลข", () => {
-  show();
-  const right = document.querySelector(".cv-right");
-  const order = [...right.children].map((el) => el.className.split(" ")[0]);
-  expect(order.indexOf("cv-advice")).toBe(0);
-  expect(order.indexOf("cv-state")).toBeGreaterThan(0);
-  expect(order.indexOf("cv-group")).toBeGreaterThan(order.indexOf("cv-state"));
+describe("CreativeViewer — สลับมุมมอง", () => {
+  it("สรุปเริ่มด้วยคำแนะนำ และแยกสถานะโฆษณาไว้บนหัวตลอดทุกแท็บ", () => {
+    show();
+    const panel = screen.getByRole("tabpanel", { name: "สรุป" });
+    expect(panel.firstElementChild.classList.contains("cv-advice")).toBe(true);
+    expect(within(panel).getByRole("group", { name: "ผลลัพธ์หลัก" }).textContent).toContain("฿1,000.55");
+    expect(screen.queryByRole("group", { name: "การใช้เงิน" })).toBeNull();
+    tab("ตัวเลขทั้งหมด");
+    expect(screen.getByText("โฆษณาเปิด")).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "ผลลัพธ์หลัก" })).toBeNull();
+  });
+
+  it("ลูกศรที่แท็บเปลี่ยนมุมมองอย่างเดียว และจำแท็บเมื่อไล่ดูชิ้นงาน", () => {
+    const onIndex = vi.fn();
+    const view = show({ onIndex });
+    fireEvent.keyDown(screen.getByRole("tab", { name: "สรุป" }), { key: "ArrowRight" });
+    expect(document.activeElement).toBe(screen.getByRole("tab", { name: "ตัวเลขทั้งหมด" }));
+    expect(onIndex).not.toHaveBeenCalled();
+    view.rerender(<MemoryRouter><CreativeViewer rows={rows} index={1} onClose={vi.fn()} onIndex={onIndex} /></MemoryRouter>);
+    expect(screen.getByRole("dialog", { name: "ชิ้น b" })).toBeTruthy();
+    expect(screen.getByRole("tabpanel", { name: "ตัวเลขทั้งหมด" })).toBeTruthy();
+  });
+
+  it("ขยายใน dialog เดิมและ Esc กลับแท็บก่อนหน้าโดยไม่ปิด", () => {
+    const onClose = vi.fn();
+    show({ onClose });
+    tab(/แคมเปญ/);
+    const media = screen.getByTestId("media");
+    fireEvent.click(screen.getByRole("button", { name: "ขยายสื่อ" }));
+    expect(screen.queryByRole("tablist")).toBeNull();
+    expect(screen.getByTestId("media")).toBe(media);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole("tabpanel", { name: /แคมเปญ/ })).toBeTruthy();
+  });
+
+  it("ไม่มีภาพและลิงก์ ใช้พื้นที่กับผลลัพธ์และบอกเมื่อไม่มีแคมเปญ", () => {
+    show({ rows: [row("x", { asset: null, platform: "Google Ads", perCampaign: [] })] });
+    expect(screen.queryByTestId("media")).toBeNull();
+    expect(screen.getByText(/ยังไม่มีภาพ/)).toBeTruthy();
+    tab(/แคมเปญ/);
+    expect(screen.getByText(/ยังไม่มีข้อมูลแคมเปญ/)).toBeTruthy();
+  });
 });

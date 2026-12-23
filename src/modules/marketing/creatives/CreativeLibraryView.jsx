@@ -17,7 +17,7 @@ import { creativeRowsFor } from "./creativeRowsFor.js";
 import { filterCreativeLibrary, FORMAT_LABELS } from "./creativeLibrary.js";
 import { creativeRuleSummary, evaluateCreativeRules, filterByRuleOutcome, normalizeCreativeRules, ruleTitle } from "./creativeRules.js";
 import { CreativeViewer } from "./CreativeViewer.jsx";
-import { LibraryCard, FatigueReport, LibraryDialog, KeyMetrics } from "./LibraryCreative.jsx";
+import { LibraryCard, LibraryDialog } from "./LibraryCreative.jsx";
 import { campaignStatusIndex, statusSnapshotNote } from "./creativeStatus.js";
 import { Pagination } from "../ui/Pagination.jsx";
 import { scrollToList } from "../ui/pagination.js";
@@ -277,10 +277,10 @@ function Library({ v, ads, filters, setFilters, today, fromShown, toShown, owner
     {current && <CreativeViewer rows={viewing} index={index} onIndex={i => setViewer({ ...viewer, key: viewing[i].key })}
       onClose={close} canPreview={ads.canPreview} campaignStatus={statusIndex} ruleOf={ruleOf}
       library={{
-        heading: viewer.review ? "ตรวจชิ้นที่เริ่มล้า · " : "",
-        report: <><KeyMetrics row={current} /><FatigueReport row={current} /></>,
+        brand: v.brands.find(b => b.id === current.brandId),
         footer: <footer className="cl-foot">
-          <button type="button" className="cl-btn" onClick={close}>กลับไปที่คลัง</button><span>{dateText}</span>
+          <button type="button" className="cl-btn" onClick={close}>กลับไปที่คลัง</button>
+          <span>{viewer.review && `ตรวจชิ้นที่เริ่มล้า · ตรวจแล้ว ${viewing.filter(r => checked.has(r.key)).length}/${viewing.length} · `}{dateText}</span>
           <button type="button" className={`cl-btn${reviewed ? "" : " cl-primary"}`} onClick={mark}>
             {reviewed ? <><RotateCcw size={16} /> ยกเลิกตรวจแล้ว</> : <><Check size={16} /> {next ? "ตรวจแล้ว ไปชิ้นถัดไป" : "ตรวจแล้ว"}</>}
           </button>

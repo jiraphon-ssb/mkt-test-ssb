@@ -1,13 +1,10 @@
-/* หน้าต่างครีเอทีฟตัวเดียว — แบบ B ที่อาร์ตเคาะ 25 ก.ย. ("ต้องแสดงข้อมูลละเอียด")
-   ซ้าย: รูปทั้งชุดเต็มความสูง (วิดีโอกดเล่นได้ · ตัวอย่างจาก Meta ในกรอบเดียวกัน) · ลิงก์โพสต์
-   ขวา: สถานะ · คำแนะนำ · ตัวเลข 3 กลุ่ม (การใช้เงิน · การเข้าถึง · แชทและการซื้อ)
-   ล่าง: อยู่ใน N แคมเปญ แยกตัวเลขรายแคมเปญ
-   ไม่มีอะไรเด้งซ้อน · ‹ › และลูกศรซ้าย/ขวา = ชิ้นก่อน/ถัดไป · Esc ปิด
-   รื้อ 9 ธ.ค. 69 (อาร์ต "ทำดีๆหน่อย ไม่เอา ui slop"): ถอดกล่องซ้อนในหน้าต่างทั้งหมด → แบบเอกสารสเปก
-   (ชื่อกลุ่มคอลัมน์ซ้ายแคบ ตัวเลขขวา คั่นเส้นบาง) · ฝั่งรูปติดอยู่ตอนเลื่อน ไม่มีที่ว่างใต้รูป */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ChevronLeft, ChevronRight, ExternalLink, Eye, Image as ImageIcon, X } from "lucide-react";
+import {
+  ChartNoAxesColumn, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, Clock3, ExternalLink,
+  Eye, Image as ImageIcon, Layers, Maximize2, Minimize2, PanelTop, Repeat2, TrendingDown, X,
+} from "lucide-react";
+import { BrandMark } from "../ads/BrandMark.jsx";
 import { fmtInt, fmtNum, fmtPct } from "../dash/charts/theme.js";
 import { postLinksOf } from "../ads/metaCreativeContract.js";
 import { mediaView } from "./creativeMedia.js";
@@ -16,7 +13,7 @@ import { CreativeMedia } from "./CreativeMedia.jsx";
 import { MetaPreviewPane } from "./CreativePreview.jsx";
 import { actionLabel, actionTone, adStatusOf, campaignDeliveryOf } from "./creativeStatus.js";
 import { RULE_STATUS_TEXT } from "./creativeRules.js";
-import { creativeMoney, resultNoun } from "./creativeMetrics.js";
+import { creativeMetrics, creativeMoney, fatigueReasons, resultNoun } from "./creativeMetrics.js";
 import { costPerNoun } from "../ads/glossary.js";
 import "./creativePreview.css";
 import "./creativeViewer.css";
@@ -48,132 +45,213 @@ function CampaignState({ camp, ad, name }) {
 function Group({ title, items }) {
   return <section className="cv-group" role="group" aria-label={title}>
     <h3>{title}</h3>
-    <dl>{items.map(([k, v, cls]) => <div key={k}><dt>{k}</dt><dd className={cls}>{v}</dd></div>)}</dl>
+    <dl>{items.map(([k, v, cls]) => <div key={k} className={cls}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
   </section>;
 }
 
-/** ruleOf: (row) => ผลกฎ (หน้าคลังที่เปิดกฎอยู่) — เหตุผลเต็มอยู่ที่นี่ การ์ดเหลือบรรทัดเดียว */
+function Summary({ row, rule }) {
+  const tone = actionTone(row);
+  const Icon = row.fallingCtr ? TrendingDown : row.highFrequency ? Repeat2 :
+    tone === "emerald" ? CircleCheck : tone === "zinc" ? Clock3 : CircleAlert;
+  const reasons = fatigueReasons(row);
+  if (row.why && (!reasons.length || row.action !== "Fix")) reasons.push(row.why);
+  const [spend, cost, ctr, roas] = creativeMetrics(row);
+  const peak = Math.max(row.ctrEarly ?? 0, row.ctrLate ?? 0);
+  const comparable = row.ctrEarly != null && row.ctrLate != null;
+  const RuleIcon = rule?.status === "pass" ? CircleCheck : rule?.status === "fail" ? CircleAlert : Clock3;
+  return <>
+    <section className={`cv-advice cv-advice--${tone}`} aria-label="คำแนะนำ">
+      <Icon size={23} aria-hidden="true" />
+      <h3>{actionLabel(row)}</h3>
+      {reasons.length > 0 && <p>{reasons.join(" · ")}</p>}
+      {row.next && <strong>{row.next}</strong>}
+    </section>
+    <Group title="ผลลัพธ์หลัก" items={[
+      spend, [resultNoun(row), int(row.leads)], cost,
+      ctr, ["การซื้อ", int(row.purchases)], roas,
+    ]} />
+    <section className="cv-trend" aria-label="แนวโน้ม CTR ทั้งหมด">
+      <h3>CTR ทั้งหมด</h3>
+      {comparable && <div className="cl-chart" data-drop={row.fallingCtr}>
+        {[[ "ครึ่งแรก", row.ctrEarly ], [ "ครึ่งหลัง", row.ctrLate ]].map(([label, value]) =>
+          <div key={label}><span>{label}</span><i aria-hidden="true"><i style={{ width: `${peak ? value / peak * 100 : 0}%` }} /></i><b>{pct(value)}</b></div>)}
+      </div>}
+      {(!row.enoughVolume || row.ctrDrop == null) && <p>ข้อมูลยังไม่พอวัดการลดลงของ CTR ทั้งหมด</p>}
+      {!row.highFrequency && row.frequency != null && <p>ความถี่เฉลี่ย {fmtNum(row.frequency, 2)} ครั้งต่อคนต่อวัน</p>}
+    </section>
+    {rule && <section className={`cv-rule cv-rule--${rule.status}`} role="group" aria-label="ผลกฎ">
+      <h3><RuleIcon size={17} aria-hidden="true" />{RULE_STATUS_TEXT[rule.status] ?? rule.status}</h3>
+      {rule.text && <p>{rule.text}</p>}
+    </section>}
+  </>;
+}
+
+function Results({ row }) {
+  const money = (value) => creativeMoney(row, value);
+  const noun = resultNoun(row);
+  const source = row.platform?.replace(/ Ads$/, "");
+  const pctAds = row.revenue > 0 ? row.spend / row.revenue : null;
+  return <>
+    <Group title="การใช้เงิน" items={[["ค่าแอด", money(row.spend)], ["CPM", money(row.cpm)], ["CPC", money(row.cpc)]]} />
+    <Group title="การเข้าถึง" items={[
+      ["การแสดงผล", int(row.impressions)], ["เข้าถึง (รวมรายวัน)", int(row.reach)], ["ความถี่", times(row.frequency)],
+      ["คลิกลิงก์", int(row.linkClicks)], ["CTR ลิงก์", pct(row.linkCtr)], ["CPC ลิงก์", money(row.linkCpc)],
+      ["CTR ทั้งหมด", pct(row.ctr)], ["CTR ทั้งหมด ครึ่งแรก → หลัง", row.ctrEarly == null || row.ctrLate == null ? "—" : `${pct(row.ctrEarly)} → ${pct(row.ctrLate)}`, "cv-wide"],
+    ]} />
+    <Group title={noun === "แชท" ? "แชทและการซื้อ" : "ผลลัพธ์และการซื้อ"} items={[
+      [noun, int(row.leads)], [costPerNoun(noun), money(row.cpl)], [source ? `การซื้อ (${source})` : "การซื้อ", int(row.purchases)],
+      ["ต่อการซื้อ", money(row.cpa)], [source ? `รายได้ที่ ${source} เห็น` : "รายได้", money(row.revenue)],
+      ["ROAS", times(row.roas), row.roas != null && row.roas < 1 ? "bad" : undefined], ["%Ads", pct(pctAds)],
+    ]} />
+  </>;
+}
+
+function Campaigns({ row, campaignStatus, highlightCampaign, onClose }) {
+  const noun = resultNoun(row);
+  const per = row.perCampaign ?? [];
+  return <section className="cv-campaigns" aria-label={`อยู่ใน ${per.length} แคมเปญ`}>
+    <h3>{per.length ? `อยู่ใน ${per.length} แคมเปญ` : "ยังไม่มีข้อมูลแคมเปญในช่วงนี้"}</h3>
+    {per.map(p => <article key={p.campaign} className={p.campaign === highlightCampaign ? "is-here" : undefined}>
+      <div className="cv-camp-head">
+        <Link to={`/mkt/campaigns?open=${encodeURIComponent(p.campaign)}`} onClick={onClose}>{p.campaign}</Link>
+        <CampaignState camp={campaignStatus.get(p.campaign)} ad={adStatusOf(p.status)} name={p.campaign} />
+      </div>
+      {p.adsets?.length > 0 && <p>ชุดโฆษณา · {p.adsets.join(" · ")}</p>}
+      <dl>
+        {[
+          ["ค่าแอด", creativeMoney(row, p.spend)], [noun, int(p.leads)], [costPerNoun(noun), creativeMoney(row, p.cpl)],
+          ["ROAS", times(p.roas)], ["การแสดงผล", int(p.impressions)], ["CTR ลิงก์", pct(p.linkCtr)],
+          ["การซื้อ", int(p.purchases)], ["ต่อการซื้อ", creativeMoney(row, p.cpa)],
+        ].map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
+      </dl>
+    </article>)}
+  </section>;
+}
+
+function ViewerTabs({ id, active, count, onChange }) {
+  const tabs = [["summary", "สรุป", PanelTop], ["results", "ตัวเลขทั้งหมด", ChartNoAxesColumn], ["campaigns", "แคมเปญ", Layers]];
+  function navigate(event, index) {
+    const total = tabs.length;
+    const next = { ArrowLeft: (index + total - 1) % total, ArrowRight: (index + 1) % total, Home: 0, End: total - 1 }[event.key];
+    if (next == null) return;
+    event.preventDefault();
+    event.currentTarget.parentElement.children[next].focus();
+    onChange(tabs[next][0]);
+  }
+  return <div className="cv-tabs" role="tablist" aria-label="รายละเอียดชิ้นงาน">
+    {tabs.map(([key, name, Icon], i) => <button key={key} type="button" role="tab" id={`${id}-${key}`}
+      aria-controls={`${id}-panel`} aria-selected={active === key} tabIndex={active === key ? 0 : -1}
+      onClick={() => onChange(key)} onKeyDown={event => navigate(event, i)}>
+      <Icon size={17} aria-hidden="true" />{name}{key === "campaigns" && <span>{count}</span>}
+    </button>)}
+  </div>;
+}
+
 export function CreativeViewer({ rows, index, onIndex, onClose, canPreview = false, campaignStatus = new Map(), highlightCampaign = null, ruleOf = null, library = null }) {
   const row = rows[index];
-  const [preview, setPreview] = useState(false);   // false | "meta" (ปุ่มตัวอย่าง) | "play" (กดเล่นวิดีโอ)
-  const closeRef = useRef(null);
-  const nav = useRef({ index, count: rows.length, onIndex, onClose });
-  nav.current = { index, count: rows.length, onIndex, onClose };
-  const previewable = Boolean(canPreview && row?.asset?.adId && row?.asset?.connectionId);
-
-  const bodyRef = useRef(null);
-  useEffect(() => {
-    setPreview(false);
-    if (bodyRef.current) bodyRef.current.scrollTop = 0;
-  }, [index, row?.key]);
-  /* focus เข้าหน้าต่าง · Tab วน · Esc ปิด · ปิดแล้วคืน focus ให้ตัวที่เปิด (ชุด B ข้อ 16) */
+  const id = useId();
+  const [tab, setTab] = useState("summary");
+  const [expanded, setExpanded] = useState(false);
+  const [previewFor, setPreviewFor] = useState(null);
+  const preview = previewFor?.key === row?.key ? previewFor?.mode : null;
   const dialogRef = useRef(null);
-  useDialogFocus(true, dialogRef, () => nav.current.onClose(), closeRef);
+  const closeRef = useRef(null);
+  const bodyRef = useRef(null);
+  const panelRef = useRef(null);
+  const mediaRef = useRef(null);
+  const previewable = Boolean(canPreview && row?.asset?.adId && row?.asset?.connectionId);
+  useDialogFocus(true, dialogRef, () => expanded ? setExpanded(false) : onClose(), closeRef);
+
+  // เก็บแท็บเดิมไว้เทียบชิ้นถัดไป แต่เริ่มดูรูปและตัวเลขจากบนสุดของชิ้นนั้น
+  useEffect(() => {
+    setPreviewFor(null);
+    setExpanded(false);
+    if (bodyRef.current) bodyRef.current.scrollTop = 0;
+    if (mediaRef.current) mediaRef.current.scrollTop = 0;
+    if (panelRef.current) panelRef.current.scrollTop = 0;
+  }, [row?.key]);
   useEffect(() => {
     const onKey = (event) => {
-      const { index: i, count, onIndex: go } = nav.current;
-      // ลูกศรในกรอบรูปใช้เลื่อนภาพ (CreativeMedia จัดการเอง) — เลื่อนชิ้นเฉพาะเมื่อโฟกัสไม่อยู่ในกรอบรูป
-      if (event.target?.closest?.(".cl-media")) return;
-      if (event.key === "ArrowRight" && i < count - 1) go(i + 1);
-      if (event.key === "ArrowLeft" && i > 0) go(i - 1);
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey ||
+        event.target?.closest?.(".cl-media, [role=tablist]")) return;
+      if (event.key === "ArrowRight" && index < rows.length - 1) onIndex(index + 1);
+      else if (event.key === "ArrowLeft" && index > 0) onIndex(index - 1);
+      else return;
+      event.preventDefault();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, []);
+  }, [index, rows.length, onIndex]);
   if (!row) return null;
 
-  const money = (value) => creativeMoney(row, value);
-  const noun = resultNoun(row);
-  const costLabel = costPerNoun(noun);
-  const label = (name) => row.platform && row.platform !== "Meta Ads" ? name.replaceAll("Meta", row.platform) : name;
   const status = adStatusOf(row.asset?.status);
-  const rule = ruleOf?.(row) ?? null;
   const statusAt = when(row.asset?.statusAt);
   const links = postLinksOf(row.asset);
-  const per = row.perCampaign ?? [];
-  const view = mediaView(row.asset);
-  const pctAds = row.revenue > 0 ? row.spend / row.revenue : null;
-  const tone = actionTone(row);
-  /* วิดีโอ: กดรูปแล้วเล่นในหน้าต่างเลย (อาร์ต 10 ธ.ค. 69 "กดเล่นได้จริง แสดงความสูงมาเต็มๆ")
-     ตอนนี้เล่นผ่านตัวอย่างจาก Meta · มี Instagram = สตอรี่ (แนวตั้งเต็มจอ ไม่มีแคปชัน) · ไม่มี = ฟีดมือถือ */
-  const isVideo = view.kind === "video";
-  const hasInstagram = Boolean(row.asset?.permalinkUrl || row.asset?.instagramMediaId);
-  const playFormat = hasInstagram ? "INSTAGRAM_STORY" : "MOBILE_FEED_STANDARD";
-  const meta = [row.brand, row.platform, FORMAT_LABELS[creativeFormatOf(row)] + (view.count > 1 ? ` ${view.count} ภาพ` : "")].filter(Boolean);
+  const view = mediaView(row.asset, { full: true });
+  const openPreview = mode => {
+    setPreviewFor({ key: row.key, mode });
+    // The embedded player is taller than the mobile thumbnail.
+    if (bodyRef.current.clientWidth === mediaRef.current.clientWidth) setExpanded(true);
+  };
+  const playFormat = row.asset?.permalinkUrl || row.asset?.instagramMediaId ? "INSTAGRAM_STORY" : "MOBILE_FEED_STANDARD";
+  const showStage = view.count > 0 || previewable || links.length > 0 || row.asset?.mediaPending;
+  const format = view.count ? view.label : FORMAT_LABELS[creativeFormatOf(row)];
+  const meta = [row.brand, row.platform, format !== "ไม่ระบุ" && format, !showStage && "ยังไม่มีภาพ"].filter(Boolean);
 
   return <div className="cl-preview-layer" role="presentation">
     <button type="button" className="cl-preview-backdrop" aria-label="ปิด" onClick={onClose} tabIndex={-1} />
-    <section ref={dialogRef} className="cl-preview cv" role="dialog" aria-modal="true" aria-labelledby="cv-title">
+    <section ref={dialogRef} className="cl-preview cv" role="dialog" aria-modal="true" aria-labelledby={id}
+      data-expanded={expanded || undefined} data-compact={!showStage || undefined}>
       <header className="cv-head">
-        <div className="cv-head-text">
-          <span>{library?.heading}{meta.map((item, i) => (
-            <span key={i} className="cv-meta-part">{i > 0 && <span className="cv-meta-divider"> · </span>}{item}</span>
-          ))}</span>
-          <h2 id="cv-title">{row.creative}</h2>
+        <BrandMark brand={library?.brand ?? { name: row.brand, id: row.brandId }} size={42} />
+        <div className="cv-head-text" aria-live="polite">
+          <h2 id={id} title={row.creative}>{row.creative}</h2>
+          <p>{meta.join(" · ")}</p>
         </div>
+        {status.key !== "unknown" && <div className="cv-state">
+          <Dot status={status} prefix="โฆษณา" />
+          {statusAt && <small>สถานะจาก Meta · {statusAt}</small>}
+        </div>}
         <div className="cv-nav">
           <div className="cv-stepper">
-            <button type="button" aria-label="ชิ้นก่อนหน้า" disabled={index === 0} onClick={() => onIndex(index - 1)}><ChevronLeft size={16} /></button>
+            <button type="button" aria-label="ชิ้นก่อนหน้า" disabled={index === 0} onClick={() => onIndex(index - 1)}><ChevronLeft size={19} /></button>
             <span>{index + 1} / {rows.length}</span>
-            <button type="button" aria-label="ชิ้นถัดไป" disabled={index >= rows.length - 1} onClick={() => onIndex(index + 1)}><ChevronRight size={16} /></button>
+            <button type="button" aria-label="ชิ้นถัดไป" disabled={index >= rows.length - 1} onClick={() => onIndex(index + 1)}><ChevronRight size={19} /></button>
           </div>
-          <button ref={closeRef} type="button" className="cv-close" aria-label="ปิด" onClick={onClose}><X size={16} /></button>
+          <button ref={closeRef} type="button" className="cv-close" aria-label="ปิด" onClick={onClose}><X size={20} /></button>
         </div>
       </header>
-
       <div className="cv-body" ref={bodyRef}>
-        <div className="cv-left">
-          <div className="cv-media">{preview && previewable
-            ? <MetaPreviewPane key={preview} row={row} initialFormat={preview === "play" ? playFormat : undefined} />
-            : <CreativeMedia key={row.key} row={row} full onPreview={previewable && isVideo ? () => setPreview("play") : undefined} openLabel="เล่นวิดีโอ" />}</div>
+        {showStage && <div className="cv-left">
+          <div className="cv-media" ref={mediaRef}>{preview && previewable
+            ? <MetaPreviewPane key={row.key} row={row} initialFormat={preview === "play" ? playFormat : undefined} />
+            : <CreativeMedia key={row.key} row={row} full onPreview={previewable && view.kind === "video" ? () => openPreview("play") : undefined} openLabel="เล่นวิดีโอ" />}</div>
           <div className="cv-actions">
-            {links.map((link) => <a key={link.key} href={link.url} target="_blank" rel="noreferrer">{link.label} <ExternalLink size={12} aria-hidden="true" /></a>)}
-            {previewable && (preview
-              ? <button type="button" onClick={() => setPreview(false)}><ImageIcon size={13} aria-hidden="true" />กลับไปดูภาพ</button>
-              : <button type="button" onClick={() => setPreview("meta")}><Eye size={13} aria-hidden="true" />ตัวอย่างจาก Meta</button>)}
+            {previewable && <button type="button" onClick={() => preview ? setPreviewFor(null) : openPreview("meta")}>
+              {preview ? <><ImageIcon size={16} />กลับไปดูภาพ</> : <><Eye size={16} />ตัวอย่างจาก Meta</>}
+            </button>}
+            {links.map(link => <a key={link.key} href={link.url} target="_blank" rel="noreferrer" aria-label={link.label}>{link.label.replace(/^โพสต์ /, "")} <ExternalLink size={13} aria-hidden="true" /></a>)}
+            <button type="button" className="cv-expand" aria-label={expanded ? "ย่อสื่อ" : "ขยายสื่อ"} title={expanded ? "ย่อสื่อ" : "ขยายสื่อ"} onClick={() => setExpanded(!expanded)}>
+              {expanded ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
+            </button>
           </div>
-          {/* ข้อความโฆษณา/ปุ่ม/หน้าปลายทางเอาออก (อาร์ต 10 ธ.ค. 69 "ไม่ต้องเอาแคปชั่นหรืออะไรมาใส่ เอาลิงก์โพสต์คงไว้พอ") */}
-        </div>
-
-        <div className="cv-right">
-          {library?.report ?? <p className={`cv-advice cv-advice--${tone}`}><i aria-hidden="true" /><b>{actionLabel(row)}</b>{row.why && <span>{row.why}</span>}</p>}
-          {/* ไม่รู้สถานะ = ไม่ขึ้นป้ายและไม่ขึ้นบรรทัดเทคนิค (สเปก 2026-09-26) */}
-          {status.key !== "unknown" && <div className="cv-state"><span className={`cv-pill cv-pill--${status.tone}`}><i aria-hidden="true" />โฆษณา{status.label}</span>
-            {statusAt && <small>สถานะจาก Meta · {statusAt}</small>}</div>}
-          {rule && <section className={`cv-rule cv-rule--${rule.status}`} role="group" aria-label="ผลกฎ"><b>{RULE_STATUS_TEXT[rule.status] ?? rule.status}</b>{rule.text && <span>{rule.text}</span>}</section>}
-          <Group title="การใช้เงิน" items={[["ค่าแอด", money(row.spend)], ["CPM", row.cpm == null ? "—" : money(row.cpm)], ["CPC", row.cpc == null ? "—" : money(row.cpc)]]} />
-          {/* คลิกลิงก์ก่อน (สเปก 2026-09-26) · CTR ทั้งหมดยังอยู่เพราะเป็นฐานของกฎเริ่มล้าและกฎคัดครีเอทีฟ */}
-          <Group title="การเข้าถึง" items={[
-            ["การแสดงผล", int(row.impressions)], ["เข้าถึง (รวมรายวัน)", int(row.reach)], ["ความถี่", times(row.frequency)],
-            ["คลิกลิงก์", int(row.linkClicks)], ["CTR ลิงก์", pct(row.linkCtr)], ["CPC ลิงก์", row.linkCpc == null ? "—" : money(row.linkCpc)],
-            ["CTR ทั้งหมด", pct(row.ctr)], ["CTR ทั้งหมด ครึ่งแรก → หลัง", row.ctrEarly == null || row.ctrLate == null ? "—" : `${fmtPct(row.ctrEarly, 2)} → ${fmtPct(row.ctrLate, 2)}`],
-          ]} />
-          {/* อาร์ต 9 ธ.ค. 69 "ผลลัพธ์คืออะไร" → "เอาเป็นต้นทุนต่อแชท": ผลลัพธ์ Meta ของธุรกิจทักแชท = เริ่มแชท · ชื่อเดียวกับหน้าแคมเปญ */}
-          <Group title={noun === "แชท" ? "แชทและการซื้อ" : "ผลลัพธ์และการซื้อ"} items={[
-            [noun, int(row.leads)], [costLabel, row.cpl == null ? "—" : money(row.cpl)], [label("การซื้อ (Meta)"), int(row.purchases)],
-            ["ต่อการซื้อ", row.cpa == null ? "—" : money(row.cpa)], [label("รายได้ที่ Meta เห็น"), row.revenue == null ? "—" : money(row.revenue)],
-            [label("ROAS (Meta) · %Ads (Meta)"), `${times(row.roas)} · ${pct(pctAds)}`, row.roas != null && row.roas < 1 ? "bad" : undefined],
-          ]} />
-        </div>
-
-        {per.length > 0 && <section className="cv-campaigns" aria-label={`อยู่ใน ${per.length} แคมเปญ`}>
-          <h3>อยู่ใน {per.length} แคมเปญ</h3>
-          <div className="cv-campaigns-scroll ui-report" tabIndex={0} role="region" aria-label="แคมเปญของชิ้นงาน"><table>
-            <thead><tr><th>แคมเปญ</th><th>สถานะ</th><th className="num">ค่าแอด</th><th className="num">การแสดงผล</th><th className="num">CTR ลิงก์</th><th className="num">{noun}</th><th className="num">{costLabel}</th><th className="num">{label("ซื้อ (Meta)")}</th><th className="num">{label("ROAS (Meta)")}</th></tr></thead>
-            <tbody>{per.map((p) => <tr key={p.campaign} className={p.campaign === highlightCampaign ? "is-here" : undefined}>
-              <th title={p.campaign}><Link to={`/mkt/campaigns?open=${encodeURIComponent(p.campaign)}`} onClick={onClose}>{p.campaign}</Link>
-                {p.adsets?.length > 0 && <small className="cv-adsets" title={`ชุดโฆษณา: ${p.adsets.join(" · ")}`}>{p.adsets.join(" · ")}</small>}</th>
-              <td><CampaignState camp={campaignStatus.get(p.campaign) ?? null} ad={adStatusOf(p.status)} name={p.campaign} /></td>
-              <td className="num">{money(p.spend)}</td>
-              <td className="num">{int(p.impressions)}</td>
-              <td className="num">{pct(p.linkCtr)}</td>
-              <td className="num">{int(p.leads)}</td>
-              <td className="num">{p.cpl == null ? "—" : money(p.cpl)}</td>
-              <td className="num">{int(p.purchases)}</td>
-              <td className={`num${p.roas != null && p.roas < 1 ? " bad" : ""}`}>{times(p.roas)}</td>
-            </tr>)}</tbody>
-          </table></div>
-        </section>}
+        </div>}
+        {!expanded && <div className="cv-right">
+          <ViewerTabs id={id} active={tab} count={row.perCampaign?.length ?? 0} onChange={key => {
+            setTab(key);
+            const panel = panelRef.current;
+            panel.scrollTop = 0;
+            // On phones the whole body scrolls. Reset to the sticky tabs when deep in a long panel.
+            const body = bodyRef.current;
+            const offset = panel.parentElement.getBoundingClientRect().top - body.getBoundingClientRect().top;
+            if (offset < 0) body.scrollTop += offset;
+          }} />
+          <div className="cv-panel" ref={panelRef} role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${tab}`} tabIndex={0}>
+            {tab === "summary" && <Summary row={row} rule={ruleOf?.(row)} />}
+            {tab === "results" && <Results row={row} />}
+            {tab === "campaigns" && <Campaigns row={row} campaignStatus={campaignStatus} highlightCampaign={highlightCampaign} onClose={onClose} />}
+          </div>
+        </div>}
       </div>
       {library?.footer}
     </section>
