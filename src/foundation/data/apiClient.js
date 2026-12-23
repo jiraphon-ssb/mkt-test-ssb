@@ -2699,6 +2699,14 @@ const adsData = {
     if (error) throw await adsFunctionError(error, "CREATIVE_SYNC_FAILED");
     return data;
   },
+  /** กู้เฉพาะลิงก์ภาพของโฆษณาที่เปิดดู ไม่มีการเขียนข้อมูลแคมเปญ */
+  async recoverCreativeMedia(connectionId, ads) {
+    const { data, error } = await requireSupabase().functions.invoke("ads-creative-media", {
+      body: { connectionId, ads }, signal: AbortSignal.timeout(26000),
+    });
+    if (error) throw await adsFunctionError(error, "CREATIVE_SYNC_FAILED");
+    return data;
+  },
   /** ตัวอย่างโฆษณาจริงจาก Meta — คืน src ของ iframe ที่ server ตรวจแล้ว */
   async creativePreview(connectionId, adId, format = "MOBILE_FEED_STANDARD") {
     const db = requireSupabase();

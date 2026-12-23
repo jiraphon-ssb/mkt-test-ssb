@@ -807,7 +807,15 @@ export function adsCreativeRows(cards, range, brands = [], rules = ACTION_RULES,
       };
       acc.set(key, row);
     }
-    if (!row.asset && asset) row.asset = asset;
+    // Several ads can share one post. Use the freshest available rendition of that post.
+    if (asset && asset !== row.asset) {
+      const hasImage = Boolean(asset.media?.length);
+      const hadImage = Boolean(row.asset?.media?.length);
+      const newer = (Date.parse(asset.statusAt) || 0) > (Date.parse(row.asset?.statusAt) || 0);
+      if (!row.asset || (hasImage !== hadImage ? hasImage : newer)) row.asset = asset;
+    }
+    if (!asset && platform === "Meta Ads" && c.connection_id && c.ad_id)
+      row.mediaLookup = { connectionId: c.connection_id, adId: c.ad_id };
     const m = c.metrics ?? {};
     if (m.spend == null || m.leads == null) row.complete = false;   // รายได้ไม่รู้ ≠ ไม่ครบ (แค่ ROAS เป็น null) — ชุด A 26 ก.ย.
     const campName = c.campaign ?? c.brief?.campaign ?? "ไม่ระบุแคมเปญ";

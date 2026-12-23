@@ -16,6 +16,7 @@ import { Dropdown } from "../ui/Dropdown.jsx";
 import { creativeRowsFor } from "./creativeRowsFor.js";
 import { filterCreativeLibrary, FORMAT_LABELS } from "./creativeLibrary.js";
 import { creativeRuleSummary, evaluateCreativeRules, filterByRuleOutcome, normalizeCreativeRules, ruleTitle } from "./creativeRules.js";
+import { useCreativeRecovery } from "./useCreativeRecovery.js";
 import { CreativeViewer } from "./CreativeViewer.jsx";
 import { LibraryCard, LibraryDialog } from "./LibraryCreative.jsx";
 import { campaignStatusIndex, statusSnapshotNote } from "./creativeStatus.js";
@@ -117,14 +118,15 @@ function Library({ v, ads, filters, setFilters, today, fromShown, toShown, owner
   const statusIndex = useMemo(() => campaignStatusIndex(v.all), [v.all]);
   const statusNote = useMemo(() => ads.source === "meta_pilot" ? statusSnapshotNote(v.all, v.cards, today) : null, [ads.source, v, today]);
   const platforms = [...new Set(v.all.map(row => row.platform))].sort();
-  const byKey = useMemo(() => new Map(v.all.map(row => [row.key, row])), [v.all]);
+  const displayed = useCreativeRecovery(v.all, ads.source === "meta_pilot" && ads.canPreview && ads.pilot?.mediaStatus === "ready");
+  const byKey = useMemo(() => new Map(displayed.map(row => [row.key, row])), [displayed]);
   const ruleOf = (row) => evaluateCreativeRules(row, rules, activeRule);
   // Support old links with state=fatigue. Tabs are applied after shared filters.
   const group = state === "fatigue" ? "tired" : filters.group === "fail" && activeRule === "none" ? "all" : filters.group;
-  const base = useMemo(() => filterCreativeLibrary(v.all, {
+  const base = useMemo(() => filterCreativeLibrary(displayed, {
     brand: v.brandSel, platform, format, state: state === "fatigue" ? "all" : state, sort, query,
   }).filter(row => (cause === "all" || row[cause]) && (unseen !== "yes" || !checked.has(row.key))),
-  [v, platform, format, state, sort, query, cause, unseen, checked]);
+  [v, displayed, platform, format, state, sort, query, cause, unseen, checked]);
   const ruleSummary = useMemo(() => activeRule === "none" ? null : creativeRuleSummary(base, rules, activeRule), [base, rules, activeRule]);
   const groups = useMemo(() => {
     const all = filterByRuleOutcome(base, rules, activeRule, outcome);

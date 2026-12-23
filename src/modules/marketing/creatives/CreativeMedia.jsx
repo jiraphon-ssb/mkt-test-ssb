@@ -4,6 +4,7 @@
    สถานะต่อภาพ: กำลังโหลด · ภาพหมดอายุ/โหลดไม่ขึ้น · ไม่มีภาพ · กดทั้งกรอบดูตัวอย่างโฆษณาจริงเมื่อมีรหัสโฆษณา */
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Film, ImageOff, Images, Image as ImageIcon, Play } from "lucide-react";
+import { adsErrorText } from "../ads/adsSyncMessages.js";
 import { clampIndex, mediaView, swipeStep } from "./creativeMedia.js";
 import { FORMAT_LABELS, creativeFormatOf } from "./creativeLibrary.js";
 import "./creativeMedia.css";
@@ -16,11 +17,14 @@ const MAX_DOTS = 10;
 /** openLabel = ข้อความของปุ่มบนรูป (หน้าคลังใช้ "เปิดดูชิ้นนี้" → หน้าต่างครีเอทีฟ · สเปก 2026-09-25) */
 export function CreativeMedia({ row, onPreview, openLabel = "ดูตัวอย่างโฆษณา", full = false }) {
   const asset = row.asset;
+  const recovery = row.recovery;
+  const frame = useRef(null);
   const view = mediaView(asset, { full });
   const multi = view.count > 1;
   // ตำแหน่งผูกกับชุดภาพ: ชุดเปลี่ยน (ดึงใหม่/เปลี่ยนหน้า) → กลับภาพแรก
   const [nav, setNav] = useState({ key: view.key, index: 0 });
-  const index = nav.key === view.key ? clampIndex(nav.index, view.count) : 0;
+  const index = nav.key === view.key || (row.recovery?.result && nav.creative === row.key)
+    ? clampIndex(nav.index, view.count) : 0;
   const item = view.items[index] ?? null;
   const [loads, setLoads] = useState({});   // src → loaded | error (กลับมาภาพเดิมไม่ต้องโหลดใหม่)
   // A thumbnail and the full image can expire independently. Only retry the same media item.
@@ -30,6 +34,25 @@ export function CreativeMedia({ row, onPreview, openLabel = "ดูตัวอ�
   // ภาพยังโหลดแยกอยู่ (mediaPending) = กรอบโหลด ไม่ใช่ "ยังไม่มีภาพ"
   const state = !src ? (asset?.mediaPending ? "loading" : "none") : loads[src] ?? "loading";
   const broken = state === "error";
+  const missing = broken || state === "none";
+  const canRecover = missing && recovery && !recovery.loading && !recovery.error &&
+    (!recovery.result || Date.now() - recovery.at > 15 * 60_000);
+  const requestMedia = recovery?.request;
+  useEffect(() => {
+    if (!canRecover || !frame.current) return;
+    if (typeof IntersectionObserver === "undefined") { requestMedia(); return; }
+    // Offscreen cards must not consume Graph quota, including next pages and hidden comparisons.
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(e => e.isIntersecting)) { observer.disconnect(); requestMedia(); }
+    });
+    observer.observe(frame.current);
+    return () => observer.disconnect();
+  }, [canRecover, requestMedia]);
+  const retry = event => {
+    event.stopPropagation();
+    setLoads({});
+    requestMedia?.();
+  };
   const canPreview = Boolean(asset?.adId && asset?.connectionId && onPreview);
   const prevRef = useRef(null);
   const nextRef = useRef(null);
@@ -45,7 +68,7 @@ export function CreativeMedia({ row, onPreview, openLabel = "ดูตัวอ�
     const active = document.activeElement;
     if (active === nextRef.current && next === view.count - 1) focusAfter.current = "prev";
     else if (active === prevRef.current && next === 0) focusAfter.current = "next";
-    setNav({ key: view.key, index: next });
+    setNav({ key: view.key, creative: row.key, index: next });
   };
 
   useEffect(() => {
@@ -99,6 +122,7 @@ export function CreativeMedia({ row, onPreview, openLabel = "ดูตัวอ�
   const alt = [asset?.copy?.headline || row.creative, multi ? `ภาพที่ ${index + 1} จาก ${view.count}` : null].filter(Boolean).join(" · ");
 
   return <div
+    ref={frame}
     className={`cl-media cl-media--${view.kind}${full ? " cl-media--full" : ""}`}
     data-state={state}
     data-multi={multi || undefined}
@@ -116,10 +140,15 @@ export function CreativeMedia({ row, onPreview, openLabel = "ดูตัวอ�
       <img key={src} className="cl-media-img" src={src} alt={alt} loading="lazy" decoding="async" draggable="false" onLoad={() => mark(src, "loaded")} onError={() => mark(src, "error")} />
     </>}
     {state === "loading" && <span className="cl-media-skeleton" aria-hidden="true" />}
-    {(state === "none" || broken) && <span className="cl-media-fallback">
+    {missing && <span className="cl-media-fallback">
       {!broken && noneFormat ? <><NoneIcon size={22} aria-hidden="true" /><b>{FORMAT_LABELS[noneFormat]}</b></> : <ImageOff size={22} aria-hidden="true" />}
-      <strong>{broken ? (multi ? "ภาพนี้หมดอายุ" : "ภาพหมดอายุ") : "ยังไม่มีภาพ"}</strong>
-      {broken && <small>{multi ? "ดูภาพอื่นหรือดึงใหม่ในสถานะ Sync" : "ดึงภาพใหม่ในสถานะ Sync"}</small>}
+      {recovery?.loading ? <strong role="status">กำลังขอภาพจาก Meta…</strong> : <>
+        <strong>{broken ? "โหลดภาพไม่สำเร็จ" : "ยังไม่มีภาพ"}</strong>
+        {recovery?.error && <small>{adsErrorText(recovery.error, "Meta ยังไม่ส่งภาพนี้")}</small>}
+        {state === "none" && ["Google Ads", "ChatGPT Ads"].includes(row.platform) &&
+          <small>{row.platform} ส่งมาเฉพาะตัวเลข</small>}
+        {(broken || recovery?.error) && <button className="cl-media-retry" type="button" onClick={retry}>ลองโหลดภาพอีกครั้ง</button>}
+      </>}
     </span>}
     {item?.type === "video" && !broken && <span className="cl-media-play" aria-hidden="true"><Play size={20} fill="currentColor" /></span>}
     {/* ไม่มีภาพ = ไม่ขึ้นป้าย "ไม่มีภาพ" ซ้ำกับข้อความกลางกรอบ (9 ธ.ค. 69) */}

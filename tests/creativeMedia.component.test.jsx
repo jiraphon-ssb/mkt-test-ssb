@@ -99,7 +99,7 @@ describe("CreativeMedia — ชุดภาพ", () => {
   it("ภาพหมดอายุ = บอกว่าเลื่อนดูภาพอื่นได้ ไม่ใช่เงียบ", () => {
     const { container } = render(<CreativeMedia row={threeImages()} />);
     fireEvent.error(container.querySelector(".cl-media-img"));
-    expect(screen.getByText("ภาพนี้หมดอายุ")).toBeTruthy();
+    expect(screen.getByText("โหลดภาพไม่สำเร็จ")).toBeTruthy();
     fireEvent.click(screen.getByLabelText("ภาพถัดไป"));
     expect(container.querySelector(".cl-media-img").getAttribute("src")).toBe("b.jpg");
   });
@@ -136,7 +136,7 @@ it("ภาพหมดอายุลอง URL สำรองของสื�
   fireEvent.error(current());
   expect(current().getAttribute("src")).toBe("full.jpg");
   fireEvent.error(current());
-  expect(screen.getByText("ภาพนี้หมดอายุ")).toBeTruthy();
+  expect(screen.getByText("โหลดภาพไม่สำเร็จ")).toBeTruthy();
   fireEvent.click(screen.getByLabelText("ภาพถัดไป"));
   expect(current().getAttribute("src")).toBe("second.jpg");
 });

@@ -56,3 +56,11 @@
 
 /* ไม่มีภาพ = ไม่จองพื้นที่เท่ารูปจริง (รีวิว UX 25 ก.ย.: การ์ดว่างสูงเต็มสี่เหลี่ยมจัตุรัส ดันตัวเลขลงไปครึ่งการ์ด) */
 .mkt-root .cl-media--none { aspect-ratio:5/2; }   /* ไม่มีภาพ = กรอบเตี้ยลง ไม่ให้ที่ว่างกินครึ่งการ์ด (9 ธ.ค. 69) */
+
+.mkt-root .cl-media .cl-media-fallback:has(.cl-media-retry) { z-index:6; pointer-events:none; }
+.mkt-root .cl-media .cl-media-retry {
+  pointer-events:auto; border:1px solid var(--line); padding:6px 12px; min-height:34px; border-radius:8px;
+  font:inherit; font-size:13px; font-weight:600; color:var(--plan-ink); background:var(--plan-tint); cursor:pointer;
+}
+.mkt-root .cl-media-retry:focus-visible { outline:2px solid var(--focus); }
+.mkt-root .cl-media--none:has(.cl-media-retry) { min-height:176px; }

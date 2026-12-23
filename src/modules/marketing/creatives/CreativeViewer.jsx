@@ -194,7 +194,7 @@ export function CreativeViewer({ rows, index, onIndex, onClose, canPreview = fal
     if (bodyRef.current.clientWidth === mediaRef.current.clientWidth) setExpanded(true);
   };
   const playFormat = row.asset?.permalinkUrl || row.asset?.instagramMediaId ? "INSTAGRAM_STORY" : "MOBILE_FEED_STANDARD";
-  const showStage = view.count > 0 || previewable || links.length > 0 || row.asset?.mediaPending;
+  const showStage = view.count > 0 || previewable || links.length > 0 || row.asset?.mediaPending || !!row.recovery;
   const format = view.count ? view.label : FORMAT_LABELS[creativeFormatOf(row)];
   const meta = [row.brand, row.platform, format !== "ไม่ระบุ" && format, !showStage && "ยังไม่มีภาพ"].filter(Boolean);
 
