@@ -1,74 +1,14 @@
 .cl { --cl-accent:var(--accent); max-width:none; }
-/* หัวหน้า + แถบตัวกรอง: ใช้สไตล์กลาง .ads-page-* จาก adsSectionTabs.css (เหมือนหน้าแคมเปญ) — ที่นี่เหลือแค่ส่วนเฉพาะ */
-.cl-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:13px; }
-.cl-metrics { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:0; margin-top:11px; padding:11px 0; border-block:1px solid var(--line); }.cl-metrics>div { display:grid; gap:4px; padding:0 8px; border-left:1px solid var(--line); }.cl-metrics>div:first-child { padding-left:0; border:0; }.cl-metrics span { color:var(--ink-soft); font-size:var(--text-meta); }.cl-metrics b { overflow:hidden; text-overflow:ellipsis; font-size:var(--text-meta); font-variant-numeric:tabular-nums; }
 .cl-empty { display:grid; place-content:center; justify-items:center; min-height:360px; gap:7px; border:1px dashed var(--line); border-radius:12px; color:var(--ink-soft); }.cl-empty strong { color:var(--ink); font-size:var(--text-body); }.cl-empty span { font-size:var(--text-meta); }
-@media(max-width:1250px){.cl-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(max-width:1050px){.cl-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:650px){.cl-grid{grid-template-columns:1fr}.mkt-root .cl .aw-controls .ads-search{flex:1 1 100%;max-width:none}}
-.mkt-root .cl-links { display:flex; gap:10px; margin-left:auto; }
-.mkt-root .cl-links a { display:inline-flex; align-items:center; gap:3px; color:var(--accent-text); font-size:var(--text-meta); text-decoration:none; }
-.mkt-root .cl-links a:focus-visible { outline:2px solid var(--focus); outline-offset:2px; border-radius:4px; }
-/* ── เนื้อหาการ์ด: ตัวอักษรอ่านง่ายขึ้น (เดิม 8–9px) · ชื่อ 2 บรรทัด ── */
-.mkt-root .cl-metrics span { font-size:var(--text-meta); }
-.mkt-root .cl-metrics b { font-size:var(--text-body); }
-.mkt-root .cl-action { font-size:var(--text-meta); }
-.mkt-root .cl-links a { font-size:var(--text-meta); }
-
-/* เงินมีทศนิยมแล้วยาวขึ้น (฿17,063.01) — การ์ดแคบ 4 ช่องเรียงแถวเดียวจะโดนตัดด้วย … → การ์ดแคบกว่า 360px เรียง 2×2 */
-@container (max-width:360px) {
-  .cl-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); row-gap:10px; }
-  .cl-metrics>div:nth-child(odd) { padding-left:0; border-left:0; }
-}
-
-/* การซื้อ: ตัวชี้วัดบนการ์ด 6 ช่อง → 3×2 */
-.mkt-root .cl-metrics { grid-template-columns:repeat(3,minmax(0,1fr)); row-gap:10px; }
-.mkt-root .cl-metrics>div:nth-child(3n+1) { padding-left:0; border-left:0; }
-/* ช่องสุดท้ายที่เหลือโดดในแถว (7 ช่องบนกริด 3/2 คอลัมน์) = กินเต็มแถว ไม่ให้เหลือช่องว่างข้างเดียว */
-.cl-metrics>div:last-child:nth-child(3n+1) { grid-column:1/-1; }
-@container (max-width:360px) {
-  .mkt-root .cl-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
-  .mkt-root .cl-metrics>div:nth-child(3n+1) { padding-left:8px; border-left:1px solid var(--line); }
-  .mkt-root .cl-metrics>div:nth-child(odd) { padding-left:0; border-left:0; }
-  .cl-metrics>div:last-child:nth-child(odd) { grid-column:1/-1; }
-}
-/* สรุป 5 ช่อง: เรียงเต็มแถวแล้วขึ้นบรรทัดใหม่แบบยืดเต็ม (กริด 2 คอลัมน์เหลือช่องโดด) */
-
-/* กฎคัดครีเอทีฟ */
-.cl-rule { display:grid; gap:3px; margin:10px 0 0; padding:8px 10px; border-radius:8px; background:var(--surface-2); font-size:var(--text-meta); line-height:var(--leading-body); }
-.cl-rule b { font-size:var(--text-meta); }.cl-rule span { color:var(--ink-soft); }
-.cl-rule--fail { background:var(--bad-soft); }.cl-rule--fail b { color:var(--bad-text); }
-.cl-rule--pass { background:var(--ok-soft); }.cl-rule--pass b { color:var(--ok-text); }
-.cl-rule--pending b,.cl-rule--nodata b { color:var(--warn-text); }
-
-.cl-best { color:var(--ok-text); font-size:var(--text-meta); font-weight:var(--font-weight-semibold); }
-
-/* ตัวกรองรองพับไว้ (รีวิว UX 25 ก.ย.) — ปุ่มหน้าตาเดียวกับ dropdown ข้างๆ · กางแล้วขึ้นบรรทัดใหม่เต็มแถว */
-/* ตัวกรองรอง = เมนูลอยใต้ปุ่ม (9 ธ.ค. 69) — เดิมกางเป็นแถวในแถบตัวกรอง ตอนนี้อยู่ในแถวหัวหน้าซึ่งกางไม่ได้ */
 .mkt-root .cl-more { position:relative; flex:none; }
 .mkt-root .cl-more > summary { display:inline-flex; align-items:center; gap:6px; min-height:32px; padding:0 12px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--ink); font-size:var(--text-caption); font-weight:var(--font-weight-semibold); cursor:pointer; list-style:none; }
 .mkt-root .cl-more > summary::-webkit-details-marker { display:none; }
-.mkt-root .cl-more > summary::after { content:"▾"; color:var(--ink-soft); font-size:var(--text-meta); }
-.mkt-root .cl-more[open] > summary::after { content:"▴"; }
 .mkt-root .cl-more-body { position:absolute; z-index:30; top:calc(100% + 8px); right:0; display:grid; gap:8px; width:260px; padding:12px; border:1px solid var(--line); border-radius:10px; background:var(--surface); box-shadow:0 12px 32px rgb(0 0 0 / .35); }
 .mkt-root .cl-more-body .dd, .mkt-root .cl-more-body .dd > button { width:100%; }
-/* ท้ายเมนู: สถานะกฎ + ลิงก์ตั้ง/แก้กฎ (ย้ายมาจากแถบสรุปที่ถอด 9 ธ.ค. 69) */
 .mkt-root .cl-more-foot { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 10px; margin:4px 0 0; padding-top:10px; border-top:1px solid var(--line); color:var(--ink-soft); font-size:var(--text-caption); }
 .mkt-root .cl-more-link { color:var(--ink); font-weight:var(--font-weight-semibold); text-decoration:underline; text-decoration-color:var(--line); text-underline-offset:3px; }
 .mkt-root .cl-more-link:hover { text-decoration-color:currentColor; }
 .mkt-root .cl-more-link:focus-visible { outline:2px solid var(--focus); outline-offset:2px; border-radius:3px; }
-/* ค้นหาอยู่แถวหัวเป็นตัวแรก (กลับแถวเดิม 9 ธ.ค. 69) · สไตล์ช่องใช้ .ads-search กลาง */
-.mkt-root .cl .aw-controls .ads-search { margin-left:0; }
-@media(max-width:760px){.mkt-root .cl-more-body{right:auto;left:0}}
-
-/* สลับ ตาราง | การ์ด (25 ก.ย.) — ตารางครีเอทีฟกลางเป็นค่าเริ่ม */
-
-/* แถบสรุปบรรทัดเดียว + ชิปผลกฎ (สเปก 2026-09-25 — แทนกล่องกฎ/สรุปผลกฎ/การ์ดสรุป 5 ใบ) */
-
-/* แผงสรุป + ผลกฎ (รื้อ 26 ก.ย.) — แผงเดียวสองชั้น · ตัวเลขแบบป้าย/ค่า · กรองผลกฎแบบแบ่งช่อง ขึ้นบรรทัดใหม่ได้ไม่ล้นขวา */
-
-
-/* กำลังโหลด / ภาพพัง (26 ก.ย.) */
 .cl-loading > span { display:block; margin:14px 0 10px; color:var(--ink-soft); font-size:var(--text-caption); }
 .cl-skeleton { aspect-ratio:3/4; border:1px solid var(--line); border-radius:14px; background:linear-gradient(90deg,var(--surface) 0%,var(--surface-2) 50%,var(--surface) 100%); background-size:200% 100%; animation:cl-shimmer 1.4s ease-in-out infinite; }
 @keyframes cl-shimmer { from { background-position:100% 0; } to { background-position:-100% 0; } }
@@ -76,46 +16,167 @@
 .cl-alert { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 14px; margin:14px 0 0; padding:10px 14px; border:1px solid color-mix(in srgb,var(--warn) 40%,var(--line)); border-radius:10px; background:color-mix(in srgb,var(--warn) 8%,transparent); font-size:var(--text-caption); }
 .cl-alert b { color:var(--warn-text,var(--ink)); }
 .mkt-root .cl-alert button, .cl-alert button { min-height:32px; padding:0 12px; border:1px solid var(--line); border-radius:99px; background:var(--surface); color:var(--ink); font:inherit; font-size:var(--text-caption); font-weight:var(--font-weight-semibold); cursor:pointer; }
-/* จอแคบ: เมนูตัวกรองยึดแถบตัวกรองทั้งแถบ ไม่ยึดปุ่ม — ปุ่มอยู่ขวาของแถว เมนูกว้าง 260 เลยล้นขอบจอ 320 ไป 92px (ตรวจ 10 ธ.ค. 69) */
-@media(max-width:760px){
-  .mkt-root .cl .aw-controls { position:relative; }
-  .mkt-root .cl .cl-more { position:static; }
-  .mkt-root .cl-more-body { left:0; right:auto; width:min(320px,100%); }
-}
-/* พื้นที่กดชื่อชิ้นงาน / ลิงก์ตั้งกฎ ≥24px (WCAG 2.5.8) */
 .mkt-root .cl-more-link { display:inline-flex; align-items:center; min-height:24px; }
 
-/* One title/date row on tablets, then an aligned search and filter row. */
-@media(min-width:651px) and (max-width:1023px), (min-width:1024px) and (max-width:1180px) and (pointer:coarse) {
-  .mkt-root .ads-suite .cl .aw-toolbar .aw-header {
-    display:grid; grid-template-columns:minmax(0,1fr) minmax(0,.75fr) minmax(0,.85fr) auto;
-    align-items:center; gap:12px 8px;
-  }
-  .mkt-root .ads-suite .cl .aw-toolbar .aw-header .aw-controls { display:contents; }
-  .cl .aw-header .aw-title { grid-column:1/3; }
-  .cl .aw-header .drp { grid-row:1; grid-column:3/-1; justify-self:end; }
-  .mkt-root .ads-suite .cl .aw-header .ads-search { width:100%; max-width:none; min-width:0; margin:0; }
-  .mkt-root .ads-suite .cl .aw-header .aw-controls > .dd { min-width:0; width:100%; }
-  .mkt-root .ads-suite .cl .aw-header .aw-controls > .dd .dd-trigger { width:100%; justify-content:space-between; }
+/* Library controls are separate from the shared campaign drawer. */
+.mkt-root .ads-suite .cl .aw-toolbar { overflow:visible; }
+.mkt-root .ads-suite .cl .aw-toolbar .aw-header { padding:0 0 18px; border-bottom:1px solid var(--line); }
+.mkt-root .ads-suite .cl .aw-header .aw-title { display:flex; align-items:center; gap:16px; }
+.cl .aw-title picture { padding-right:16px; border-right:1px solid var(--line); }
+.cl .aw-title img { display:block; width:58px; }
+.cl .aw-title small { font-size:12px; color:var(--ink-soft); background:var(--surface-2); padding:3px 8px; border-radius:6px; }
+.cl .cl-hint { display:grid; place-items:center; width:32px; height:36px; color:var(--ink-soft); background:none; border:0; cursor:pointer; }
+.cl .cl-hint:hover { color:var(--ink); }
+.cl :is(.cl-tools,.aw-controls) .dd-trigger b,.cl .cc-action { display:inline-flex; gap:7px; align-items:center; }
+.cl .dd-trigger svg { flex:none; }
+.cl .cl-btn,.cl-switch nav button,.cl .cl-more summary { display:inline-flex; align-items:center; justify-content:center; gap:8px; font:inherit; font-size:14px; font-weight:var(--font-weight-semibold); color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:10px; min-height:40px; padding:0 14px; cursor:pointer; white-space:nowrap; }
+.cl .cl-btn:hover:enabled,.cl .cl-more summary:hover { border-color:var(--ink-soft); }
+.cl .cl-primary { background:#84b1ff; color:#0b1932; border-color:#84b1ff; }
+.cl .cl-primary:hover:enabled { background:#a2c5ff; }
+.cl .cl-btn:disabled,.cl-switch button:disabled { cursor:default; opacity:.52; }
+.cl .cl-btn:focus-visible,.cl-switch nav button:focus-visible,.cl-hint:focus-visible,.cl-tick:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
+.cl-switch,.cl-tools,.cl-switch nav,.cl-chips,.cl-menu-buttons,.cl-foot,.cl-tray { display:flex; align-items:center; gap:12px; }
+.cl-switch { justify-content:space-between; border-bottom:1px solid var(--line); }
+.cl-switch nav { gap:30px; scrollbar-width:none; overflow-x:auto; }
+.cl-switch nav button { color:var(--ink-soft); padding:0 1px; height:74px; border:none; background:none; border-radius:0; font-size:16px; }
+.cl-switch nav button:hover:enabled { color:var(--ink); }
+.cl-switch nav button[aria-pressed=true] { color:var(--plan-ink); box-shadow:inset 0 -3px var(--plan); }
+.cl-switch nav span { font-size:13px; line-height:23px; min-width:23px; padding-inline:7px; border-radius:7px; background:var(--surface-2); }
+.cl-switch button[aria-pressed=true] span { background:var(--plan-tint); }
+.cl-switch nav [data-group=tired] span { background:var(--warn-soft); color:var(--warn-text); }
+.cl-switch nav [data-group=fail] span { background:var(--bad-soft); color:var(--bad-text); }
+.cl-tools { padding-top:20px; }
+.mkt-root .ads-suite .cl .cl-search { margin:0; flex:0 1 355px; width:100%; max-width:none; min-width:0; background:var(--surface); height:40px; border-radius:10px; }
+.mkt-root .ads-suite .cl :is(.cl-tools,.aw-controls) > :is(.dd,.drp) > button { min-height:40px; height:auto; border-radius:10px; font-size:14px; padding-inline:14px; }
+.cl-tools .cl-more { margin-right:auto; }
+.cl .cl-more-body { width:min(310px,90vw); max-height:55dvh; overflow:auto; overscroll-behavior:contain; }
+.cl .cl-more-body .dd--open .dd-menu { position:static; width:100%; min-width:0; margin-top:6px; box-shadow:none; }
+.cl .cl-more-body .dd--open { display:block; }
+.cl .cl-more-body .dd-trigger { justify-content:space-between; }
+.cl-menu-buttons { justify-content:space-between; }
+.cl-chips { flex-wrap:wrap; margin-top:12px; gap:8px; }
+.cl-chips .cl-btn,.cl-tools .cl-btn[aria-pressed=true] { color:var(--plan-ink); background:var(--plan-tint); }
+.cl-chips .cl-btn { min-height:32px; white-space:normal; font-size:13px; }
+.cl-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:22px 20px; }
+.cl .cl-card { position:relative; border-radius:16px; }
+.cl .cl-card.is-selected { border-color:var(--plan); box-shadow:0 0 0 2px var(--plan); }
+.cl-picture { position:relative; isolation:isolate; }
+.cl-picture .cl-media { width:100%; aspect-ratio:1.25; isolation:auto; }
+.cl-picture .cl-media--none { aspect-ratio:2; min-height:158px; }
+.cl-picture .cl-media-img { object-fit:cover; }
+.cl-picture .cl-media::after { content:""; position:absolute; inset:auto 0 0; height:32%; z-index:3; background:linear-gradient(transparent,#040813c9); pointer-events:none; }
+.cl-picture .cl-media--none::after { display:none; }
+.cl-picture .cl-media-badge { z-index:5; inset:auto 13px 12px auto; border-radius:6px; font-size:12px; }
+.cl:has(.cl-tray) .cl-media-count,.cl-card:hover .cl-media-count,.cl-card:focus-within .cl-media-count { right:54px; }
+.cl-picture .cl-media-hint { display:none; }
+.cl-picture .cl-media-dots { bottom:3px; }
+.cl-picture .cl-brand { position:absolute; inset:auto 0 0; z-index:4; display:flex; align-items:center; gap:7px; padding:40px 96px 12px 14px; pointer-events:none; color:white; font-size:13px; font-weight:500; }
+.cl-picture .cl-brand .ads-brandmark { display:grid; place-items:center; border-radius:50%; flex:none; }
+.cl-flags { position:absolute; top:11px; left:11px; z-index:7; display:flex; flex-wrap:wrap; gap:5px; max-width:calc(100% - 120px); pointer-events:none; }
+.cl-flags .cc-rule,.cl-flags .cl-done { display:flex; align-items:center; gap:5px; margin:0; padding:4px 8px; background:#171e30ed; border-radius:7px; color:white; font-size:12px; }
+.cl-flags .cc-rule b { color:inherit; }
+.cl-flags .cc-rule--fail { background:#3d1924ed; color:#ffbcc6; }
+.cl-flags .cl-done { color:#9efbdc; }
+.cl-sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+.cl .cl-tick { position:absolute; top:10px; right:11px; z-index:7; display:grid; place-items:center; width:30px; height:30px; color:white; border-radius:8px; border:1px solid #fffc; background:#16203699; opacity:0; pointer-events:none; cursor:pointer; }
+.cl-card:hover .cl-tick,.cl .cl-tick:focus-visible,.cl:has(.cl-tray) .cl-tick { opacity:1; pointer-events:auto; }
+.cl .cl-tick[aria-pressed=true] { background:#397be1; }
+.cl .cl-card .cc-body { padding:15px 16px 16px; }
+.cl .cl-card .cc-title { margin:0; }
+.cl .cl-card .cc-title b { font-size:17px; line-height:1.42; }
+.cl .cl-card .cc-verdict { margin:6px 0 14px; }
+.cl .cc-verdict { font-size:14px; }
+.cl .cc-why { font-size:13px; }
+.cl .cl-values { display:flex; justify-content:space-between; gap:6px; margin:auto 0 0; padding-top:12px; border-top:1px solid var(--line); font-variant-numeric:tabular-nums; }
+.cl-values > div { min-width:0; }
+.cl-values dt { color:var(--ink-soft); font-size:12px; line-height:1.5; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.cl .cl-values dd { color:var(--ink); margin-top:3px; font-size:16px; font-weight:var(--font-weight-semibold); line-height:1.35; letter-spacing:-.02em; overflow-wrap:anywhere; }
+.cl-card .cl-values dd { font-size:clamp(13px,4.7cqw,16px); }
+@container (max-width:286px) {
+  .cl-card .cl-values { display:grid; grid-template-columns:repeat(2,1fr); }
 }
-@media(max-width:650px) {
-  .mkt-root .ads-suite .cl .aw-toolbar .aw-header .aw-controls {
-    display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:8px;
-  }
-  .cl .aw-controls .ads-search { grid-column:1/-1; }
-  .cl .aw-header .aw-controls > .dd { grid-column:span 3; min-width:0; width:100%; }
-  .mkt-root .cl .aw-header .aw-controls > :is(.dd,.drp) > button {
-    width:100%; min-width:0; height:auto; min-height:38px; justify-content:space-between;
-  }
-  .mkt-root .cl .aw-header .aw-controls > .dd .dd-trigger > span {
-    white-space:normal; overflow-wrap:anywhere; text-align:left; text-wrap:balance;
-  }
-  .cl .aw-header .cl-more { grid-column:span 2; }
-  .cl .aw-header .drp { grid-column:span 4; }
-  .mkt-root .cl .cl-more summary { min-height:38px; display:flex; align-items:center; justify-content:center; white-space:nowrap; }
-  .mkt-root .cl .aw-controls .ads-search { width:100%; min-width:0; }
+.cl .cl-tray { position:fixed; z-index:80; bottom:max(22px,env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%); background:var(--surface-2); border:1px solid var(--line); border-radius:14px; padding:10px 14px; box-shadow:0 10px 42px #0006; white-space:nowrap; font-size:14px; }
+.cl:has(.cl-tray) { padding-bottom:130px; }
+.cl .cl-pop { width:min(calc(320px * var(--columns) + 40px),96vw); min-width:min(520px,94vw); }
+.cl-columns { display:grid; grid-template-columns:repeat(var(--columns),minmax(200px,1fr)); gap:20px; overflow:auto; padding:22px; }
+.cl-columns section { min-width:0; }
+.cl-columns .cl-media { border-radius:10px; aspect-ratio:1; width:min(100%,220px); margin:auto; }
+.cl-columns h3 { margin-top:12px; font-size:16px; text-overflow:ellipsis; white-space:nowrap; overflow:hidden; }
+.cl-columns small,.cl-help-body p,.cl-foot span,.cl-report p { color:var(--ink-soft); font-size:14px; }
+.cl .cl-columns .cl-values { display:grid; gap:10px; margin-top:14px; }
+.cl-columns .cl-values div { display:flex; align-items:center; justify-content:space-between; gap:6px; }
+.cl-columns .cl-values dt { font-size:14px; }
+.cl-columns .cv-rule { margin-top:12px; font-size:13px; }
+.cl .cl-foot { justify-content:space-between; flex:none; border-top:1px solid var(--line); padding:14px 20px; }
+.cl-help-body { display:grid; gap:9px; padding:20px; overflow:auto; }
+.cl-help-body h3 { font-size:16px; margin-top:5px; }
+.cl .cv-right > .cl-values { padding:0 0 16px; margin:0; border:0; }
+.cl .cv-right .cl-values dd { font-size:18px; }
+.cl-report { padding:14px 16px; background:var(--bg); border-radius:12px; margin-bottom:12px; }
+.cl-report .cc-verdict { margin-top:0; }
+.cl-report .cc-why { white-space:normal; }
+.cl-report strong,.cl-report p { display:block; margin-top:8px; font-size:14px; }
+.cl-chart { display:grid; gap:8px; margin:14px 0; }
+.cl-chart > div { display:grid; align-items:center; grid-template-columns:92px 1fr 60px; gap:12px; font-size:13px; }
+.cl-chart b { text-align:right; }
+.cl-chart i { display:block; height:9px; border-radius:6px; background:var(--surface-2); }
+.cl-chart i i { background:var(--plan); }
+.cl-chart[data-drop=true] > div:last-child i i { background:var(--warn); }
+
+
+@media(max-width:1250px) { .cl-grid { grid-template-columns:repeat(3,minmax(0,1fr)); gap:18px; } }
+@media(max-width:970px) {
+  .cl-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .cl-switch nav { gap:18px; }
+  .cl-switch nav button { font-size:15px; gap:6px; }
+  .cl-tools { gap:8px; }
 }
-@media(max-width:359px) {
-  .cl .aw-header .drp, .cl .aw-header .cl-more { grid-column:1/-1; }
-  .cl .aw-controls > .dd .dd-label { display:none; }
+@media(max-width:760px) {
+  .mkt-root .ads-suite .cl .aw-toolbar .aw-header { gap:10px; padding-bottom:14px; }
+  .mkt-root .ads-suite .cl .aw-header .aw-title { width:100%; gap:10px; }
+  .cl .aw-title picture { padding-right:10px; }
+  .cl .aw-title img { width:46px; }
+  .mkt-root .ads-suite .cl .aw-title h1 { font-size:22px; }
+  .cl .aw-title .cl-hint { margin-left:auto; }
+  .mkt-root .ads-suite .cl .aw-toolbar .aw-header .aw-controls { display:grid; grid-template-columns:minmax(0,.9fr) minmax(0,1.3fr); width:100%; }
+  .cl .aw-controls :is(.dd,.drp),.cl-tools > .dd { width:100%; min-width:0; }
+  .mkt-root .ads-suite .cl :is(.cl-tools,.aw-controls) > :is(.dd,.drp) > button { justify-content:space-between; width:100%; min-width:0; padding-inline:9px; font-size:13px; }
+  .cl .aw-controls .drp-trigger { white-space:normal; }
+  .cl-switch { display:block; border:0; }
+  .cl-switch nav { border-bottom:1px solid var(--line); gap:16px; }
+  .cl-switch nav button { height:54px; font-size:14px; }
+  .cl-switch nav span { min-width:20px; font-size:12px; line-height:21px; padding-inline:5px; }
+  .cl-switch .cl-btn { margin-top:14px; width:100%; }
+  .cl-tools { display:grid; grid-template-columns:minmax(0,1fr) auto; padding-top:12px; }
+  .cl-tools .cl-more { margin:0 0 0 auto; }
+  .cl .cl-tools .cl-more-body { right:0; left:auto; max-height:48dvh; }
+  .cl-tools > .dd .dd-menu { right:auto; left:0; }
+  .cl .cl-tools>.dd .dd-trigger b { white-space:normal; text-align:left; }
+  .cl-tools .cl-search input { min-width:0; font-size:16px; }
+  .cl-tools .cl-search input::placeholder { font-size:13px; }
+  .cl .cl-foot { gap:6px; padding:12px; }
+  .cl .cv .cl-foot span { display:none; }
+  .cl .cl-btn,.cl .cl-more summary { padding-inline:10px; gap:5px; font-size:13px; }
+  .cl .cl-columns { padding:14px; gap:12px; grid-template-columns:repeat(var(--columns),minmax(max(140px, 43vw - 6px),1fr)); }
+  .cl-columns .cl-media-fallback { padding-inline:10px; }
+  .cl .cv .cv-media .cl-media--none { aspect-ratio:2; }
+  .cl-columns .cl-values div,.cl-columns .cc-verdict { display:block; }
+  .cl-columns .cc-why { display:block; }
+  .cl-columns .cc-why::before { display:none; }
+  .cl .cv-right .cl-values dd { font-size:15px; }
+  .cl .cl-tray { gap:7px; padding:9px 10px; }
+}
+@media(max-width:650px) { .cl-grid { grid-template-columns:1fr; } }
+@media(max-width:410px) {
+  .cl-switch nav { gap:10px; justify-content:space-between; }
+  .cl-switch nav button { font-size:13px; gap:4px; }
+  .cl .aw-controls .dd-trigger b svg,.cl .cl-foot .cl-btn svg { display:none; }
+  .cl .cl-tools .cl-search { padding-inline:8px; }
+}
+@media(max-width:365px) {
+  .cl .aw-title small { display:none; }
+  .cl-switch nav { gap:6px; }
+  .cl-switch nav button { font-size:12px; gap:3px; }
+  .cl .cl-tools .dd-trigger b svg { display:none; }
+  .cl .cl-foot .cl-btn { font-size:12px; padding-inline:7px; }
 }

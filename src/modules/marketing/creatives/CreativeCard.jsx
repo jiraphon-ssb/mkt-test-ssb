@@ -5,13 +5,13 @@
    รื้อ 9 ธ.ค. 69 (อาร์ต "ทำดีๆหน่อย ไม่เอา ui slop"): ชื่อเต็มแถว · บรรทัดคำตัดสิน + เหตุผล · ตัวเลข 4 ช่องแถวเดียวคั่นเส้นบาง
    · สถานะเปิด/ปิดอยู่ท้ายคู่จำนวนแคมเปญ · ไม่มีเส้นกรอบซ้อนในการ์ด */
 import { ExternalLink } from "lucide-react";
-import { fmtMoney, fmtNum, fmtPct } from "../dash/charts/theme.js";
+import { fmtNum, fmtPct } from "../dash/charts/theme.js";
 import { postLinksOf } from "../ads/metaCreativeContract.js";
 import { CreativeMedia } from "./CreativeMedia.jsx";
 import { actionLabel, actionTone, adStatusOf } from "./creativeStatus.js";
 import { Dot } from "./CreativeViewer.jsx";
 import { costPerNoun } from "../ads/glossary.js";
-import { metricText } from "../campaigns/campaignInsights.js";
+import { creativeMoney, resultNoun } from "./creativeMetrics.js";
 import "./creativeCard.css";
 
 const stop = (event) => event.stopPropagation();
@@ -23,11 +23,8 @@ const stop = (event) => event.stopPropagation();
  */
 export function CreativeCard({ row, onOpen, ruleResult = null, ruleText = {} }) {
   const asset = row.asset;
-  const event = row.resultEvents?.[0];
-  const chat = event === "messaging_conversation_started_7d" || (!event && row.platform === "Meta Ads" && !row.unverified);
-  const noun = chat && !(row.resultEvents?.length > 1) ? "แชท"
-    : row.resultLabel && row.resultLabel !== "ผลลัพธ์" ? row.resultLabel : row.platform === "Google Ads" ? "คอนเวอร์ชัน" : "ผลลัพธ์";
-  const money = (value) => value == null ? "—" : row.currency === "THB" || row.currency === undefined ? fmtMoney(value) : metricText("spend", value, row.currency);
+  const noun = resultNoun(row);
+  const money = (value) => creativeMoney(row, value);
   const links = postLinksOf(asset);
   /* คำตัดสินเดียวต่อการ์ด (ทดสอบแบบใช้งานจริง 27 ก.ย.): ไม่ผ่านกฎที่ทีมตั้ง = ป้ายบนสุด · นอกนั้นป้ายคือคำแนะนำของระบบ */
   // ระบบบอกควรหยุด (หนักกว่า) = ป้ายควรหยุด แล้วบอกไม่ผ่านกฎในบรรทัดล่างแทน (ตรวจรอบ 27 ก.ย. ดึก)

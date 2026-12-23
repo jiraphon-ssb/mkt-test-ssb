@@ -22,8 +22,11 @@ export function CreativeMedia({ row, onPreview, openLabel = "ดูตัวอ�
   const [nav, setNav] = useState({ key: view.key, index: 0 });
   const index = nav.key === view.key ? clampIndex(nav.index, view.count) : 0;
   const item = view.items[index] ?? null;
-  const src = item?.src ?? null;
   const [loads, setLoads] = useState({});   // src → loaded | error (กลับมาภาพเดิมไม่ต้องโหลดใหม่)
+  // A thumbnail and the full image can expire independently. Only retry the same media item.
+  const original = item && asset.media.find(m => (full ? m.imageUrl || m.thumbnailUrl : m.thumbnailUrl || m.imageUrl) === item.src);
+  const alternate = full ? original?.thumbnailUrl : original?.imageUrl;
+  const src = item && loads[item.src] === "error" && alternate ? alternate : item?.src ?? null;
   // ภาพยังโหลดแยกอยู่ (mediaPending) = กรอบโหลด ไม่ใช่ "ยังไม่มีภาพ"
   const state = !src ? (asset?.mediaPending ? "loading" : "none") : loads[src] ?? "loading";
   const broken = state === "error";
@@ -32,7 +35,7 @@ export function CreativeMedia({ row, onPreview, openLabel = "ดูตัวอ�
   const nextRef = useRef(null);
   const focusAfter = useRef(null);
   const touch = useRef(null);
-  const swipedAt = useRef(0);
+  const swipedAt = useRef(-Infinity);
 
   const mark = (url, next) => setLoads((current) => (current[url] === next ? current : { ...current, [url]: next }));
   const go = (target) => {

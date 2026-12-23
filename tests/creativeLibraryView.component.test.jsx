@@ -3,8 +3,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
+import { factsToAdCards, withCreativeMedia } from "../src/modules/marketing/ads/adsFacts.js";
 
-const state = { settings: {}, ads: {} };
+const state = { settings: {}, ads: {}, user: "tester" };
 /* ข้อมูลจริงดึงวันละครั้ง ค่าแอดล่าสุดคือเมื่อวาน — เดิม fixture เป็น "วันนี้" ซึ่งหลังตัดช่วงที่วันที่มีข้อมูล (ตรวจรอบ 28 ก.ย.) จะหลุดจากเดือนนี้
    ล็อกวันที่กลางเดือน กันวันที่ 1 ที่เมื่อวานเป็นเดือนก่อน */
 vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2026-09-15T12:00:00"));
@@ -17,13 +18,12 @@ const cards = [
   ad("c", "ชิ้นเผาเงิน", { spend: 2500, purchases: 0 }),   // ใช้เกินเพดานยังไม่มีการซื้อ
   ad("d", "ชิ้นใหม่", { spend: 200, purchases: 0 }),       // ต่ำกว่าขั้นต่ำ
 ];
-vi.mock("../src/modules/marketing/useMkt.jsx", () => ({ useApp: () => ({ data: { brands: [{ id: "b_td", name: "TEAMDEE" }], settings: state.settings }, inBrandScope: () => true, brandFilter: "all", toast: () => {} }) }));
+vi.mock("../src/modules/marketing/useMkt.jsx", () => ({ useApp: () => ({ currentUser: { id: state.user }, data: { brands: [{ id: "b_td", name: "TEAMDEE" }], settings: state.settings }, inBrandScope: () => true, brandFilter: "all", toast: () => {} }) }));
 vi.mock("../src/modules/marketing/ads/useAdsData.js", () => ({ useAdsData: () => ({ cards, source: "meta_pilot", canPreview: false, reload: () => {}, ...state.ads }) }));
 vi.mock("../src/modules/marketing/ads/AdsSourceControl.jsx", () => ({ AdsSourceNotice: () => null }));
-vi.mock("../src/modules/marketing/creatives/CreativeMedia.jsx", () => ({ CreativeMedia: () => null }));
 const { CreativeLibraryView } = await import("../src/modules/marketing/creatives/CreativeLibraryView.jsx");
 
-afterEach(() => { cleanup(); state.settings = {}; state.ads = {}; sessionStorage.clear(); if (cards.length > 4) cards.length = 4; });
+afterEach(() => { cleanup(); state.settings = {}; state.ads = {}; state.user = "tester"; sessionStorage.clear(); localStorage.clear(); if (cards.length > 4) cards.length = 4; });
 const view = (url = "/mkt/creatives") => render(<MemoryRouter initialEntries={[url]}><CreativeLibraryView /></MemoryRouter>);
 const card = (name) => screen.getByText(name).closest("article");
 const shown = () => [...document.querySelectorAll(".cc-title b")].map((el) => el.textContent);
@@ -168,13 +168,13 @@ describe("หน้าคลัง (สเปก 2026-09-25)", () => {
     expect(head.querySelector(".aw-controls").lastElementChild.classList.contains("drp")).toBe(true);
     expect(document.querySelector(".cl-command")).toBeNull();
   });
-  /* อาร์ต 9 ธ.ค. 69 "เอาออก ย้ายค้นหาไปแถวเดิม" — แถบสรุปเหนือการ์ดถอดทั้งแถบ · ค้นหาอยู่แถวตัวกรองบนหัว ตัวแรก */
+
   it("ไม่มีแถบสรุปเหนือการ์ด · ช่องค้นหาเป็นตัวแรกของแถวตัวกรอง", () => {
     view();
     expect(screen.queryByRole("region", { name: "สรุปและผลกฎ" })).toBeNull();
     expect(screen.queryByRole("group", { name: "สรุปชุดที่กำลังดู" })).toBeNull();
     expect(document.querySelector(".cl-bar, .cl-stats, .cl-seg")).toBeNull();
-    const controls = document.querySelector(".aw-header .aw-controls");
+    const controls = document.querySelector(".cl-tools");
     expect(controls.firstElementChild.querySelector('input[type="search"]')).toBe(screen.getByRole("searchbox", { name: "ค้นหาครีเอทีฟ" }));
   });
   it("การ์ดโชว์จุดสถานะเฉพาะเมื่อรู้สถานะ (ไม่ขึ้น 'ไม่ทราบสถานะ' ทุกใบ)", () => {
@@ -270,10 +270,111 @@ it("เมนูตัวกรอง: กดนอกเมนู หรือ 
   expect(more.open).toBe(false);
 });
 
-/* อาร์ต 9 ธ.ค. 69 "เอาออก" — การเทียบชิ้นงานถอดทั้งหน้า: ไม่มีช่องติ๊กบนการ์ด ไม่มีกล่องเทียบ */
-it("ไม่มีช่องติ๊กเทียบบนการ์ด · ไม่มีกล่องเทียบ", () => {
-  view();
-  expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
-  expect(screen.queryByRole("region", { name: "เปรียบเทียบครีเอทีฟ" })).toBeNull();
-  expect(document.querySelector(".cl-compare, .cc-check")).toBeNull();
+
+describe("ตรวจชิ้นงานจากชุดข้อมูลจริงของรายงาน", () => {
+  function tiredAds() {
+    cards.push(ad("e", "เห็นซ้ำ", { spend: 1900, reach: 3000 }));
+    cards.push(ad("f", "คลิกลด", { spend: 1100, clicks: 50 }));
+    cards.push(ad("g", "คลิกลด", { spend: 900, clicks: 100, measured_at: "2026-09-02T12:00:00Z" }));
+  }
+  const button = name => screen.getByRole("button", { name });
+  it("ตรวจจากงบสูงไปต่ำ ย้ายไปชิ้นถัดไป จำตามผู้ใช้และช่วงวัน และยกเลิกได้", () => {
+    tiredAds();
+    view();
+    fireEvent.click(button(/^เริ่มล้า\s*2/));
+    expect(shown()).toEqual(["คลิกลด", "เห็นซ้ำ"]);
+    expect(card("คลิกลด").textContent).toContain("CTR ทั้งหมดลดลง 50.00%");
+    expect(card("เห็นซ้ำ").textContent).toContain("เห็นซ้ำเฉลี่ย 3.33");
+    fireEvent.click(button("ตรวจชิ้นที่เริ่มล้า"));
+    expect(screen.getByRole("dialog", { name: "คลิกลด" }).querySelectorAll(".cl-chart b")).toHaveLength(2);
+    fireEvent.click(button("ตรวจแล้ว ไปชิ้นถัดไป"));
+    expect(screen.getByRole("dialog", { name: "เห็นซ้ำ" })).toBeTruthy();
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "ตรวจแล้ว" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(button("ตรวจครบแล้ว").disabled).toBe(true);
+    cleanup();
+    view("/mkt/creatives?group=seen&period=7d");
+    expect(shown()).toEqual([]);
+    cleanup();
+    state.user = "someone-else";
+    view("/mkt/creatives?group=seen&period=mtd");
+    expect(shown()).toEqual([]);
+    cleanup();
+    state.user = "tester";
+    view("/mkt/creatives?group=seen&period=mtd");
+    expect(shown()).toEqual(["คลิกลด", "เห็นซ้ำ"]);
+    fireEvent.click(card("เห็นซ้ำ"));
+    fireEvent.click(button("ยกเลิกตรวจแล้ว"));
+    expect(shown()).toEqual(["คลิกลด"]);
+  });
+
+  it("ใช้ตัวกรองสาเหตุและคำค้นกับคิวตรวจ ไม่ใช้ CTR ลิงก์หรือข้อมูลปริมาณน้อยมาติดธง", () => {
+    tiredAds();
+    cards.push(ad("s", "คลิกน้อย", { spend: 200, clicks: 1, impressions: 100 }));
+    cards.push(ad("t", "คลิกน้อย", { spend: 200, clicks: 10, impressions: 100, measured_at: "2026-09-02T12:00:00Z" }));
+    view("/mkt/creatives?cause=fallingCtr&q=คลิก");
+    expect(shown()).toEqual(["คลิกลด"]);
+    fireEvent.click(button("ตรวจชิ้นที่เริ่มล้า"));
+    expect(within(screen.getByRole("dialog")).getByText("1 / 1")).toBeTruthy();
+  });
+
+  it("เปิดแท็บไม่ผ่านจากลิงก์ที่เลือกผ่านอยู่ได้ตามกฎทีม", () => {
+    state.settings = { ads_control: { creativeRules: [{ id: "a", brandId: "all", metric: "cpa", op: "lte", value: 1000, minSpend: 500 }] } };
+    view("/mkt/creatives?outcome=pass");
+    expect(shown()).toEqual(["ชิ้นคุ้ม"]);
+    fireEvent.click(button(/^ไม่ผ่านกฎ\s*2/));
+    expect(shown()).toEqual(["ชิ้นแพง", "ชิ้นเผาเงิน"]);
+  });
+
+  it("เลือกข้ามหน้าและเทียบได้สูงสุดสี่ชิ้น รวมกรณีข้อมูลการซื้อไม่ครบ", () => {
+    for (let i = 1; i <= 9; i++) cards.push(ad("new"+i, "เพิ่ม "+i, { spend: i, purchases: null }));
+    view();
+    document.querySelector(".cl-list-top").scrollIntoView = vi.fn();
+    fireEvent.click(button("เปรียบเทียบ"));
+    const compare = () => within(document.querySelector(".cl-tray")).getByRole("button", { name: "เปรียบเทียบ" });
+    fireEvent.click(card("ชิ้นแพง"));
+    expect(compare().disabled).toBe(true);
+    fireEvent.click(button("หน้าถัดไป"));
+    fireEvent.click(card("เพิ่ม 1"));
+    fireEvent.click(compare());
+    const dialog = within(screen.getByRole("dialog", { name: "เปรียบเทียบ 2 ชิ้น" }));
+    expect(dialog.getByText("ชิ้นแพง")).toBeTruthy();
+    expect(dialog.getByText("เพิ่ม 1")).toBeTruthy();
+    expect(dialog.getAllByText("การซื้อ (Meta)")[1].nextSibling.textContent).toBe("—");
+    fireEvent.click(dialog.getByRole("button", { name: "ปิด" }));
+    fireEvent.click(button("หน้าก่อนหน้า"));
+    for (const name of ["ชิ้นคุ้ม", "ชิ้นเผาเงิน", "ชิ้นใหม่"]) fireEvent.click(card(name));
+    fireEvent.click(compare());
+    expect(screen.getByRole("dialog", { name: "เปรียบเทียบ 4 ชิ้น" })).toBeTruthy();
+  });
+});
+
+it("ต่อข้อมูลแยกตารางจาก Meta รวมโพสต์เดียวข้ามโฆษณา และผูกภาพตามบัญชีกับรหัสโฆษณา", () => {
+  const connections = [{ id: "acct", provider: "meta", brand_id: "b_td", currency: "THB" }];
+  const ads = ["a", "b"].map(id => ({ connection_id: "acct", external_ad_id: id, format: "image", effective_story_id: "123_456", effective_status: "ACTIVE" }));
+  const media = new Map([
+    ["wrong|a", [{ type: "image", imageUrl: "https://example.org/wrong.jpg" }]],
+    ["acct|a", [{ type: "image", imageUrl: "https://example.org/full.jpg", thumbnailUrl: "https://example.org/thumb.jpg" }]],
+  ]);
+  const facts = ["a", "b"].map((id, index) => ({
+    connection_id: "acct", fact_date: index ? "2026-09-14" : "2026-09-02", campaign_name: "Campaign "+id,
+    ad_id: id, ad_name: "PIC | โปโล " + id, lead_event: "messaging_conversation_started_7d",
+    spend: 500, impressions: 2000, reach: 1700, leads: 10, clicks: index ? 25 : 50, link_clicks: 10,
+    attributed_conversions: 2, attributed_value: 1500,
+  }));
+  const creatives = withCreativeMedia(ads, media, "ready");
+  state.ads = { cards: factsToAdCards(facts, connections, { today: "2026-09-15", creatives }), canPreview: true };
+  view("/mkt/creatives?group=tired&format=image&state=ready");
+  expect(shown()).toEqual(["PIC | โปโล a"]);
+  const tile = card("PIC | โปโล a");
+  expect(tile.querySelector(".cl-media-img").getAttribute("src")).toBe("https://example.org/thumb.jpg");
+  expect(tile.textContent).toContain("฿1,000.00");
+  expect(tile.textContent).toContain("ต่อแชท฿50.00");
+  expect(tile.textContent).toContain("CTR ลิงก์0.50%");
+  expect(tile.textContent).toContain("ROAS (Meta)3.00×");
+  fireEvent.click(tile.querySelector(".cl-media-open"));
+  const detail = screen.getByRole("dialog");
+  expect(detail.querySelector(".cl-media-img").getAttribute("src")).toBe("https://example.org/full.jpg");
+  expect(within(detail).getByText("อยู่ใน 2 แคมเปญ")).toBeTruthy();
+  expect(within(detail).getByRole("button", { name: "ตัวอย่างจาก Meta" })).toBeTruthy();
 });

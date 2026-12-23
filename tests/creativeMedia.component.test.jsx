@@ -128,3 +128,15 @@ describe("CreativeMedia — ดูตัวอย่างโฆษณาจร�
     expect(screen.queryByLabelText(/ดูตัวอย่างโฆษณา/)).toBeNull();
   });
 });
+
+it("ภาพหมดอายุลอง URL สำรองของสื่อเดียวกันครั้งเดียวก่อนแจ้งข้อผิดพลาด", () => {
+  const row = rowWith([{ thumbnailUrl: "thumb.jpg", imageUrl: "full.jpg", type: "image" }, img("second.jpg")]);
+  const { container } = render(<CreativeMedia row={row} />);
+  const current = () => container.querySelector(".cl-media-img");
+  fireEvent.error(current());
+  expect(current().getAttribute("src")).toBe("full.jpg");
+  fireEvent.error(current());
+  expect(screen.getByText("ภาพนี้หมดอายุ")).toBeTruthy();
+  fireEvent.click(screen.getByLabelText("ภาพถัดไป"));
+  expect(current().getAttribute("src")).toBe("second.jpg");
+});

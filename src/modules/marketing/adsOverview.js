@@ -855,8 +855,9 @@ export function adsCreativeRows(cards, range, brands = [], rules = ACTION_RULES,
     /* reach รายวันบวกข้ามวันไม่ได้ในความหมาย unique reach ทั้งช่วง
        อัตรานี้จึงเป็นค่าเฉลี่ยรายวันแบบถ่วงด้วย reach ไม่ใช่ period frequency ของ Meta */
     const frequency = share(row.impressions, row.reach);
-    const fatigue = (frequency != null && frequency > rules.fatigueFreq)
-      || (enoughVolume && ctrDrop != null && ctrDrop > rules.fatigueCtrDrop);
+    const highFrequency = frequency != null && frequency > rules.fatigueFreq;
+    const fallingCtr = enoughVolume && ctrDrop != null && ctrDrop > rules.fatigueCtrDrop;
+    const fatigue = highFrequency || fallingCtr;
     const base = {
       ...row,
       campaigns: [...campaigns],
@@ -868,7 +869,7 @@ export function adsCreativeRows(cards, range, brands = [], rules = ACTION_RULES,
       resultEvents: [...resultEvents], resultLabels: [...resultLabels], currencies: [...currencies],
       resultLabel: resultLabels.size === 1 ? [...resultLabels][0] : resultLabels.size > 1 ? "ผลลัพธ์หลายแบบ" : "ผลลัพธ์",
       currency: currencies.size === 1 ? [...currencies][0] : currencies.size > 1 ? null : "THB",
-      ctr, ctrEarly, ctrLate, ctrDrop, frequency, fatigue,
+      ctr, ctrEarly, ctrLate, ctrDrop, frequency, fatigue, highFrequency, fallingCtr, enoughVolume,
       cpc: share(row.spend, row.clicks),
       linkCtr: share(row.linkClicks, row.linkImpressions), linkCpc: share(row.linkSpend, row.linkClicks),
       cpl: comparable ? share(row.spend, row.leads) : null,

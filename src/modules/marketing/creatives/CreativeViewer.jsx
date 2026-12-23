@@ -8,7 +8,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ChevronLeft, ChevronRight, ExternalLink, Eye, Image as ImageIcon, X } from "lucide-react";
-import { fmtInt, fmtMoney, fmtNum, fmtPct } from "../dash/charts/theme.js";
+import { fmtInt, fmtNum, fmtPct } from "../dash/charts/theme.js";
 import { postLinksOf } from "../ads/metaCreativeContract.js";
 import { mediaView } from "./creativeMedia.js";
 import { FORMAT_LABELS, creativeFormatOf } from "./creativeLibrary.js";
@@ -16,7 +16,8 @@ import { CreativeMedia } from "./CreativeMedia.jsx";
 import { MetaPreviewPane } from "./CreativePreview.jsx";
 import { actionLabel, actionTone, adStatusOf, campaignDeliveryOf } from "./creativeStatus.js";
 import { RULE_STATUS_TEXT } from "./creativeRules.js";
-import { METRIC_LABEL } from "../ads/glossary.js";
+import { creativeMoney, resultNoun } from "./creativeMetrics.js";
+import { costPerNoun } from "../ads/glossary.js";
 import "./creativePreview.css";
 import "./creativeViewer.css";
 import { useDialogFocus } from "../ui/useDialogFocus.js";
@@ -52,7 +53,7 @@ function Group({ title, items }) {
 }
 
 /** ruleOf: (row) => ผลกฎ (หน้าคลังที่เปิดกฎอยู่) — เหตุผลเต็มอยู่ที่นี่ การ์ดเหลือบรรทัดเดียว */
-export function CreativeViewer({ rows, index, onIndex, onClose, canPreview = false, campaignStatus = new Map(), highlightCampaign = null, ruleOf = null }) {
+export function CreativeViewer({ rows, index, onIndex, onClose, canPreview = false, campaignStatus = new Map(), highlightCampaign = null, ruleOf = null, library = null }) {
   const row = rows[index];
   const [preview, setPreview] = useState(false);   // false | "meta" (ปุ่มตัวอย่าง) | "play" (กดเล่นวิดีโอ)
   const closeRef = useRef(null);
@@ -60,7 +61,11 @@ export function CreativeViewer({ rows, index, onIndex, onClose, canPreview = fal
   nav.current = { index, count: rows.length, onIndex, onClose };
   const previewable = Boolean(canPreview && row?.asset?.adId && row?.asset?.connectionId);
 
-  useEffect(() => { setPreview(false); }, [index]);
+  const bodyRef = useRef(null);
+  useEffect(() => {
+    setPreview(false);
+    if (bodyRef.current) bodyRef.current.scrollTop = 0;
+  }, [index, row?.key]);
   /* focus เข้าหน้าต่าง · Tab วน · Esc ปิด · ปิดแล้วคืน focus ให้ตัวที่เปิด (ชุด B ข้อ 16) */
   const dialogRef = useRef(null);
   useDialogFocus(true, dialogRef, () => nav.current.onClose(), closeRef);
@@ -77,6 +82,10 @@ export function CreativeViewer({ rows, index, onIndex, onClose, canPreview = fal
   }, []);
   if (!row) return null;
 
+  const money = (value) => creativeMoney(row, value);
+  const noun = resultNoun(row);
+  const costLabel = costPerNoun(noun);
+  const label = (name) => row.platform && row.platform !== "Meta Ads" ? name.replaceAll("Meta", row.platform) : name;
   const status = adStatusOf(row.asset?.status);
   const rule = ruleOf?.(row) ?? null;
   const statusAt = when(row.asset?.statusAt);
@@ -97,7 +106,7 @@ export function CreativeViewer({ rows, index, onIndex, onClose, canPreview = fal
     <section ref={dialogRef} className="cl-preview cv" role="dialog" aria-modal="true" aria-labelledby="cv-title">
       <header className="cv-head">
         <div className="cv-head-text">
-          <span>{meta.map((item, i) => (
+          <span>{library?.heading}{meta.map((item, i) => (
             <span key={i} className="cv-meta-part">{i > 0 && <span className="cv-meta-divider"> · </span>}{item}</span>
           ))}</span>
           <h2 id="cv-title">{row.creative}</h2>
@@ -112,7 +121,7 @@ export function CreativeViewer({ rows, index, onIndex, onClose, canPreview = fal
         </div>
       </header>
 
-      <div className="cv-body">
+      <div className="cv-body" ref={bodyRef}>
         <div className="cv-left">
           <div className="cv-media">{preview && previewable
             ? <MetaPreviewPane key={preview} row={row} initialFormat={preview === "play" ? playFormat : undefined} />
@@ -127,46 +136,46 @@ export function CreativeViewer({ rows, index, onIndex, onClose, canPreview = fal
         </div>
 
         <div className="cv-right">
-          {/* คำตัดสินก่อนสุด (รื้อ 9 ธ.ค. 69): ตอบ "ชิ้นนี้ทำไงต่อ" ก่อน แล้วค่อยสถานะ · ผลกฎ · ตัวเลข — ไม่มีกล่องซ้อนในหน้าต่าง */}
-          <p className={`cv-advice cv-advice--${tone}`}><i aria-hidden="true" /><b>{actionLabel(row)}</b>{row.why && <span>{row.why}</span>}</p>
+          {library?.report ?? <p className={`cv-advice cv-advice--${tone}`}><i aria-hidden="true" /><b>{actionLabel(row)}</b>{row.why && <span>{row.why}</span>}</p>}
           {/* ไม่รู้สถานะ = ไม่ขึ้นป้ายและไม่ขึ้นบรรทัดเทคนิค (สเปก 2026-09-26) */}
           {status.key !== "unknown" && <div className="cv-state"><span className={`cv-pill cv-pill--${status.tone}`}><i aria-hidden="true" />โฆษณา{status.label}</span>
             {statusAt && <small>สถานะจาก Meta · {statusAt}</small>}</div>}
           {rule && <section className={`cv-rule cv-rule--${rule.status}`} role="group" aria-label="ผลกฎ"><b>{RULE_STATUS_TEXT[rule.status] ?? rule.status}</b>{rule.text && <span>{rule.text}</span>}</section>}
-          <Group title="การใช้เงิน" items={[["ค่าแอด", fmtMoney(row.spend)], ["CPM", row.cpm == null ? "—" : fmtMoney(row.cpm)], ["CPC", row.cpc == null ? "—" : fmtMoney(row.cpc)]]} />
+          <Group title="การใช้เงิน" items={[["ค่าแอด", money(row.spend)], ["CPM", row.cpm == null ? "—" : money(row.cpm)], ["CPC", row.cpc == null ? "—" : money(row.cpc)]]} />
           {/* คลิกลิงก์ก่อน (สเปก 2026-09-26) · CTR ทั้งหมดยังอยู่เพราะเป็นฐานของกฎเริ่มล้าและกฎคัดครีเอทีฟ */}
           <Group title="การเข้าถึง" items={[
             ["การแสดงผล", int(row.impressions)], ["เข้าถึง (รวมรายวัน)", int(row.reach)], ["ความถี่", times(row.frequency)],
-            ["คลิกลิงก์", int(row.linkClicks)], ["CTR ลิงก์", pct(row.linkCtr)], ["CPC ลิงก์", row.linkCpc == null ? "—" : fmtMoney(row.linkCpc)],
+            ["คลิกลิงก์", int(row.linkClicks)], ["CTR ลิงก์", pct(row.linkCtr)], ["CPC ลิงก์", row.linkCpc == null ? "—" : money(row.linkCpc)],
             ["CTR ทั้งหมด", pct(row.ctr)], ["CTR ทั้งหมด ครึ่งแรก → หลัง", row.ctrEarly == null || row.ctrLate == null ? "—" : `${fmtPct(row.ctrEarly, 2)} → ${fmtPct(row.ctrLate, 2)}`],
           ]} />
           {/* อาร์ต 9 ธ.ค. 69 "ผลลัพธ์คืออะไร" → "เอาเป็นต้นทุนต่อแชท": ผลลัพธ์ Meta ของธุรกิจทักแชท = เริ่มแชท · ชื่อเดียวกับหน้าแคมเปญ */}
-          <Group title="แชทและการซื้อ" items={[
-            [METRIC_LABEL.chats, int(row.leads)], [METRIC_LABEL.costPerChat, row.cpl == null ? "—" : fmtMoney(row.cpl)], ["การซื้อ (Meta)", int(row.purchases)],
-            ["ต่อการซื้อ", row.cpa == null ? "—" : fmtMoney(row.cpa)], ["รายได้ที่ Meta เห็น", row.revenue == null ? "—" : fmtMoney(row.revenue)],
-            ["ROAS (Meta) · %Ads (Meta)", `${times(row.roas)} · ${pct(pctAds)}`, row.roas != null && row.roas < 1 ? "bad" : undefined],
+          <Group title={noun === "แชท" ? "แชทและการซื้อ" : "ผลลัพธ์และการซื้อ"} items={[
+            [noun, int(row.leads)], [costLabel, row.cpl == null ? "—" : money(row.cpl)], [label("การซื้อ (Meta)"), int(row.purchases)],
+            ["ต่อการซื้อ", row.cpa == null ? "—" : money(row.cpa)], [label("รายได้ที่ Meta เห็น"), row.revenue == null ? "—" : money(row.revenue)],
+            [label("ROAS (Meta) · %Ads (Meta)"), `${times(row.roas)} · ${pct(pctAds)}`, row.roas != null && row.roas < 1 ? "bad" : undefined],
           ]} />
         </div>
 
         {per.length > 0 && <section className="cv-campaigns" aria-label={`อยู่ใน ${per.length} แคมเปญ`}>
           <h3>อยู่ใน {per.length} แคมเปญ</h3>
           <div className="cv-campaigns-scroll ui-report" tabIndex={0} role="region" aria-label="แคมเปญของชิ้นงาน"><table>
-            <thead><tr><th>แคมเปญ</th><th>สถานะ</th><th className="num">ค่าแอด</th><th className="num">การแสดงผล</th><th className="num">CTR ลิงก์</th><th className="num">{METRIC_LABEL.chats}</th><th className="num">{METRIC_LABEL.costPerChat}</th><th className="num">ซื้อ (Meta)</th><th className="num">ROAS (Meta)</th></tr></thead>
+            <thead><tr><th>แคมเปญ</th><th>สถานะ</th><th className="num">ค่าแอด</th><th className="num">การแสดงผล</th><th className="num">CTR ลิงก์</th><th className="num">{noun}</th><th className="num">{costLabel}</th><th className="num">{label("ซื้อ (Meta)")}</th><th className="num">{label("ROAS (Meta)")}</th></tr></thead>
             <tbody>{per.map((p) => <tr key={p.campaign} className={p.campaign === highlightCampaign ? "is-here" : undefined}>
               <th title={p.campaign}><Link to={`/mkt/campaigns?open=${encodeURIComponent(p.campaign)}`} onClick={onClose}>{p.campaign}</Link>
                 {p.adsets?.length > 0 && <small className="cv-adsets" title={`ชุดโฆษณา: ${p.adsets.join(" · ")}`}>{p.adsets.join(" · ")}</small>}</th>
               <td><CampaignState camp={campaignStatus.get(p.campaign) ?? null} ad={adStatusOf(p.status)} name={p.campaign} /></td>
-              <td className="num">{fmtMoney(p.spend)}</td>
+              <td className="num">{money(p.spend)}</td>
               <td className="num">{int(p.impressions)}</td>
               <td className="num">{pct(p.linkCtr)}</td>
               <td className="num">{int(p.leads)}</td>
-              <td className="num">{p.cpl == null ? "—" : fmtMoney(p.cpl)}</td>
+              <td className="num">{p.cpl == null ? "—" : money(p.cpl)}</td>
               <td className="num">{int(p.purchases)}</td>
               <td className={`num${p.roas != null && p.roas < 1 ? " bad" : ""}`}>{times(p.roas)}</td>
             </tr>)}</tbody>
           </table></div>
         </section>}
       </div>
+      {library?.footer}
     </section>
   </div>;
 }

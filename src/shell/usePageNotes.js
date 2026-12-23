@@ -16,17 +16,17 @@ export function usePageNotes(brandId, pace) {
   const today = isoDay(new Date());
   const loading = ads.source === "meta_pilot" && ["idle", "loading"].includes(ads.pilot?.status);
 
-  const { cards, source, mockFallback, sales, salesGoals, metaBudgets, budgetsAt, budgetsFailed } = ads;
-  const pilotStatus = ads.pilot?.status, lastSuccessAt = ads.pilot?.summary?.lastSuccessAt;
+  const { cards, source } = ads;
+  const pilotStatus = ads.pilot?.status, summary = ads.pilot?.summary, lastSuccessAt = summary?.lastSuccessAt;
   const work = useMemo(() => {
     if (loading || pilotStatus === "error") return {};
     // ส่งเฉพาะฟิลด์ที่โมเดลใช้ — ตัว ads เป็นออบเจกต์ใหม่ทุกครั้งที่วาด ใส่ทั้งก้อน = คิดใหม่ทุกเฟรม
-    const adsIn = { cards, source, mockFallback, sales, salesGoals, metaBudgets, budgetsAt, budgetsFailed, pilot: { status: pilotStatus, summary: { lastSuccessAt } } };
+    const adsIn = { cards, source, pilot: { summary } };
     const filters = readReportFilters(new URLSearchParams(brandId && brandId !== "all" ? `period=mtd&brand=${brandId}` : "period=mtd"), null, { today });
-    const { all } = creativeRowsFor({ data, ads: adsIn, inBrandScope, brandFilter, period: "mtd", from: filters.from, to: filters.to, today });
-    const creatives = all.filter((r) => !brandId || brandId === "all" || r.brandId === brandId);
+    const { all, brandSel } = creativeRowsFor({ data, ads: adsIn, selectedBrand: filters.brand, inBrandScope, brandFilter, period: "mtd", from: filters.from, to: filters.to, today });
+    const creatives = all.filter((r) => brandSel === "all" || r.brandId === brandSel);
     return { mkt_creatives: creativesNote(creatives) };
-  }, [data, cards, source, mockFallback, sales, salesGoals, metaBudgets, budgetsAt, budgetsFailed, pilotStatus, lastSuccessAt, inBrandScope, brandFilter, brandId, today, loading]);
+  }, [data, cards, source, summary, pilotStatus, inBrandScope, brandFilter, brandId, today, loading]);
 
   return {
     mkt_ads: overviewNote(pace),

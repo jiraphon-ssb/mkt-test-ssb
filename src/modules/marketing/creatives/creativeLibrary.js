@@ -1,5 +1,7 @@
+const hasMedia = row => row.asset?.media?.some(item => item.imageUrl || item.thumbnailUrl || item.videoUrl);
+
 export function creativeLibrarySummary(rows = []) {
-  const withMedia = rows.filter((row) => row.asset?.media?.some((item) => item.imageUrl || item.thumbnailUrl || item.videoUrl));
+  const withMedia = rows.filter(hasMedia);
   const tired = rows.filter((row) => row.fatigue);
   return {
     count: rows.length,
@@ -17,12 +19,13 @@ export function filterCreativeLibrary(rows = [], filters = {}) {
     (filters.brand === "all" || !filters.brand || row.brandId === filters.brand)
     && (filters.platform === "all" || !filters.platform || row.platform === filters.platform)
     && (filters.format === "all" || !filters.format || creativeFormatOf(row) === filters.format)
-    && (filters.state === "all" || !filters.state || (filters.state === "fatigue" ? row.fatigue : filters.state === "ready" ? Boolean(row.asset) : !row.asset))
+    && (filters.state === "all" || !filters.state || (filters.state === "fatigue" ? row.fatigue : filters.state === "ready" ? hasMedia(row) : !hasMedia(row)))
     && (!query || [row.creative, row.brand, row.platform, ...(row.campaigns ?? [])].some((value) => String(value ?? "").toLowerCase().includes(query)))
   );
   const key = filters.sort ?? "spend";
   return [...result].sort((a, b) => {
     if (key === "roas") return (b.roas ?? -1) - (a.roas ?? -1);
+    if (key === "linkCtr" || key === "ctrDrop") return (b[key] ?? -Infinity) - (a[key] ?? -Infinity);
     if (key === "ctr") return (b.ctr ?? -1) - (a.ctr ?? -1);
     if (key === "purchases") return (b.purchases ?? -1) - (a.purchases ?? -1);
     if (key === "cpa") return (a.cpa ?? Number.POSITIVE_INFINITY) - (b.cpa ?? Number.POSITIVE_INFINITY);
